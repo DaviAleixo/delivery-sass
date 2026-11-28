@@ -16,6 +16,7 @@ export default function WhatsAppAuthModal({
   title = "Acessar Conta",
   initialPhone = "",
   dark = false,
+  tenantId = null,
 }) {
   const [step, setStep] = useState("phone_step"); // 'phone_step' | 'code_step' | 'name_step'
   const [phone, setPhone] = useState(initialPhone);
@@ -30,18 +31,16 @@ export default function WhatsAppAuthModal({
   const codeInputRef = useRef(null);
   const nameInputRef = useRef(null);
 
-  // Escada progressiva de espera para reenvio (Backoff anti-spam)
-  // 1º reenvio: 1 min (60s)
-  // 2º reenvio: 5 min (300s)
-  // 3º reenvio: 10 min (600s)
-  // 4º reenvio: 30 min (1800s)
-  // 5º+ reenvio: 1 hora (3600s)
+  // Escada suave de espera para reenvio (proteção equilibrada anti-spam)
+  // 1º reenvio: 45s
+  // 2º reenvio: 60s
+  // 3º reenvio: 60s
+  // 4º+ reenvio: 90s
   const getCooldownByAttempt = (attemptCount) => {
-    if (attemptCount <= 1) return 60;
-    if (attemptCount === 2) return 300;
-    if (attemptCount === 3) return 600;
-    if (attemptCount === 4) return 1800;
-    return 3600;
+    if (attemptCount <= 1) return 45;
+    if (attemptCount === 2) return 60;
+    if (attemptCount === 3) return 60;
+    return 90;
   };
 
   const formatCooldown = (seconds) => {
@@ -190,6 +189,7 @@ export default function WhatsAppAuthModal({
       const result = await sendWhatsAppOtp({
         phone: cleanPhone,
         fullName: "",
+        tenantId,
       });
 
       if (result.success) {
@@ -236,6 +236,7 @@ export default function WhatsAppAuthModal({
         phone: cleanDigits,
         code: cleanCode,
         fullName: "",
+        tenantId,
       });
 
       if (result.success && result.user) {

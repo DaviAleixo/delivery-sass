@@ -70,11 +70,11 @@ serve(async (req: Request) => {
           const diffSeconds = Math.floor((Date.now() - lastSentAt) / 1000);
           const attemptCount = recentCodes.length;
 
-          let requiredWait = 60; // 1 min (1º reenvio)
-          if (attemptCount === 2) requiredWait = 300; // 5 min (2º reenvio)
-          else if (attemptCount === 3) requiredWait = 600; // 10 min (3º reenvio)
-          else if (attemptCount === 4) requiredWait = 1800; // 30 min (4º reenvio)
-          else if (attemptCount >= 5) requiredWait = 3600; // 1 hora (5º+ reenvio)
+          let requiredWait = 40; // 40s (1º reenvio)
+          if (attemptCount === 2) requiredWait = 60; // 60s (2º reenvio)
+          else if (attemptCount === 3) requiredWait = 60; // 60s (3º reenvio)
+          else if (attemptCount === 4) requiredWait = 90; // 90s (4º reenvio)
+          else if (attemptCount >= 5) requiredWait = 120; // 2 min (5º+ reenvio)
 
           if (diffSeconds < requiredWait) {
             const waitRemaining = requiredWait - diffSeconds;

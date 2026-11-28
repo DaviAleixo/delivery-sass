@@ -2122,6 +2122,7 @@ export default function OrderModal({
         title={authModalTitle}
         initialPhone={customerData.customer_phone}
         initialName={customerData.customer_name}
+        tenantId={propTenantId || cart?.[0]?.tenant_id || deliveryRules?.tenant_id || getActiveTenantId()}
         dark={isVrumm}
         onSuccess={(loggedUser) => {
           setUser(loggedUser);

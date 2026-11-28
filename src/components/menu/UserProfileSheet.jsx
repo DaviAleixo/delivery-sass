@@ -37,6 +37,7 @@ import { Separator } from "@/components/ui/separator";
 import { toast } from "sonner";
 import { supabase, isSupabaseConfigured } from "@/lib/supabase";
 import { sendWhatsAppOtp, verifyWhatsAppOtp } from "@/services/whatsappOtpService";
+import { useTenant } from "@/lib/TenantContext";
 
 function AddressForm({ address, onSave, onCancel, dark = false }) {
   const [formData, setFormData] = useState(
@@ -268,6 +269,7 @@ function AddressForm({ address, onSave, onCancel, dark = false }) {
 }
 
 export default function UserProfileSheet({ dark = false, trigger, open, onOpenChange }) {
+  const { tenant } = useTenant();
   const [user, setUser] = useState(null);
   const [addresses, setAddresses] = useState([]);
   const [availableCoupons, setAvailableCoupons] = useState([]);
@@ -290,13 +292,12 @@ export default function UserProfileSheet({ dark = false, trigger, open, onOpenCh
   const [newName, setNewName] = useState("");
   const [isSavingName, setIsSavingName] = useState(false);
 
-  // Escada progressiva de reenvio de SMS (anti-spam)
+  // Escada suave de reenvio de SMS (anti-spam equilibrado)
   const getCooldownByAttempt = (attemptCount) => {
-    if (attemptCount <= 1) return 60;
-    if (attemptCount === 2) return 300;
-    if (attemptCount === 3) return 600;
-    if (attemptCount === 4) return 1800;
-    return 3600;
+    if (attemptCount <= 1) return 45;
+    if (attemptCount === 2) return 60;
+    if (attemptCount === 3) return 60;
+    return 90;
   };
 
   const formatCooldown = (seconds) => {

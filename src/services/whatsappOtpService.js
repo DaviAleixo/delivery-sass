@@ -7,10 +7,10 @@ const OTP_FUNCTION_URL =
   import.meta.env.VITE_OTP_FUNCTION_URL ||
   (import.meta.env.VITE_SUPABASE_URL
     ? `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/whatsapp-otp`
-    : "https://zecuwijuiqsaoeafonsv.supabase.co/functions/v1/whatsapp-otp");
+    : "https://jqwtnzdsaivbjudvjhld.supabase.co/functions/v1/whatsapp-otp");
 
 // Fallback de contingência caso o domínio principal do Supabase não possua a Edge Function deployada
-const FALLBACK_OTP_FUNCTION_URL = "https://zecuwijuiqsaoeafonsv.supabase.co/functions/v1/whatsapp-otp";
+const FALLBACK_OTP_FUNCTION_URL = "https://jqwtnzdsaivbjudvjhld.supabase.co/functions/v1/whatsapp-otp";
 
 // Cache local de desenvolvimento e simulação
 const devOtpCache = new Map();
