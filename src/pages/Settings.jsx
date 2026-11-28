@@ -973,7 +973,7 @@ export default function SettingsPage() {
       if (isSupabaseConfigured() && supabase) {
         const payloadData = {
           name: settings.restaurant_name,
-          logo_url: settings.restaurant_logo || null,
+          logo_url: settings.restaurant_logo || tenantDetails?.logo_url || null,
           opening_time: opTime,
           closing_time: clTime,
           open_days: settings.open_days,
