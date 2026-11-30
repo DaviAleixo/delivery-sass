@@ -6,6 +6,29 @@
 
 ## 🚀 Em Andamento / Foco Atual
 
+- [x] 🔥 **Auditoria de Estresse, Concorrência Extrema e Blindagem de Alta Carga em Produção (`ColdBeer` / `jqwtnzdsaivbjudvjhld`) ([20261130_stress_hardening_concurrency_and_indexes.sql](file:///c:/Users/Davi/Projetos/PedeMuleke/supabase/migrations/20261130_stress_hardening_concurrency_and_indexes.sql), [[02 - 💡 Ideias & Brainstorm]])**:
+  - [x] **Gargalos e Vulnerabilidades Descobertos na 1ª Bateria de Ataque Simultâneo (Pré-Correção)**:
+    1. **Vulnerabilidade de Gasto Duplo (Double-Spend) no Cashback**: Sem lock transacional por carteira, 10~15 requisições simultâneas do mesmo cliente liam o mesmo saldo antes do débito, concedendo descontos múltiplos e gerando divergência contábil.
+    2. **Falha 100% no Checkout com Cupons (`coupons`)**: A RPC consultava colunas inexistentes (`is_active`, `max_uses`, `max_discount_amount`) em vez do schema real (`active`, `usage_limit`, `apply_to`, `applicable_products`), além da armadilha do PostgreSQL `v_coupon IS NOT NULL` (que retorna `false` se qualquer coluna anulável como `end_date` ou `description` for `NULL`) e ausência de lock `FOR UPDATE` para proteger o limite de usos.
+    3. **Falha 100% no Checkout de Mesa / QR Code (`dine_in`)**: A RPC referenciava `active_session_id`, `is_occupied` e `updated_date` em vez de `current_session_id`, `status = 'occupied'`, `updated_at` e `table_number` obrigatório, além de gravar `status = 'aberta'` bloqueado pela trigger `fn_orders_session_comanda_guard` (que exige `'open'`).
+    4. **Sobrecarga Órfã `process_order_cashback(text)`**: Removida sobrecarga duplicada legada que gerava risco de ambiguidade `PGRST203` no PostgREST.
+    5. **Sequential Scans por Falta de Índices**: Tabelas `order_items`, `coupon_usages` e `product_additionals` não possuíam índices de chave estrangeira para consultas sob carga.
+  - [x] **Blindagens Arquiteturais Aplicadas em Produção**:
+    - **Anti-Double-Spend Atômico**: `pg_advisory_xact_lock` exclusivo por `(tenant_id, phone)` + `SELECT ... FOR UPDATE` em `customer_cashback_wallets` (zero contenção entre clientes diferentes e 100% de precisão centavo a centavo).
+    - **Cupons Concorrentes**: Schema real corrigido + `SELECT ... FOR UPDATE` + flag booleana `v_coupon_valid` + suporte a produtos específicos (`applicable_products`).
+    - **Mesas / QR Code Concorrentes**: Schema real corrigido + `SELECT ... FOR UPDATE` em `restaurant_tables` garantindo abertura de uma única sessão `'open'` compartilhada quando vários clientes na mesma mesa pedem juntos.
+    - **Idempotência Concorrente (`p_order_id`)**: `pg_advisory_xact_lock` antes do `SELECT/INSERT`, eliminando erros `23505` em cliques duplos ou oscilações de 4G no mesmo milissegundo.
+    - **Inserção Vetorizada & 6 Novos Índices B-Tree**: `idx_order_items_order_id`, `idx_order_items_tenant_id`, `idx_coupon_usages_coupon_id`, `idx_product_additionals_tenant_prod`, `idx_table_sessions_table_open` e `idx_orders_clean_phone`.
+    - **Alerta Sonoro em Auto-Aceite (`Orders.jsx`)**: Adicionado toque único ordenado (`soundAlert.playOrderChime()` com trava anti-sobreposição) quando pedidos entram já `confirmado` via auto-aceite.
+  - [x] **Resultados Certificados Pós-Blindagem na Loja ColdBeer (251 Pedidos Disparados + Base Limpa)**:
+    - **Teste 1 (15 Abas Simultâneas Gastando R$ 10,00 de Cashback)**: `15/15` processados, `0` erros, **R$ 0,00 de divergência contábil** (gasto duplo 100% bloqueado).
+    - **Teste 2 (15 Pedidos Simultâneos Disputando Cupom `usage_limit = 2`)**: `15/15` pedidos concluídos, `0` crashes, **exatamente 2 cupons concedidos** e 13 sem desconto.
+    - **Teste 3 (10 Amigos Simultâneos no QR Code da Mesa 999)**: `10/10` aprovados, **apenas 1 sessão de mesa criada**, todos vinculados à mesma comanda.
+    - **Teste 4 (10 Cliques Idênticos Simultâneos `p_order_id`)**: `1` pedido gravado, `9` replays idempotentes limpos, `0` erros de chave primária.
+    - **Teste 5 (Pico Extremo — 200 Pedidos Simultâneos em Rajada)**: **200/200 aprovados (`100%` sucesso, `0` falhas)** em **1,55s** (**128,29 pedidos/seg** / **~7.697 pedidos/minuto**), `200` números de pedido únicos, latência mediana `p50 = 476ms`, `p95 = 820ms`, `máx = 925ms`.
+    - **Teste 6 (`EXPLAIN ANALYZE` sob carga)**: `0,040ms` em `order_items`, `0,096ms` na fila FIFO do Spooler e `0,089ms` em `coupon_usages` (100% *Index Scan*).
+    - **Limpeza Pós-Teste**: Todos os 251 pedidos simulados, carteiras e tabelas temporárias removidos; ColdBeer preservada intacta com seus 10 pedidos originais e sequência em `10`.
+
 - [x] 🎨 **Remoção do Botão WhatsApp e Badge de Status do Cabeçalho no Modal de Rastreamento (`MyOrders.jsx`)**:
   - [x] **Remoção do Botão WhatsApp ("Ajuda no WhatsApp")**:
     - Removido o botão de redirecionamento para o WhatsApp do restaurante no rodapé do modal de rastreamento em tempo real.

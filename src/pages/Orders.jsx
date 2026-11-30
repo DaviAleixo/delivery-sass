@@ -142,6 +142,8 @@ export default function OrdersPage() {
       if (newOrder.status === "pendente") {
         soundAlert.setPendingCount((prev) => (prev || 0) + 1);
         knownPendingIds.current.add(newOrder.id);
+      } else if (newOrder.status === "confirmado") {
+        soundAlert.playOrderChime();
       }
 
       const client = newOrder.customer_name || "Cliente";
