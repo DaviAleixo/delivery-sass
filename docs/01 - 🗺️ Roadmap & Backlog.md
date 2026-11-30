@@ -6,6 +6,9 @@
 
 ## 🚀 Em Andamento / Foco Atual
 
+- [x] 🧹 **Desduplicação de Configuração de Salão & Mesas (`OperationsTab.jsx`)**:
+  - [x] **Remoção da Chave Redundante**: Removido o interruptor repetido "Atendimento em Mesas, Salão & Comandas" da aba *Operação & Canais* ([OperationsTab.jsx](file:///c:/Users/Davi/Projetos/PedeMuleke/src/components/admin/settings/OperationsTab.jsx)), mantendo a configuração centralizada exclusivamente na aba *Canais & Entregas* ([DeliveryFeesTab.jsx](file:///c:/Users/Davi/Projetos/PedeMuleke/src/components/admin/settings/DeliveryFeesTab.jsx)), evitando redundâncias na interface e divergência de estado.
+
 - [x] 🧭 **Posicionamento do KDS na Barra de Navegação Lateral (`Layout.jsx`)**:
   - [x] **Reorganização de Fluxo Operacional**: Movido o item **KDS** (`Flame`) para ficar imediatamente abaixo de **Salão & Mesas** (`UtensilsCrossed`) e acima de Clientes/Produtos, agrupando todas as praças operacionais presenciais de atendimento e cozinha em sequência lógica.
 
