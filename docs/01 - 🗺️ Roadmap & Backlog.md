@@ -6,6 +6,18 @@
 
 ## 🚀 Em Andamento / Foco Atual
 
+- [x] 🔀 **Ativação e Persistência do Fluxo de Pedidos & Esteira de Expedição (`Settings.jsx`, `OperationsTab.jsx`, `update_tenant_settings`, `Orders.jsx`)**:
+  - [x] **Diagnóstico da Causa Raiz do Não-Salvamento das Chaves Operacionais**: Ao ativar "Exibir pedidos de Salão & Mesas na esteira de Pedidos (Kanban)" (`kanban_show_dine_in`) ou "Exibir vendas rápidas do PDV Balcão na esteira de Pedidos (Kanban)" (`kanban_show_pos`), os switches não persistiam ou revertiam após recarregar a tela. Duas falhas foram identificadas:
+    1. A RPC do PostgreSQL `public.update_tenant_settings` omitia as colunas `kanban_show_dine_in`, `kanban_show_pos`, `kds_show_dine_in`, `blind_cash_closing`, `auto_accept_delivery`, `business_day_cutoff_time`, `accepts_dine_in` e `pizza_pricing_rule` da sua cláusula de `UPDATE`, ignorando-as silenciosamente.
+    2. O componente [OperationsTab.jsx](file:///c:/Users/Davi/Projetos/PedeMuleke/src/components/admin/settings/OperationsTab.jsx) alterava apenas estado local React sem salvar de imediato, dependendo de o usuário localizar o botão "Salvar Alterações" no topo da página.
+  - [x] **Deploy da Migração [20261130_fix_update_tenant_settings_rpc.sql](file:///c:/Users/Davi/Projetos/PedeMuleke/supabase/migrations/20261130_fix_update_tenant_settings_rpc.sql)**:
+    - Atualizada a função `public.update_tenant_settings` para persistir todas as colunas operacionais da tabela `tenants`.
+    - Garantidas as permissões de execução para `authenticated`, `service_role` e `anon` com recarga do cache do PostgREST.
+    - Ativadas as flags `kanban_show_dine_in = true` e `kanban_show_pos = true` diretamente para a loja ColdBeer (`dd356d39-dffd-4c3d-80ed-b6a6fafd6644`) no banco de produção.
+  - [x] **Salvamento Instantâneo com Feedback Imediato (Toggle Reativo)**:
+    - Implementada a função `handleInstantToggle` em [Settings.jsx](file:///c:/Users/Davi/Projetos/PedeMuleke/src/pages/Settings.jsx) e repassada a [OperationsTab.jsx](file:///c:/Users/Davi/Projetos/PedeMuleke/src/components/admin/settings/OperationsTab.jsx).
+    - Ao alternar qualquer switch em "Fluxo de Pedidos & Esteira de Expedição", a alteração é persistida imediatamente via RPC no Supabase com notificação de toast ("Configuração atualizada com sucesso!"), sem exigir salvamento manual no topo da tela.
+
 - [x] 🍽️ **Correção da Liberação de Mesas e Fechamento de Sessão em Produção (`Tables.jsx`, `close_table_session`, `release_table`, `fn_orders_session_comanda_guard`)**:
   - [x] **Diagnóstico da Causa Raiz do "Revert" da Mesa Ocupada**: Ao tentar liberar ou fechar uma mesa no painel, a UI aplicava atualização otimista temporária, mas na sequência a mesa voltava para `occupied`. A auditoria profunda no PostgreSQL revelou dois bloqueios simultâneos:
     1. A trigger `fn_orders_session_comanda_guard` em `orders` barrava comandos de `UPDATE` com `Não é permitido lançar pedidos em uma sessão de mesa fechada ou inexistente`, impedindo que os pedidos vinculados tivessem o `payment_status` atualizado para `paid` ao fechar a mesa.

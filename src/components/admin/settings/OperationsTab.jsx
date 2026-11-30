@@ -13,9 +13,17 @@ import {
 export default function OperationsTab({
   settings,
   handleInputChange,
+  handleInstantToggle,
   isVisualOnly = false,
   isTableOnly = false,
 }) {
+  const onToggle = (field, val) => {
+    if (handleInstantToggle) {
+      handleInstantToggle(field, val);
+    } else {
+      handleInputChange(field, val);
+    }
+  };
   return (
     <div className="space-y-6">
       {/* SEÇÃO 1: TURNOS & AUDITORIA DE CAIXA */}
@@ -62,7 +70,7 @@ export default function OperationsTab({
                   <button
                     key={opt.value}
                     type="button"
-                    onClick={() => handleInputChange("business_day_cutoff_time", opt.value)}
+                    onClick={() => onToggle("business_day_cutoff_time", opt.value)}
                     title={opt.title}
                     className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer transition-all ${
                       isSelected
@@ -104,7 +112,7 @@ export default function OperationsTab({
               <div className="shrink-0 flex items-center gap-3">
                 <Switch
                   checked={Boolean(settings.blind_cash_closing)}
-                  onCheckedChange={(val) => handleInputChange("blind_cash_closing", val)}
+                  onCheckedChange={(val) => onToggle("blind_cash_closing", val)}
                   className="data-[state=checked]:bg-stone-900 cursor-pointer"
                 />
               </div>
@@ -153,7 +161,7 @@ export default function OperationsTab({
               <div className="shrink-0 flex items-center">
                 <Switch
                   checked={Boolean(settings.kanban_show_dine_in)}
-                  onCheckedChange={(val) => handleInputChange("kanban_show_dine_in", val)}
+                  onCheckedChange={(val) => onToggle("kanban_show_dine_in", val)}
                   className="data-[state=checked]:bg-emerald-700 cursor-pointer"
                 />
               </div>
@@ -185,7 +193,7 @@ export default function OperationsTab({
               <div className="shrink-0 flex items-center">
                 <Switch
                   checked={Boolean(settings.kanban_show_pos)}
-                  onCheckedChange={(val) => handleInputChange("kanban_show_pos", val)}
+                  onCheckedChange={(val) => onToggle("kanban_show_pos", val)}
                   className="data-[state=checked]:bg-emerald-700 cursor-pointer"
                 />
               </div>
@@ -217,7 +225,7 @@ export default function OperationsTab({
               <div className="shrink-0 flex items-center">
                 <Switch
                   checked={settings.kds_show_dine_in !== false}
-                  onCheckedChange={(val) => handleInputChange("kds_show_dine_in", val)}
+                  onCheckedChange={(val) => onToggle("kds_show_dine_in", val)}
                   className="data-[state=checked]:bg-emerald-700 cursor-pointer"
                 />
               </div>
@@ -266,7 +274,7 @@ export default function OperationsTab({
               <div className="shrink-0 flex items-center gap-3">
                 <Switch
                   checked={settings.accepts_dine_in !== false}
-                  onCheckedChange={(val) => handleInputChange("accepts_dine_in", val)}
+                  onCheckedChange={(val) => onToggle("accepts_dine_in", val)}
                   className="data-[state=checked]:bg-emerald-700 cursor-pointer"
                 />
               </div>

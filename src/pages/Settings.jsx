@@ -368,6 +368,27 @@ export default function SettingsPage() {
     setSettings(prev => ({ ...prev, [field]: value }));
   };
 
+  const handleInstantToggle = async (field, value) => {
+    setSettings(prev => ({ ...prev, [field]: value }));
+    const currentTenantId = localStorage.getItem("current_tenant_id") || tenantDetails?.id || settingsId;
+    if (isSupabaseConfigured() && supabase && currentTenantId) {
+      try {
+        const { error: rpcErr } = await supabase.rpc("update_tenant_settings", {
+          p_tenant_id: currentTenantId,
+          p_data: { [field]: value }
+        });
+        if (rpcErr) {
+          console.warn("Falha no salvamento instantâneo via RPC:", rpcErr);
+          await supabase.from("tenants").update({ [field]: value, updated_date: new Date().toISOString() }).eq("id", currentTenantId);
+        }
+        toast.success("Configuração atualizada com sucesso!");
+      } catch (err) {
+        console.error("Erro no toggle instantâneo:", err);
+        toast.error("Erro ao sincronizar configuração: " + (err.message || "Tente novamente"));
+      }
+    }
+  };
+
   const handleAddressFieldChange = (field, value) => {
     setSettings(prev => {
       const updated = { ...prev, [field]: value };
@@ -1236,6 +1257,7 @@ export default function SettingsPage() {
               <OperationsTab
                 settings={settings}
                 handleInputChange={handleInputChange}
+                handleInstantToggle={handleInstantToggle}
                 isVisualOnly={isVisualOnly}
                 isTableOnly={isTableOnly}
               />
