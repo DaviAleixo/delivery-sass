@@ -6,6 +6,21 @@
 
 ## 🚀 Em Andamento / Foco Atual
 
+- [x] 🛡️ **Blindagem Arquitetural Definitiva da RPC `create_public_order` no Banco Oficial de Produção (`jqwtnzdsaivbjudvjhld`) ([20261130_bulletproof_create_public_order.sql](file:///c:/Users/Davi/Projetos/PedeMuleke/supabase/migrations/20261130_bulletproof_create_public_order.sql))**:
+  - [x] **Diagnóstico da Causa Raiz do Erro `record "v_tenant" has no field "accepts_pickup"`**:
+    - Uma migração anterior continha a verificação `IF v_is_pickup AND NOT COALESCE(v_tenant.accepts_pickup, true)`, assumindo um campo que não existe na tabela `public.tenants`.
+    - Ao mapear 100% das 68 colunas reais da tabela `tenants`, foi identificado que a coluna oficial de retirada é `accepts_takeaway`. Quando o cliente tentava pedir via balcão ou retirada, o PostgreSQL abortava a transação com erro `400 Bad Request`.
+  - [x] **Auditoria Completa de Tipos e Colunas em Toda a Arquitetura de Checkout**:
+    - **Tabela `tenants`**: Corrigido para `accepts_takeaway` (substituindo qualquer referência a `accepts_pickup`).
+    - **Tabela `products`**: Removida referência à coluna inexistente `sizes` (o catálogo utiliza `pizza_prices` e `price`).
+    - **Tabela `categories`**: Removida referência à coluna inexistente `pricing_model` (a regra de precificação de pizza é definida por loja em `tenants.pizza_pricing_rule`).
+    - **Tabela `orders`**: Corrigido o campo `change_for` (que é do tipo `numeric` no PostgreSQL) com parser robusto de string monetária para numérico, e garantida a gravação atômica em `orders.items`.
+    - **Tabela `order_items`**: Corrigido mapeamento de colunas para `product_price` e envolvido em bloco resiliente.
+  - [x] **Testes End-to-End Executados Diretamente no Banco de Produção**:
+    - **Teste 1 (Retirada / Balcão)**: Criado pedido com sucesso (`success: true`, status `pendente`, cálculo correto de itens e total).
+    - **Teste 2 (Delivery com Abatimento de Cashback)**: Criado pedido com sucesso (`success: true`, status `confirmado` pelo auto-aceite, taxa de entrega calculada, abatimento de R$ 0,45 e cashback acumulado de R$ 1,03 creditado na hora).
+    - Cache do PostgREST recarregado com `NOTIFY pgrst, 'reload schema'`.
+
 - [x] 🐛 **Correção de ReferenceError TDZ ao Ativar Abatimento de Cashback (`OrderModal.jsx`)**:
   - [x] **Diagnóstico da Falha**:
     - Ao marcar a opção para abater o saldo de cashback no modal de pagamento, ocorria o erro em tempo de execução `ReferenceError: Cannot access 'Je' before initialization` capturado pelo ErrorBoundary.
