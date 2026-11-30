@@ -6,6 +6,14 @@
 
 ## 🚀 Em Andamento / Foco Atual
 
+- [x] 🛒 **Correção Crítica no Checkout: Remoção de Coluna Inexistente `is_active` em `products` na RPC `create_public_order` ([20261130_fix_create_public_order_is_active.sql](file:///c:/Users/Davi/Projetos/PedeMuleke/supabase/migrations/20261130_fix_create_public_order_is_active.sql))**:
+  - [x] **Diagnóstico da Causa Raiz do Erro ao Finalizar Pedido**:
+    - Ao tentar finalizar qualquer pedido pelo cardápio em produção, o PostgreSQL retornava o erro `column "is_active" does not exist` disparado pela RPC `public.create_public_order`.
+    - A auditoria revelou que a tabela `products` utiliza a coluna `available BOOLEAN NOT NULL DEFAULT true` e não possui a coluna `is_active`. Na migração anterior de cashback, uma consulta continha `WHERE id = v_prod_id AND tenant_id = p_tenant_id AND is_active = true`, quebrando o checkout.
+  - [x] **Deploy e Teste Direto em Produção (`jqwtnzdsaivbjudvjhld.supabase.co`)**:
+    - Aplicada a migração [20261130_fix_create_public_order_is_active.sql](file:///c:/Users/Davi/Projetos/PedeMuleke/supabase/migrations/20261130_fix_create_public_order_is_active.sql) no Supabase de produção.
+    - Testada a chamada da RPC `create_public_order` com produto real da loja ColdBeer (`products_1794908900376_o2hq1s`), confirmando `success: true`, cálculo correto de cashback acumulado (`cashback_earned: 0.35`) e criação do pedido com sucesso sem nenhum erro.
+
 - [x] 📍 **Sincronização Unificada de Endereços do Cliente entre Perfil e Checkout (`UserProfileSheet.jsx`, `OrderModal.jsx`, `Menu.jsx`, `StoreInfoSheet.jsx`)**:
   - [x] **Diagnóstico da Causa Raiz da Divergência**:
     - No modal de Checkout ([[01 - 🗺️ Roadmap & Backlog|OrderModal.jsx]]), o endereço do cliente era carregado via `fetchCustomerAddresses`, que conta com fallback multinível (RPC Supabase, cache local de `UserAddress.list()`, `localStorage` e histórico de pedidos).
