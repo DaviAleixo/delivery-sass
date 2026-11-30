@@ -6,6 +6,21 @@
 
 ## 🚀 Em Andamento / Foco Atual
 
+- [x] 🚀 **Deploy Crítico das RPCs e Índice de Cashback no Banco Oficial de Produção (`jqwtnzdsaivbjudvjhld`)**:
+  - [x] **Diagnóstico da Causa Raiz da Falha em Produção**:
+    - As migrações anteriores foram aplicadas no banco de homologação (`zecuwijuiqsaoeafonsv`), enquanto o aplicativo em produção aponta para o projeto oficial `https://jqwtnzdsaivbjudvjhld.supabase.co` (loja ColdBeer `dd356d39-dffd-4c3d-80ed-b6a6fafd6644`).
+    - No banco oficial de produção:
+      1. A RPC `get_public_orders_by_tokens` **não existia**, causando erro 404 silencioso que deixava a tela "Acompanhar Pedidos" sempre com _"Nenhum pedido encontrado"_.
+      2. O índice único parcial `uq_customer_cashback_tx_order_type ON customer_cashback_transactions (order_id, type) WHERE order_id IS NOT NULL` **não existia**, fazendo o `ON CONFLICT` de `process_order_cashback` falhar com erro `42P10` no PostgreSQL ao tentar creditar qualquer cashback.
+  - [x] **Execução e Validação Direta no PostgreSQL de Produção (`jqwtnzdsaivbjudvjhld`)**:
+    - Criado o índice único `uq_customer_cashback_tx_order_type` em `customer_cashback_transactions`.
+    - Deployada a RPC `get_public_orders_by_tokens` com suporte a busca por telefone (`p_phone`), tokens e IDs locais com permissões concedidas para `anon` e `authenticated`.
+    - Deployada a RPC `create_public_order` com crédito imediato de cashback e renovação automática da validade.
+    - Processado com sucesso o cashback do pedido `#205C4B` (`9f7573ea-48fe-4b51-94d9-c1e583205c4b`) para o cliente Davi (`31982607426`).
+    - Validado que a RPC `get_customer_cashback_balance` retorna **R$ 0,45 com 15 dias de validade**.
+    - Validado que a RPC `get_public_orders_by_tokens` retorna os 2 pedidos realizados (`#205C4B` de R$ 9,00 e `#51822E` de R$ 15,00).
+    - Executado `NOTIFY pgrst, 'reload schema'` para recarregar o cache do PostgREST.
+
 - [x] 🪙 **Crédito Imediato Automático de Cashback ao Criar Pedido (`create_public_order`, `get_customer_cashback_balance`, `20261130_auto_credit_cashback_on_order_create.sql`)**:
   - [x] **Diagnóstico da Causa Raiz do Saldo R$ 0,00 no Perfil**:
     - O card de cashback no perfil do cliente informa _"O valor cai automaticamente na sua conta"_.
