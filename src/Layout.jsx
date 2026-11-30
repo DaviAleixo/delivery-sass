@@ -46,12 +46,6 @@ const navigationItems = [
     icon: ShoppingBag,
   },
   {
-    title: "KDS",
-    pageKey: "KDS",
-    url: createPageUrl("KDS"),
-    icon: Flame,
-  },
-  {
     title: "PDV Balcão",
     pageKey: "PDV",
     url: createPageUrl("PDV"),
@@ -74,6 +68,12 @@ const navigationItems = [
     pageKey: "Tables",
     url: createPageUrl("Tables"),
     icon: UtensilsCrossed,
+  },
+  {
+    title: "KDS",
+    pageKey: "KDS",
+    url: createPageUrl("KDS"),
+    icon: Flame,
   },
   {
     title: "Entregadores",

@@ -6,6 +6,9 @@
 
 ## 🚀 Em Andamento / Foco Atual
 
+- [x] 🧭 **Posicionamento do KDS na Barra de Navegação Lateral (`Layout.jsx`)**:
+  - [x] **Reorganização de Fluxo Operacional**: Movido o item **KDS** (`Flame`) para ficar imediatamente abaixo de **Salão & Mesas** (`UtensilsCrossed`) e acima de Clientes/Produtos, agrupando todas as praças operacionais presenciais de atendimento e cozinha em sequência lógica.
+
 - [x] 📺 **Suporte a Vendas Rápidas de Balcão no KDS (`kds_show_pos`) (`KDS.jsx`, `OperationsTab.jsx`, `Settings.jsx`, `settingsSchema.js`, `update_tenant_settings`, `tenants_public`)**:
   - [x] **Adição da Coluna e Sincronização no Banco de Produção**:
     - Aplicada a migração [20261130_add_kds_show_pos.sql](file:///c:/Users/Davi/Projetos/PedeMuleke/supabase/migrations/20261130_add_kds_show_pos.sql) no Supabase de produção (`jqwtnzdsaivbjudvjhld.supabase.co`).
