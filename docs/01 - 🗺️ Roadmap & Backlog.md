@@ -6,6 +6,28 @@
 
 ## 🚀 Em Andamento / Foco Atual
 
+- [x] 🛵 **Rastreamento em Tempo Real em Formato de Listras e Modal Interativo (`MyOrders.jsx`, RPC `get_public_orders_by_tokens`)**:
+  - [x] **Diagnóstico da Causa Raiz do "Nenhum pedido encontrado"**:
+    - Em [[01 - 🗺️ Roadmap & Backlog|MyOrders.jsx]], o método de carregamento usava `base44.auth.me()` (descontinuado) em vez de `User.me()`.
+    - Ao abrir a tela via menu lateral ou histórico sem parâmetros de URL (`?id=...&token=...`), a busca no Supabase dependia unicamente de `vrumburguer_recent_orders_tokens`. Se o cliente estivesse logado pelo celular (`(31) 98260-7426`), nenhum pedido era retornado mesmo havendo dezenas de pedidos registrados no banco.
+  - [x] **Atualização da RPC `get_public_orders_by_tokens` no PostgreSQL Supabase (`20261130_upgrade_get_public_orders_by_tokens.sql`)**:
+    - A função agora aceita `p_phone text DEFAULT NULL` e `p_order_ids text[] DEFAULT NULL`.
+    - Quando o telefone do cliente é fornecido, pesquisa automaticamente todos os pedidos vinculados ao número (`customer_phone`), além de recuperar pedidos por tracking token e por IDs locais com `SECURITY DEFINER`.
+  - [x] **Redesenho da Interface em Listras Elegantes ("Listras")**:
+    - Substituídos os cards pesados em bloco inline por uma lista limpa e moderna de listras horizontais clicáveis:
+      - Divisão em **Pedidos em Andamento** (com indicador verde pulsante em tempo real) e **Histórico de Pedidos Anteriores**.
+      - Cada listra exibe ícone do tipo de entrega (Delivery, Balcão, Mesa), número do pedido `#XXXXXX`, badge de tipo, data/hora em horário de Brasília, resumo de itens, endereço resumido, badge de status e valor total com botão "Rastrear ➔".
+  - [x] **Modal Completo de Rastreamento ao Vivo (`Dialog` / `OrderTrackingModal`)**:
+    - Ao clicar em qualquer listra, abre o modal de rastreamento com todo o fluxo interativo:
+      - Topo em gradiente com número do pedido, badge de status e cronômetro regressivo dinâmico (`OrderCountdownTimer`).
+      - Linha do tempo visual animada (Stepper) com 4 etapas: _Recebido_ ➔ _Confirmado / Preparando_ ➔ _A Caminho / Pronto_ ➔ _Entregue_.
+      - Card detalhado do destino (Endereço completo de entrega, Mesa ou Balcão).
+      - Informações do cliente, WhatsApp e método de pagamento com logotipo oficial da bandeira do cartão.
+      - Discriminação dos itens com adicionais e preços.
+      - Resumo financeiro (Subtotal, Frete, Desconto, Abatimento de Cashback, Total e destaque do Cashback acumulado).
+      - Ações rápidas para "Fazer Novo Pedido" e "Ajuda no WhatsApp" direto com o restaurante.
+    - Se o cliente acabou de finalizar um pedido e for redirecionado pelo cardápio (`?id=...`), o modal de rastreamento abre instantaneamente e mantém sincronização em tempo real via polling a cada 12s.
+
 - [x] 🛒 **Correção Crítica no Checkout: Remoção de Coluna Inexistente `is_active` em `products` na RPC `create_public_order` ([20261130_fix_create_public_order_is_active.sql](file:///c:/Users/Davi/Projetos/PedeMuleke/supabase/migrations/20261130_fix_create_public_order_is_active.sql))**:
   - [x] **Diagnóstico da Causa Raiz do Erro ao Finalizar Pedido**:
     - Ao tentar finalizar qualquer pedido pelo cardápio em produção, o PostgreSQL retornava o erro `column "is_active" does not exist` disparado pela RPC `public.create_public_order`.
@@ -17,7 +39,22 @@
 - [x] 📍 **Sincronização Unificada de Endereços do Cliente entre Perfil e Checkout (`UserProfileSheet.jsx`, `OrderModal.jsx`, `Menu.jsx`, `StoreInfoSheet.jsx`)**:
   - [x] **Diagnóstico da Causa Raiz da Divergência**:
     - No modal de Checkout ([[01 - 🗺️ Roadmap & Backlog|OrderModal.jsx]]), o endereço do cliente era carregado via `fetchCustomerAddresses`, que conta com fallback multinível (RPC Supabase, cache local de `UserAddress.list()`, `localStorage` e histórico de pedidos).
-    - No modal de Perfil ([[01 - 🗺️ Roadmap & Backlog|UserProfileSheet.jsx]]), a consulta de endereços ignorava o resolvedor unificado e tentava uma RPC isolada com fallback de tenant incorreto (`a0000000...`), sem consultar o cache local nem o histórico de pedidos. Quando a tabela `user_addresses` na nuvem estava vazia, o perfil exibia *"Nenhum endereço cadastrado"*, mesmo com o endereço aparecendo no checkout.
+    - No modal de Perfil ([[01 - 🗺️ Roadmap & Backlog|UserProfileSheet.jsx]]), a consulta de endereços ignorava o resolvedor unificado e tentava uma RPC isolada com fallback de tenant incorreto (`a0000000...`), sem consultar o cache local nem o histórico de pedidos. Quando a tabela `user_addresses` na nuvem estava vazia, o perfil exibia _"Nenhum endereço cadastrado"_, mesmo com o endereço aparecendo no checkout.
+  - [x] **Unificação da Consulta com `fetchCustomerAddresses`**:
+    - `UserProfileSheet.jsx` agora utiliza exatamente a mesma função unificada `fetchCustomerAddresses(userData.phone, userData.email)`.
+    - Enriquecido o fluxo com 5 níveis de resolução e resiliência:
+      1. RPC segura do Supabase `get_customer_addresses` com o tenant ativo real resolvido dinamicamente.
+      2. Fallback local persistente de `UserAddress.list()`.
+      3. Fallback do último endereço em LocalStorage (`vrumburguer_last_address` / `pedemuleke_last_address`).
+      4. Fallback inteligente a partir do último endereço registrado no histórico de pedidos (`orders`) do cliente.
+      5. Auto-sincronização na nuvem via `save_customer_address`, garantindo que endereços resgatados localmente sejam gravados no PostgreSQL do Supabase.
+  - [x] **Propagação do Tenant e Eventos Reativos**:
+    - `UserProfileSheet.jsx` agora recebe `tenantId` e utiliza `activeTenantId` em todas as operações de cadastro, edição e exclusão de endereço, despachando `customer_address_changed` para manter `Menu.jsx` e `OrderModal.jsx` instantaneamente sincronizados em tempo real.
+
+- [x] 📍 **Sincronização Unificada de Endereços do Cliente entre Perfil e Checkout (`UserProfileSheet.jsx`, `OrderModal.jsx`, `Menu.jsx`, `StoreInfoSheet.jsx`)**:
+  - [x] **Diagnóstico da Causa Raiz da Divergência**:
+    - No modal de Checkout ([[01 - 🗺️ Roadmap & Backlog|OrderModal.jsx]]), o endereço do cliente era carregado via `fetchCustomerAddresses`, que conta com fallback multinível (RPC Supabase, cache local de `UserAddress.list()`, `localStorage` e histórico de pedidos).
+    - No modal de Perfil ([[01 - 🗺️ Roadmap & Backlog|UserProfileSheet.jsx]]), a consulta de endereços ignorava o resolvedor unificado e tentava uma RPC isolada com fallback de tenant incorreto (`a0000000...`), sem consultar o cache local nem o histórico de pedidos. Quando a tabela `user_addresses` na nuvem estava vazia, o perfil exibia _"Nenhum endereço cadastrado"_, mesmo com o endereço aparecendo no checkout.
   - [x] **Unificação da Consulta com `fetchCustomerAddresses`**:
     - `UserProfileSheet.jsx` agora utiliza exatamente a mesma função unificada `fetchCustomerAddresses(userData.phone, userData.email)`.
     - Enriquecido o fluxo com 5 níveis de resolução e resiliência:
@@ -31,11 +68,11 @@
 
 - [x] 🪙 **Aprimoramento do Programa de Fidelidade & Cashback Sem Limite de Abatimento (`OperationsTab.jsx`, `OrderModal.jsx`, `UserProfileSheet.jsx`, `ClientDetailDrawer.jsx`, RPCs `get_customer_cashback_balance`, `process_order_cashback`, `create_public_order`)**:
   - [x] **Opção Sem Limite de Abatimento (0% ou 100%)**:
-    - O lojista agora pode definir `0` ou `100` em *Limite de Abatimento* em [[01 - 🗺️ Roadmap & Backlog|Configurações > Operação & Canais]] ([OperationsTab.jsx](file:///c:/Users/Davi/Projetos/PedeMuleke/src/components/admin/settings/OperationsTab.jsx)), exibindo a badge verde *"Sem limite (100%)"* e a legenda informativa *"Digite 0 ou 100 para abater até 100% do pedido"*.
+    - O lojista agora pode definir `0` ou `100` em _Limite de Abatimento_ em [[01 - 🗺️ Roadmap & Backlog|Configurações > Operação & Canais]] ([OperationsTab.jsx](file:///c:/Users/Davi/Projetos/PedeMuleke/src/components/admin/settings/OperationsTab.jsx)), exibindo a badge verde _"Sem limite (100%)"_ e a legenda informativa _"Digite 0 ou 100 para abater até 100% do pedido"_.
     - As RPCs do PostgreSQL ([20261130_cashback_no_limit_and_expiration.sql](file:///c:/Users/Davi/Projetos/PedeMuleke/supabase/migrations/20261130_cashback_no_limit_and_expiration.sql)) tratam valores `<= 0` ou `>= 100` como `100.0%`, permitindo a quitação integral do subtotal do pedido com cashback.
   - [x] **Exibição Inteligente da Validade & Contagem Regressiva de Dias para o Cliente**:
     - Onde quer que o saldo de cashback do cliente seja apresentado:
-      - Em [[01 - 🗺️ Roadmap & Backlog|Meu Perfil / Carteira]] ([UserProfileSheet.jsx](file:///c:/Users/Davi/Projetos/PedeMuleke/src/components/menu/UserProfileSheet.jsx)): Se possuir validade configurada, exibe badge destacada com a contagem exata de dias restantes (*"Vence em X dias"*, *"Vence amanhã (1 dia)"* ou *"Expira hoje"*). Se a loja configurou 0 dias de validade, exibe *"Saldo vitalício"*.
+      - Em [[01 - 🗺️ Roadmap & Backlog|Meu Perfil / Carteira]] ([UserProfileSheet.jsx](file:///c:/Users/Davi/Projetos/PedeMuleke/src/components/menu/UserProfileSheet.jsx)): Se possuir validade configurada, exibe badge destacada com a contagem exata de dias restantes (_"Vence em X dias"_, _"Vence amanhã (1 dia)"_ ou _"Expira hoje"_). Se a loja configurou 0 dias de validade, exibe _"Saldo vitalício"_.
       - No [[01 - 🗺️ Roadmap & Backlog|Checkout / Finalização de Pedido]] ([OrderModal.jsx](file:///c:/Users/Davi/Projetos/PedeMuleke/src/components/menu/OrderModal.jsx)): Adicionado card interativo dedicado de Cashback com interruptor (switch) para abater o saldo disponível da compra respeitando as regras do lojista (com trava percentual ou sem limite de 100%), exibindo os dias restantes de validade e o cálculo transparente no resumo financeiro.
       - Na [[01 - 🗺️ Roadmap & Backlog|Gaveta de Detalhes do Cliente]] ([ClientDetailDrawer.jsx](file:///c:/Users/Davi/Projetos/PedeMuleke/src/components/admin/ClientDetailDrawer.jsx)): Visão enriquecida para o operador da loja, exibindo a data de validade formatada e a contagem de dias restantes (`X dias restantes`).
   - [x] **Auditoria e Testes em Produção no Banco Supabase (`jqwtnzdsaivbjudvjhld.supabase.co`)**:
@@ -45,7 +82,7 @@
     - Validado abatimento de 100% sem trava quando `cashback_max_discount_percentage` está configurado para 0 ou 100%.
 
 - [x] 🧹 **Desduplicação de Configuração de Salão & Mesas (`OperationsTab.jsx`)**:
-  - [x] **Remoção da Chave Redundante**: Removido o interruptor repetido "Atendimento em Mesas, Salão & Comandas" da aba *Operação & Canais* ([OperationsTab.jsx](file:///c:/Users/Davi/Projetos/PedeMuleke/src/components/admin/settings/OperationsTab.jsx)), mantendo a configuração centralizada exclusivamente na aba *Canais & Entregas* ([DeliveryFeesTab.jsx](file:///c:/Users/Davi/Projetos/PedeMuleke/src/components/admin/settings/DeliveryFeesTab.jsx)), evitando redundâncias na interface e divergência de estado.
+  - [x] **Remoção da Chave Redundante**: Removido o interruptor repetido "Atendimento em Mesas, Salão & Comandas" da aba _Operação & Canais_ ([OperationsTab.jsx](file:///c:/Users/Davi/Projetos/PedeMuleke/src/components/admin/settings/OperationsTab.jsx)), mantendo a configuração centralizada exclusivamente na aba _Canais & Entregas_ ([DeliveryFeesTab.jsx](file:///c:/Users/Davi/Projetos/PedeMuleke/src/components/admin/settings/DeliveryFeesTab.jsx)), evitando redundâncias na interface e divergência de estado.
 
 - [x] 🧭 **Posicionamento do KDS na Barra de Navegação Lateral (`Layout.jsx`)**:
   - [x] **Reorganização de Fluxo Operacional**: Movido o item **KDS** (`Flame`) para ficar imediatamente abaixo de **Salão & Mesas** (`UtensilsCrossed`) e acima de Clientes/Produtos, agrupando todas as praças operacionais presenciais de atendimento e cozinha em sequência lógica.
@@ -57,7 +94,7 @@
     - Atualizada a RPC `public.update_tenant_settings` para persistir `kds_show_pos`.
     - Ativado `kds_show_pos = true` na loja ColdBeer.
   - [x] **Opção em Configurações > Operação e Canais**:
-    - Adicionado o interruptor reativo *"Enviar vendas rápidas do PDV Balcão para a tela do KDS"* em [OperationsTab.jsx](file:///c:/Users/Davi/Projetos/PedeMuleke/src/components/admin/settings/OperationsTab.jsx) com suporte a salvamento instantâneo via `handleInstantToggle`.
+    - Adicionado o interruptor reativo _"Enviar vendas rápidas do PDV Balcão para a tela do KDS"_ em [OperationsTab.jsx](file:///c:/Users/Davi/Projetos/PedeMuleke/src/components/admin/settings/OperationsTab.jsx) com suporte a salvamento instantâneo via `handleInstantToggle`.
     - Adicionada a validação do campo em [settingsSchema.js](file:///c:/Users/Davi/Projetos/PedeMuleke/src/schemas/settingsSchema.js) e estado correspondente em [Settings.jsx](file:///c:/Users/Davi/Projetos/PedeMuleke/src/pages/Settings.jsx).
   - [x] **Filtragem e Roteamento Inteligente no KDS (`KDS.jsx`)**:
     - A esteira do [KDS.jsx](file:///c:/Users/Davi/Projetos/PedeMuleke/src/pages/KDS.jsx) agora consulta `kds_show_pos`. Quando desligado, as vendas balcão (`pickup`) vão exclusivamente para impressão direta; quando ligado (padrão), fluem diretamente para os monitores das praças (cozinha, bar, etc.) para preparo e expedição.
@@ -83,9 +120,6 @@
     - Ajustada a trigger `fn_orders_session_comanda_guard` para permitir `UPDATE` de pedidos existentes na mesma sessão (liquidação/quitação e troca de comanda), restringindo a validação de sessão aberta apenas para novas inserções (`INSERT`) ou migrações de sessão.
     - Atualizadas `close_table_session` e `release_table` para liquidar os pedidos em aberto (`payment_status = 'paid'`, `status = 'entregue'`), fechar a sessão e desocupar a mesa de forma atômica.
   - [x] **Saneamento e Liberação em Produção**: Sessão pendente da Mesa 1 encerrada com sucesso, pedido liquidado e mesa desocupada para `available` em tempo real.
-
-
-
 
 - [x] 🪟 **Correção de Camadas, Empilhamento e Posição do Modal de Login por SMS no Checkout (`WhatsAppAuthModal.jsx`, `dialog.jsx`, `OrderModal.jsx`)**:
   - [x] **Eliminação do Conflito de Classes CSS no Tailwind (`relative` vs `fixed`)**: Identificada a causa raiz de o modal de autenticação por SMS ("Já tem conta? Entrar") sumir da tela ao ser clicado no checkout. O `WhatsAppAuthModal.jsx` continha a classe `relative`, que no resolvedor `tailwind-merge` (`cn`) anulava o `position: fixed` herdado de `DialogPrimitive.Content`. Sem `fixed`, o conteúdo do modal era empurrado para o final da página (fora do viewport), enquanto o backdrop `fixed inset-0 bg-black/80` cobria e escurecia a tela sem mostrar nada.
