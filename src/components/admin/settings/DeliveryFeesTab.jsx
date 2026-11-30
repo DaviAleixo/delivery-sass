@@ -190,8 +190,8 @@ export default function DeliveryFeesTab({
 
           {/* Opção 4: Auto-aceite de Pedidos */}
           <div className="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div className="space-y-1 max-w-xl">
-              <div className="flex items-center gap-2">
+            <div className="space-y-1.5 max-w-xl">
+              <div className="flex items-center gap-2 flex-wrap">
                 <span className="text-xs font-bold text-stone-900">
                   Auto-aceitar Pedidos de Delivery e Retirada
                 </span>
@@ -203,11 +203,14 @@ export default function DeliveryFeesTab({
                       : "bg-stone-100 text-stone-600 border-stone-200"
                   }`}
                 >
-                  {Boolean(settings.auto_accept_delivery) ? "Automático na Cozinha" : "Manual pelo Operador"}
+                  {Boolean(settings.auto_accept_delivery) ? "Aprovação Automática" : "Aprovação Manual pelo Operador"}
                 </Badge>
               </div>
               <p className="text-[11px] text-stone-500 leading-relaxed">
-                Ao receber um pedido novo online, o sistema aprova e despacha automaticamente para a cozinha/KDS e impressora sem exigir confirmação manual do operador.
+                Define se os novos pedidos online entram direto como <strong>Confirmados</strong> (avançando direto para a fila de produção da cozinha/KDS) ou se entram na aba <strong>Pendentes</strong> aguardando o operador clicar em "Aceitar Pedido".
+              </p>
+              <p className="text-[10px] text-stone-400 leading-tight">
+                ℹ️ <em>A impressão física dos pedidos segue as regras da sua impressora e do Spooler Desktop, independente do aceite manual.</em>
               </p>
             </div>
 

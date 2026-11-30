@@ -6,6 +6,12 @@
 
 ## 🚀 Em Andamento / Foco Atual
 
+- [x] ⚙️ **Esclarecimento e Melhoria Visual na Opção de Auto-aceite de Pedidos (`DeliveryFeesTab.jsx`)**:
+  - [x] O texto descritivo da opção _"Auto-aceitar Pedidos de Delivery e Retirada"_ em [[01 - 🗺️ Roadmap & Backlog|Configurações > Taxas & Delivery]] foi aprimorado para separar com total clareza a **aprovação de status** da **impressão física**:
+    - **O que a opção faz**: Define se o pedido online entra direto com status **Confirmado** (avançando direto para a fila de produção da cozinha/KDS) ou se entra na aba **Pendentes** exigindo que o operador clique em "Aceitar Pedido".
+    - **Esclarecimento sobre a Impressão**: Acrescentada nota explicativa destacando que a impressão física dos pedidos segue as regras da sua impressora e do Spooler Desktop (que imprime assim que o pedido é registrado), eliminando a falsa impressão de que essa opção seja o disparador da impressora.
+    - Badges atualizadas para `Aprovação Automática` (ativo) e `Aprovação Manual pelo Operador` (desativado).
+
 - [x] 🎁 **Destaque Dinâmico de Frete Grátis no Cardápio & Trava com Aviso Claro de Pedido Mínimo no Checkout (`Menu.jsx`, `OrderModal.jsx`)**:
   - [x] **Card de Entrega do Cardápio com Feedback de Frete Grátis (`Menu.jsx`)**:
     - Quando o restaurante possui `free_delivery_threshold > 0` (ex: R$ 30,00 na ColdBeer):
