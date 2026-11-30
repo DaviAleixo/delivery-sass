@@ -6,9 +6,16 @@
 
 ## 🚀 Em Andamento / Foco Atual
 
-- [x] 🛒 **Correção da RPC `create_public_order` em Produção (`jqwtnzdsaivbjudvjhld`)**:
-  - [x] **Diagnóstico do Erro 404 / Schema Cache (`Menu.jsx`)**: Ao finalizar pedidos no cardápio de produção, o Supabase retornava `POST https://jqwtnzdsaivbjudvjhld.supabase.co/rest/v1/rpc/create_public_order 404 (Not Found)` com a mensagem `"Could not find the function public.create_public_order(...) in the schema cache"`. O PostgREST ocultava a procedure porque a assinatura completa de 17 parâmetros não possuía concessão de permissão explícita (`GRANT EXECUTE ... TO anon, authenticated`) ou estava desatualizada em relação à versão legada de 10 parâmetros.
-  - [x] **Deploy & Execução Direta no PostgreSQL de Produção**: Executada a migração [20261129_fix_create_public_order_rpc.sql](file:///c:/Users/Davi/Projetos/PedeMuleke/supabase/migrations/20261129_fix_create_public_order_rpc.sql) diretamente no host `db.jqwtnzdsaivbjudvjhld.supabase.co`. Criação da procedure com os 17 parâmetros oficiais, suporte integral à grade de variações (`variation_grid`), seletor de embalagens/tamanhos, franquias gratuitas, cashback vitalício, sessões de mesa e idempotência por `p_order_id`. Permissões concedidas para `anon, authenticated, service_role` com recarga imediata do schema cache do PostgREST (`NOTIFY pgrst, 'reload schema'`). Scripts temporários sanitizados e removidos da máquina com segurança.
+- [x] 🍽️ **Correção da Liberação de Mesas e Fechamento de Sessão em Produção (`Tables.jsx`, `close_table_session`, `release_table`, `fn_orders_session_comanda_guard`)**:
+  - [x] **Diagnóstico da Causa Raiz do "Revert" da Mesa Ocupada**: Ao tentar liberar ou fechar uma mesa no painel, a UI aplicava atualização otimista temporária, mas na sequência a mesa voltava para `occupied`. A auditoria profunda no PostgreSQL revelou dois bloqueios simultâneos:
+    1. A trigger `fn_orders_session_comanda_guard` em `orders` barrava comandos de `UPDATE` com `Não é permitido lançar pedidos em uma sessão de mesa fechada ou inexistente`, impedindo que os pedidos vinculados tivessem o `payment_status` atualizado para `paid` ao fechar a mesa.
+    2. A procedure `release_table` tentava atualizar a coluna `current_session_id` que não existia em `restaurant_tables`, abortando a transação.
+  - [x] **Deploy da Migração [20261130_fix_table_release_and_order_guard.sql](file:///c:/Users/Davi/Projetos/PedeMuleke/supabase/migrations/20261130_fix_table_release_and_order_guard.sql)**:
+    - Adicionada a coluna `current_session_id UUID` na tabela `restaurant_tables`.
+    - Ajustada a trigger `fn_orders_session_comanda_guard` para permitir `UPDATE` de pedidos existentes na mesma sessão (liquidação/quitação e troca de comanda), restringindo a validação de sessão aberta apenas para novas inserções (`INSERT`) ou migrações de sessão.
+    - Atualizadas `close_table_session` e `release_table` para liquidar os pedidos em aberto (`payment_status = 'paid'`, `status = 'entregue'`), fechar a sessão e desocupar a mesa de forma atômica.
+  - [x] **Saneamento e Liberação em Produção**: Sessão pendente da Mesa 1 encerrada com sucesso, pedido liquidado e mesa desocupada para `available` em tempo real.
+
 
 
 
