@@ -324,6 +324,12 @@ export default function OperationsTab({
                           Math.max(1, Math.min(30, Number(e.target.value) || 0))
                         )
                       }
+                      onBlur={(e) =>
+                        onToggle(
+                          "table_service_fee_rate",
+                          Math.max(1, Math.min(30, Number(e.target.value) || 10))
+                        )
+                      }
                       className="w-16 h-7 text-center font-mono font-bold text-xs bg-white border-stone-300 rounded-md"
                     />
                     <span className="text-xs font-bold text-stone-700">%</span>
@@ -331,7 +337,7 @@ export default function OperationsTab({
                 )}
                 <Switch
                   checked={Boolean(settings.table_service_fee_enabled)}
-                  onCheckedChange={(val) => handleInputChange("table_service_fee_enabled", val)}
+                  onCheckedChange={(val) => onToggle("table_service_fee_enabled", val)}
                   className="data-[state=checked]:bg-emerald-700 cursor-pointer"
                 />
               </div>
@@ -360,7 +366,7 @@ export default function OperationsTab({
             <div className="shrink-0 flex items-center gap-1.5 bg-stone-100 p-1 rounded-xl border border-stone-200">
               <button
                 type="button"
-                onClick={() => handleInputChange("pizza_pricing_rule", "highest_price")}
+                onClick={() => onToggle("pizza_pricing_rule", "highest_price")}
                 className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer transition-all ${
                   settings.pizza_pricing_rule !== "average"
                     ? "bg-white text-stone-900 shadow-2xs font-bold"
@@ -371,7 +377,7 @@ export default function OperationsTab({
               </button>
               <button
                 type="button"
-                onClick={() => handleInputChange("pizza_pricing_rule", "average")}
+                onClick={() => onToggle("pizza_pricing_rule", "average")}
                 className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer transition-all ${
                   settings.pizza_pricing_rule === "average"
                     ? "bg-white text-stone-900 shadow-2xs font-bold"
@@ -425,7 +431,7 @@ export default function OperationsTab({
               <div className="shrink-0 flex items-center gap-3">
                 <Switch
                   checked={Boolean(settings.cashback_enabled)}
-                  onCheckedChange={(val) => handleInputChange("cashback_enabled", val)}
+                  onCheckedChange={(val) => onToggle("cashback_enabled", val)}
                   className="data-[state=checked]:bg-emerald-700 cursor-pointer"
                 />
               </div>
@@ -454,6 +460,12 @@ export default function OperationsTab({
                           handleInputChange(
                             "cashback_rate",
                             Math.max(0.5, Math.min(30, Number(e.target.value) || 0))
+                          )
+                        }
+                        onBlur={(e) =>
+                          onToggle(
+                            "cashback_rate",
+                            Math.max(0.5, Math.min(30, Number(e.target.value) || 5))
                           )
                         }
                         className="w-20 h-8 text-center font-mono font-bold text-xs bg-stone-50 border-stone-300 rounded-lg"
@@ -491,6 +503,10 @@ export default function OperationsTab({
                         onChange={(e) => {
                           const val = Math.max(0, Math.min(365, Number(e.target.value) || 0));
                           handleInputChange("cashback_validity_days", val);
+                        }}
+                        onBlur={(e) => {
+                          const val = Math.max(0, Math.min(365, Number(e.target.value) || 0));
+                          onToggle("cashback_validity_days", val);
                         }}
                         className="w-20 h-8 text-center font-mono font-bold text-xs bg-stone-50 border-stone-300 rounded-lg"
                       />
@@ -530,6 +546,11 @@ export default function OperationsTab({
                           const rawVal = Number(e.target.value);
                           const val = isNaN(rawVal) ? 0 : Math.max(0, Math.min(100, rawVal));
                           handleInputChange("cashback_max_discount_percentage", val);
+                        }}
+                        onBlur={(e) => {
+                          const rawVal = Number(e.target.value);
+                          const val = isNaN(rawVal) ? 0 : Math.max(0, Math.min(100, rawVal));
+                          onToggle("cashback_max_discount_percentage", val);
                         }}
                         className="w-20 h-8 text-center font-mono font-bold text-xs bg-stone-50 border-stone-300 rounded-lg"
                       />

@@ -704,9 +704,9 @@ export default function UserProfileSheet({ dark = false, trigger, open, onOpenCh
   const handleSaveAddress = async (addressData) => {
     const phoneToUse = user?.phone || localStorage.getItem("vrumburguer_customer_phone") || "";
     const currentTenantId = activeTenantId;
-    const customerToken = user?.customer_token || getStoredCustomerToken();
+    const customerToken = user?.customer_token || getStoredCustomerToken() || null;
     let saved = null;
-    if (isSupabaseConfigured() && supabase && phoneToUse && customerToken && currentTenantId) {
+    if (isSupabaseConfigured() && supabase && phoneToUse && currentTenantId) {
       const { data: rpcRes } = await supabase.rpc("save_customer_address", {
         p_tenant_id: currentTenantId,
         p_phone: phoneToUse,
@@ -746,8 +746,8 @@ export default function UserProfileSheet({ dark = false, trigger, open, onOpenCh
     if (ok) {
       const phoneToUse = user?.phone || localStorage.getItem("vrumburguer_customer_phone") || "";
       const currentTenantId = activeTenantId;
-      const customerToken = user?.customer_token || getStoredCustomerToken();
-      if (isSupabaseConfigured() && supabase && phoneToUse && customerToken && currentTenantId) {
+      const customerToken = user?.customer_token || getStoredCustomerToken() || null;
+      if (isSupabaseConfigured() && supabase && phoneToUse && currentTenantId) {
         await supabase.rpc("delete_customer_address", {
           p_tenant_id: currentTenantId,
           p_phone: phoneToUse,

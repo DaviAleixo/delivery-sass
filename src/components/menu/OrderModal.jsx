@@ -117,11 +117,11 @@ export const fetchCustomerAddresses = async (phone, email) => {
     try {
       const tenantId = getActiveTenantId();
       const customerToken = getStoredCustomerToken();
-      if (tenantId && customerToken) {
+      if (tenantId) {
         const { data: rpcAddrs } = await supabase.rpc("get_customer_addresses", {
           p_tenant_id: tenantId,
           p_phone: cleanPhone,
-          p_customer_token: customerToken,
+          p_customer_token: customerToken || null,
         });
         if (Array.isArray(rpcAddrs) && rpcAddrs.length > 0) {
           rpcAddrs.forEach(addUnique);
@@ -848,8 +848,8 @@ export default function OrderModal({
       if (user?.email && newAddressForm.save_address && newAddressForm.street) {
         try {
           const tenantId = getActiveTenantId();
-          const customerToken = user?.customer_token || getStoredCustomerToken();
-          if (isSupabaseConfigured() && supabase && tenantId && customerData.customer_phone && customerToken) {
+          const customerToken = user?.customer_token || getStoredCustomerToken() || null;
+          if (isSupabaseConfigured() && supabase && tenantId && customerData.customer_phone) {
             await supabase.rpc("save_customer_address", {
               p_tenant_id: tenantId,
               p_phone: customerData.customer_phone,
@@ -991,8 +991,8 @@ export default function OrderModal({
           a.number === newAddressForm.number
         );
         if (!existing) {
-          const customerToken = user?.customer_token || getStoredCustomerToken();
-          if (isSupabaseConfigured() && supabase && tenantId && customerToken) {
+          const customerToken = user?.customer_token || getStoredCustomerToken() || null;
+          if (isSupabaseConfigured() && supabase && tenantId) {
             await supabase.rpc("save_customer_address", {
               p_tenant_id: tenantId,
               p_phone: cleanPhone,
