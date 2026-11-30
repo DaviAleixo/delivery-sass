@@ -6,6 +6,18 @@
 
 ## 🚀 Em Andamento / Foco Atual
 
+- [x] 🪙 **Crédito Imediato Automático de Cashback ao Criar Pedido (`create_public_order`, `get_customer_cashback_balance`, `20261130_auto_credit_cashback_on_order_create.sql`)**:
+  - [x] **Diagnóstico da Causa Raiz do Saldo R$ 0,00 no Perfil**:
+    - O card de cashback no perfil do cliente informa _"O valor cai automaticamente na sua conta"_.
+    - Contudo, na RPC `create_public_order`, o cálculo de `v_cashback_earned` apenas gravava a coluna do pedido, debitando se houvesse abatimento, mas **nunca creditava na carteira (`customer_cashback_wallets`)**.
+    - O crédito estava delegado a um evento secundário em `Orders.jsx` / `KDS.jsx` que só disparava quando o pedido era marcado como "entregue". Como os pedidos de teste permaneciam em status "preparando", o saldo nunca era creditado.
+    - Além disso, a validade antiga da carteira havia expirado em 28/11/2026 sem ser renovada pelo novo pedido, fazendo o `get_customer_cashback_balance` retornar R$ 0,00 (`is_expired: true`), e a taxa configurada no tenant estava em `0.5%` em vez de `5.0%`.
+  - [x] **Deploy da RPC `create_public_order` com Crédito e Renovação Imediata**:
+    - Ao finalizar o pedido pelo cardápio, a RPC agora credita imediatamente o `v_cashback_earned` na carteira do cliente (`customer_cashback_wallets`), insere o registro com `type = 'credit'` em `customer_cashback_transactions` e renova a data de validade (`expires_at = NOW() + validity_days` ou `NULL` para vitalício).
+    - Mantida idempotência com `ON CONFLICT (order_id, type) DO NOTHING`, impedindo crédito duplicado se o operador da cozinha finalizar o pedido depois.
+    - Atualizada a taxa do tenant PedeMuleke/ColdBeer para `5.0%`.
+    - Carteira do cliente Davi (`31982607426`) restaurada e creditada com o cashback pendente do pedido (R$ 2,15), elevando o saldo disponível para **R$ 10,23** com validade renovada para 15 dias.
+
 - [x] 🛵 **Rastreamento em Tempo Real em Formato de Listras e Modal Interativo (`MyOrders.jsx`, RPC `get_public_orders_by_tokens`)**:
   - [x] **Diagnóstico da Causa Raiz do "Nenhum pedido encontrado"**:
     - Em [[01 - 🗺️ Roadmap & Backlog|MyOrders.jsx]], o método de carregamento usava `base44.auth.me()` (descontinuado) em vez de `User.me()`.
