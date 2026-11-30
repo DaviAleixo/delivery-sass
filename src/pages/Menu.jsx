@@ -1115,6 +1115,13 @@ export default function MenuPage() {
 
   const minDeliveryFeeFormatted = getMinDeliveryFeeFormatted();
 
+  // Regras de Frete Grátis e Pedido Mínimo da Loja
+  const freeDeliveryThreshold = Number(tenant?.free_delivery_threshold ?? settings?.free_delivery_threshold ?? 0);
+  const minOrderValue = Number(tenant?.min_order_value ?? settings?.min_order_value ?? 0);
+  const cartSubtotal = getCartTotal();
+  const isCartFreeDelivery = freeDeliveryThreshold > 0 && cartSubtotal >= freeDeliveryThreshold;
+  const missingForFreeDelivery = Math.max(0, freeDeliveryThreshold - cartSubtotal);
+
   // Condições Dinâmicas de Exibição dos Cards de Destaque
   const acceptsDelivery = (settings?.accepts_delivery !== false) && (tenant?.accepts_delivery !== false);
   const isSalonOnly = salonMode === 'table_only';
@@ -1482,21 +1489,54 @@ export default function MenuPage() {
                   {/* Linha superior: Rótulo e Seta */}
                   <div className="flex items-start justify-between gap-1 relative z-10">
                     <span className="text-[11px] sm:text-xs font-semibold text-emerald-950/80 leading-tight">
-                      Entrega a partir de
+                      {isCartFreeDelivery ? "Frete do Pedido" : "Entrega a partir de"}
                     </span>
                     <ChevronRight className="w-4 h-4 text-emerald-900/60 group-hover:translate-x-0.5 transition-transform shrink-0" />
                   </div>
 
                   {/* Valor em destaque e Subtítulo */}
                   <div className="relative z-10 mt-1 max-w-[70%]">
-                    <span 
-                      className="text-base sm:text-xl font-black text-emerald-950 tracking-tight block leading-tight"
-                      style={{ fontFamily: 'Plus Jakarta Sans, sans-serif' }}
-                    >
-                      {minDeliveryFeeFormatted}
-                    </span>
-                    <p className="text-[10px] sm:text-[11px] text-emerald-900/75 mt-0.5 leading-snug line-clamp-2 font-normal">
-                      {deliveryFeeDisplay?.subtitle || "Valor calculado para seu endereço."}
+                    {isCartFreeDelivery ? (
+                      <div className="flex items-baseline gap-1.5 flex-wrap">
+                        <span 
+                          className="text-base sm:text-xl font-black text-emerald-800 tracking-tight block leading-tight"
+                          style={{ fontFamily: 'Plus Jakarta Sans, sans-serif' }}
+                        >
+                          Grátis 🎉
+                        </span>
+                        <span className="text-[11px] line-through text-emerald-950/40 font-semibold">
+                          {minDeliveryFeeFormatted}
+                        </span>
+                      </div>
+                    ) : (
+                      <span 
+                        className="text-base sm:text-xl font-black text-emerald-950 tracking-tight block leading-tight"
+                        style={{ fontFamily: 'Plus Jakarta Sans, sans-serif' }}
+                      >
+                        {minDeliveryFeeFormatted}
+                      </span>
+                    )}
+
+                    <p className="text-[10px] sm:text-[11px] text-emerald-900/80 mt-0.5 leading-snug line-clamp-2 font-medium">
+                      {isCartFreeDelivery ? (
+                        <span className="text-emerald-800 font-bold">
+                          ✓ Frete Grátis Confirmado!
+                        </span>
+                      ) : (
+                        freeDeliveryThreshold > 0 ? (
+                          cartSubtotal > 0 ? (
+                            <span>Faltam <strong>R$ {missingForFreeDelivery.toFixed(2).replace('.', ',')}</strong> p/ Frete Grátis</span>
+                          ) : (
+                            customerSavedAddress?.neighborhood ? (
+                              <span>{customerSavedAddress.neighborhood} • Grátis acima de R$ {freeDeliveryThreshold.toFixed(2).replace('.', ',')}</span>
+                            ) : (
+                              <span>Grátis a partir de R$ {freeDeliveryThreshold.toFixed(2).replace('.', ',')}</span>
+                            )
+                          )
+                        ) : (
+                          deliveryFeeDisplay?.subtitle || "Valor calculado para seu endereço."
+                        )
+                      )}
                     </p>
                   </div>
                 </div>
@@ -1751,10 +1791,15 @@ export default function MenuPage() {
         onClose={() => setShowOrderModal(false)}
         cart={cart}
         total={getCartTotal()}
-        deliveryFee={settings?.delivery_fee || 0}
-        minOrderValue={settings?.min_order_value || 0}
-        deliveryTime={settings?.delivery_time || "40-50 min"}
-        deliveryRules={settings}
+        deliveryFee={settings?.delivery_fee ?? tenant?.delivery_fee ?? 0}
+        minOrderValue={minOrderValue}
+        deliveryTime={tenant?.delivery_time || settings?.delivery_time || "40-50 min"}
+        deliveryRules={{
+          ...(settings || {}),
+          ...(tenant || {}),
+          free_delivery_threshold: freeDeliveryThreshold,
+          min_order_value: minOrderValue,
+        }}
         tenantId={
           cart?.[0]?.tenant_id ||
           products?.[0]?.tenant_id ||

@@ -579,6 +579,11 @@ export default function OrderModal({
 
   const isDineIn = orderType === 'dine_in';
 
+  // Regras de Pedido Mínimo da Loja (impede o cliente de finalizar pedidos com valor abaixo deste)
+  const numericMinOrder = Math.max(0, Number(minOrderValue || deliveryRules?.min_order_value || 0));
+  const isBelowMinOrder = !isDineIn && numericMinOrder > 0 && (subtotal < numericMinOrder || finalTotal < numericMinOrder);
+  const missingForMinOrder = Math.max(0, numericMinOrder - subtotal);
+
   useEffect(() => {
     const rawPhone = customerData.customer_phone || user?.phone;
     if (rawPhone && isCashbackActive && isOpen) {
@@ -786,9 +791,13 @@ export default function OrderModal({
           newErrors.address = "Informe a cidade.";
         }
       }
-      if (minOrderValue > 0 && finalTotal < minOrderValue) {
-        newErrors.total = `O valor mínimo para entrega é de R$ ${minOrderValue.toFixed(2).replace('.', ',')}.`;
+      if (isBelowMinOrder) {
+        newErrors.total = `O pedido mínimo da loja é de R$ ${numericMinOrder.toFixed(2).replace('.', ',')}. Faltam R$ ${missingForMinOrder.toFixed(2).replace('.', ',')} em produtos.`;
       }
+    }
+
+    if (orderType === 'takeaway' && isBelowMinOrder) {
+      newErrors.total = `O pedido mínimo da loja é de R$ ${numericMinOrder.toFixed(2).replace('.', ',')}. Faltam R$ ${missingForMinOrder.toFixed(2).replace('.', ',')} em produtos.`;
     }
 
     if (!customerData.payment_method) {
@@ -801,7 +810,7 @@ export default function OrderModal({
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (isSubmitting) return;
+    if (isSubmitting || isBelowMinOrder) return;
     if (!validateForm()) return;
 
     const isDineIn = orderType === 'dine_in';
@@ -2240,12 +2249,18 @@ export default function OrderModal({
 
                     {orderType === 'delivery' && (
                       <div className="flex justify-between items-center text-stone-600">
-                        <div className="flex items-center gap-1.5">
+                        <div className="flex items-center gap-1.5 flex-wrap">
                           <span>Taxa de entrega</span>
-                          {isFreeDeliveryEligible && (
+                          {isFreeDeliveryEligible ? (
                             <span className="text-[10px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200 px-1.5 py-0.5 rounded-full flex items-center gap-0.5">
-                              <Gift className="w-2.5 h-2.5 text-emerald-700" /> Frete Grátis
+                              <Gift className="w-2.5 h-2.5 text-emerald-700" /> Frete Grátis Confirmado!
                             </span>
+                          ) : (
+                            freeThreshold && freeThreshold > 0 && subtotal < freeThreshold ? (
+                              <span className="text-[10px] font-semibold bg-stone-100 text-stone-600 border border-stone-200 px-1.5 py-0.5 rounded-full">
+                                Grátis acima de R$ {freeThreshold.toFixed(2).replace('.', ',')}
+                              </span>
+                            ) : null
                           )}
                         </div>
                         <span className="font-semibold text-stone-900">
@@ -2286,6 +2301,20 @@ export default function OrderModal({
                       </div>
                     )}
 
+                    {isBelowMinOrder && (
+                      <div className="p-3 bg-amber-50 border border-amber-200/90 rounded-xl text-amber-900 text-xs space-y-1 mt-2 shadow-2xs">
+                        <div className="flex items-center gap-2">
+                          <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
+                          <strong className="text-amber-950 font-bold">
+                            Pedido Mínimo da Loja: R$ {numericMinOrder.toFixed(2).replace('.', ',')}
+                          </strong>
+                        </div>
+                        <p className="text-[11px] text-amber-800 leading-snug">
+                          Adicione mais <strong>R$ {missingForMinOrder.toFixed(2).replace('.', ',')}</strong> em produtos ao seu pedido para poder finalizar a compra.
+                        </p>
+                      </div>
+                    )}
+
                     <div className="pt-3 border-t border-stone-200 flex justify-between items-baseline">
                       <div>
                         <span className="text-xs uppercase font-extrabold text-stone-500 block">Total a Pagar</span>
@@ -2313,38 +2342,52 @@ export default function OrderModal({
           </div>
 
           {/* Footer Fixo: Acessível e Responsivo em todos os celulares */}
-          <div className="px-4 sm:px-6 py-3.5 sm:py-4 bg-white/98 backdrop-blur-md border-t border-stone-200 shrink-0 flex gap-2.5 pb-[max(0.875rem,env(safe-area-inset-bottom))] shadow-lg">
-            <Button 
-              type="button" 
-              variant="outline" 
-              onClick={onClose} 
-              className="flex-1 h-12 rounded-2xl text-sm font-bold active:scale-[0.98] transition-all cursor-pointer" 
-              disabled={isSubmitting}
-            >
-              Voltar
-            </Button>
-            <Button
-              type="submit"
-              className={`flex-2 h-12 rounded-2xl ${
-                isDineIn
-                  ? "bg-emerald-600 hover:bg-emerald-700 shadow-emerald-600/30"
-                  : (isVrumm
-                      ? "bg-gradient-to-r from-red-600 to-red-700 hover:from-red-700 hover:to-red-800 shadow-red-600/30"
-                      : "bg-[#047857] hover:bg-[#036348] shadow-[#047857]/30")
-              } text-white font-black text-sm sm:text-base shadow-lg active:scale-[0.98] transition-all cursor-pointer`}
-              disabled={
-                isSubmitting || 
-                (!isDineIn && finalTotal < minOrderValue) || 
-                (orderType === 'delivery' && isDeliveryBlocked) ||
-                (isDineIn && !tableNumber?.trim())
-              }
-            >
-              {isSubmitting 
-                ? "Enviando..." 
-                : isDineIn
-                  ? "Enviar Pedido para a Cozinha"
-                  : (orderType === 'delivery' && isDeliveryBlocked ? (isCityBlocked ? "Cidade Não Atendida" : "Bairro Não Atendido") : "Confirmar Pedido")}
-            </Button>
+          <div className="px-4 sm:px-6 py-3.5 sm:py-4 bg-white/98 backdrop-blur-md border-t border-stone-200 shrink-0 flex flex-col gap-2.5 pb-[max(0.875rem,env(safe-area-inset-bottom))] shadow-lg">
+            {isBelowMinOrder && (
+              <div className="w-full bg-amber-50 border border-amber-200/90 rounded-xl px-3 py-2 text-xs text-amber-900 font-medium flex items-center gap-2 animate-in fade-in duration-200">
+                <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
+                <span className="leading-tight">
+                  Pedido mínimo da loja: <strong>R$ {numericMinOrder.toFixed(2).replace('.', ',')}</strong> (Faltam <strong>R$ {missingForMinOrder.toFixed(2).replace('.', ',')}</strong>)
+                </span>
+              </div>
+            )}
+            <div className="flex gap-2.5">
+              <Button 
+                type="button" 
+                variant="outline" 
+                onClick={onClose} 
+                className="flex-1 h-12 rounded-2xl text-sm font-bold active:scale-[0.98] transition-all cursor-pointer" 
+                disabled={isSubmitting}
+              >
+                Voltar
+              </Button>
+              <Button
+                type="submit"
+                className={`flex-2 h-12 rounded-2xl ${
+                  isBelowMinOrder
+                    ? "bg-stone-200 text-stone-500 cursor-not-allowed shadow-none hover:bg-stone-200"
+                    : isDineIn
+                      ? "bg-emerald-600 hover:bg-emerald-700 shadow-emerald-600/30 text-white"
+                      : (isVrumm
+                          ? "bg-gradient-to-r from-red-600 to-red-700 hover:from-red-700 hover:to-red-800 shadow-red-600/30 text-white"
+                          : "bg-[#047857] hover:bg-[#036348] shadow-[#047857]/30 text-white")
+                } font-black text-xs sm:text-sm shadow-lg active:scale-[0.98] transition-all`}
+                disabled={
+                  isSubmitting || 
+                  isBelowMinOrder || 
+                  (orderType === 'delivery' && isDeliveryBlocked) ||
+                  (isDineIn && !tableNumber?.trim())
+                }
+              >
+                {isSubmitting 
+                  ? "Enviando..." 
+                  : isBelowMinOrder
+                    ? `Mínimo: R$ ${numericMinOrder.toFixed(2).replace('.', ',')} (Faltam R$ ${missingForMinOrder.toFixed(2).replace('.', ',')})`
+                    : isDineIn
+                      ? "Enviar Pedido para a Cozinha"
+                      : (orderType === 'delivery' && isDeliveryBlocked ? (isCityBlocked ? "Cidade Não Atendida" : "Bairro Não Atendido") : "Confirmar Pedido")}
+              </Button>
+            </div>
           </div>
         </form>
       </DialogContent>

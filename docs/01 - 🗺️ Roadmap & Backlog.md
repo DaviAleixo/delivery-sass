@@ -6,6 +6,21 @@
 
 ## 🚀 Em Andamento / Foco Atual
 
+- [x] 🎁 **Destaque Dinâmico de Frete Grátis no Cardápio & Trava com Aviso Claro de Pedido Mínimo no Checkout (`Menu.jsx`, `OrderModal.jsx`)**:
+  - [x] **Card de Entrega do Cardápio com Feedback de Frete Grátis (`Menu.jsx`)**:
+    - Quando o restaurante possui `free_delivery_threshold > 0` (ex: R$ 30,00 na ColdBeer):
+      - **Antes de atingir o valor**: O card exibe a taxa de entrega mínima calculada e indica `🎁 Grátis acima de R$ X,XX` (ou `${bairro} • Grátis acima de R$ X,XX`). Conforme o cliente adiciona itens ao carrinho, o subtítulo passa a calcular automaticamente em tempo real: `Faltam R$ Y,YY p/ Frete Grátis`.
+      - **Ao atingir o valor**: O card atualiza instantaneamente para `Frete do Pedido: Grátis 🎉` (com a taxa anterior riscada) e exibe em destaque verde `✓ Frete Grátis Confirmado!`.
+    - Garantida a propagação unificada de `free_delivery_threshold` e `min_order_value` mesclando `tenant` e `settings` para o [[01 - 🗺️ Roadmap & Backlog|OrderModal.jsx]].
+  - [x] **Trava Obrigatória e Aviso Visual de Pedido Mínimo no Modal de Pagamento (`OrderModal.jsx`)**:
+    - Quando o restaurante configura `min_order_value > 0` (ex: R$ 20,00 na ColdBeer):
+      - Se o subtotal em produtos for inferior ao valor mínimo (`isBelowMinOrder`):
+        - O botão de confirmação de pedido fica **desativado** (`disabled`), com estilo cinza desabilitado (`cursor-not-allowed`) e rótulo explícito informando o valor mínimo e o valor faltante: `Mínimo: R$ 20,00 (Faltam R$ X,XX)`.
+        - Um banner de alerta âmbar no rodapé fixo logo acima dos botões avisa: `Pedido mínimo da loja: R$ 20,00 (Faltam R$ X,XX)`.
+        - Na seção de resumo financeiro do pedido, um card informativo explica detalhadamente que a loja exige um pedido mínimo de R$ 20,00 e orienta o cliente a adicionar os itens faltantes.
+        - No resumo da taxa de entrega, quando o pedido atinge o frete grátis, é exibida a badge verde `Frete Grátis Confirmado!`, ou a etiqueta `Grátis acima de R$ X,XX` quando abaixo do limite.
+        - As validações de envio do formulário (`validateForm` e `handleSubmit`) barram qualquer submissão indevida abaixo do mínimo.
+
 - [x] 🚀 **Deploy Crítico das RPCs e Índice de Cashback no Banco Oficial de Produção (`jqwtnzdsaivbjudvjhld`)**:
   - [x] **Diagnóstico da Causa Raiz da Falha em Produção**:
     - As migrações anteriores foram aplicadas no banco de homologação (`zecuwijuiqsaoeafonsv`), enquanto o aplicativo em produção aponta para o projeto oficial `https://jqwtnzdsaivbjudvjhld.supabase.co` (loja ColdBeer `dd356d39-dffd-4c3d-80ed-b6a6fafd6644`).
