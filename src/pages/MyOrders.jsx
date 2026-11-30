@@ -18,7 +18,7 @@ import {
   ArrowLeft, Clock, Sparkles, Store, 
   CheckCircle2, Bike, PackageCheck, RefreshCw,
   UtensilsCrossed, MapPin, User as UserIcon, Phone, CreditCard,
-  ChevronRight, XCircle, MessageCircle, AlertCircle, ShoppingBag
+  ChevronRight, XCircle, AlertCircle, ShoppingBag
 } from "lucide-react";
 import { formatPhoneBR } from "@/services/clientsService";
 import { motion, AnimatePresence } from "framer-motion";
@@ -360,9 +360,6 @@ export default function MyOrdersPage() {
     );
   }
 
-  const restaurantPhone = tenant?.phone || settings?.phone || "";
-  const cleanRestaurantPhone = restaurantPhone.replace(/\D/g, "");
-
   return (
     <div className="min-h-screen bg-stone-50/60 pb-24 font-sans text-stone-900">
       {/* Header Fixo e Elegante */}
@@ -622,9 +619,6 @@ export default function MyOrdersPage() {
                         deliveryTimeSetting={tenant?.delivery_time || settings?.delivery_time || "40-50 min"} 
                       />
                     )}
-                    <Badge className={`${getStatusDetails(selectedOrder.status, selectedOrder).badgeColor} font-black text-xs px-3 py-1 shadow-sm`}>
-                      {getStatusDetails(selectedOrder.status, selectedOrder).text}
-                    </Badge>
                   </div>
                 </div>
               </div>
@@ -884,33 +878,14 @@ export default function MyOrdersPage() {
 
                 {/* Ações do Rodapé */}
                 <div className="pt-3 space-y-2 border-t border-stone-100">
-                  <div className="flex flex-col sm:flex-row gap-2">
-                    <Link to={createPageUrl("Menu")} className="flex-1">
-                      <Button 
-                        className="w-full bg-[#047857] hover:bg-[#065f46] text-white font-bold h-11 rounded-xl shadow-xs gap-2 text-xs"
-                      >
-                        <UtensilsCrossed className="w-4 h-4" />
-                        Fazer Novo Pedido
-                      </Button>
-                    </Link>
-
-                    {cleanRestaurantPhone && (
-                      <a 
-                        href={`https://wa.me/55${cleanRestaurantPhone}?text=Ol%C3%A1%2C%20gostaria%20de%20informa%C3%A7%C3%B5es%20sobre%20o%20pedido%20%23${safeOrderId(selectedOrder.id)}`}
-                        target="_blank" 
-                        rel="noopener noreferrer"
-                        className="flex-1"
-                      >
-                        <Button 
-                          variant="outline" 
-                          className="w-full border-stone-200 text-stone-700 hover:bg-stone-50 font-bold h-11 rounded-xl gap-2 text-xs"
-                        >
-                          <MessageCircle className="w-4 h-4 text-emerald-600" />
-                          Ajuda no WhatsApp
-                        </Button>
-                      </a>
-                    )}
-                  </div>
+                  <Link to={createPageUrl("Menu")} className="block w-full">
+                    <Button 
+                      className="w-full bg-[#047857] hover:bg-[#065f46] text-white font-bold h-11 rounded-xl shadow-xs gap-2 text-xs"
+                    >
+                      <UtensilsCrossed className="w-4 h-4" />
+                      Fazer Novo Pedido
+                    </Button>
+                  </Link>
 
                   <Button 
                     variant="ghost" 

@@ -6,6 +6,14 @@
 
 ## 🚀 Em Andamento / Foco Atual
 
+- [x] 🎨 **Remoção do Botão WhatsApp e Badge de Status do Cabeçalho no Modal de Rastreamento (`MyOrders.jsx`)**:
+  - [x] **Remoção do Botão WhatsApp ("Ajuda no WhatsApp")**:
+    - Removido o botão de redirecionamento para o WhatsApp do restaurante no rodapé do modal de rastreamento em tempo real.
+    - O botão principal "Fazer Novo Pedido" agora ocupa a largura total (`w-full`), proporcionando um layout limpo, moderno e direto ao ponto.
+  - [x] **Remoção da Badge de Status ao lado do Cronômetro**:
+    - Removida a tag/badge duplicada que exibia o status do pedido (ex: "Em Preparo", "Pendente") logo ao lado do tempo regressivo (`OrderCountdownTimer`) no cabeçalho do modal.
+    - O cabeçalho agora foca exclusivamente no cronômetro regressivo com estimativa em tempo real e na identificação do pedido.
+
 - [x] 🛡️ **Blindagem Arquitetural Definitiva da RPC `create_public_order` no Banco Oficial de Produção (`jqwtnzdsaivbjudvjhld`) ([20261130_bulletproof_create_public_order.sql](file:///c:/Users/Davi/Projetos/PedeMuleke/supabase/migrations/20261130_bulletproof_create_public_order.sql))**:
   - [x] **Diagnóstico da Causa Raiz do Erro `record "v_tenant" has no field "accepts_pickup"`**:
     - Uma migração anterior continha a verificação `IF v_is_pickup AND NOT COALESCE(v_tenant.accepts_pickup, true)`, assumindo um campo que não existe na tabela `public.tenants`.
@@ -20,6 +28,15 @@
     - **Teste 1 (Retirada / Balcão)**: Criado pedido com sucesso (`success: true`, status `pendente`, cálculo correto de itens e total).
     - **Teste 2 (Delivery com Abatimento de Cashback)**: Criado pedido com sucesso (`success: true`, status `confirmado` pelo auto-aceite, taxa de entrega calculada, abatimento de R$ 0,45 e cashback acumulado de R$ 1,03 creditado na hora).
     - Cache do PostgREST recarregado com `NOTIFY pgrst, 'reload schema'`.
+
+- [x] 🐛 **Correção de ReferenceError TDZ ao Ativar Abatimento de Cashback (`OrderModal.jsx`)**:
+  - [x] **Diagnóstico da Falha**:
+    - Ao marcar a opção para abater o saldo de cashback no modal de pagamento, ocorria o erro em tempo de execução `ReferenceError: Cannot access 'Je' before initialization` capturado pelo ErrorBoundary.
+    - O cálculo de `effectiveCashbackDiscount = (useCashback && !isDineIn && availableCashbackBalance > 0)` referenciava a variável `isDineIn`, que estava declarada linhas abaixo (`const isDineIn = orderType === 'dine_in'`).
+    - Enquanto `useCashback` era `false`, a avaliação em curto-circuito (`false && ...`) nunca tocava em `isDineIn`. Porém, no instante em que o cliente marcava o switch de cashback (`useCashback = true`), o componente re-renderizava e tentava ler `isDineIn` antes de sua inicialização (Temporal Dead Zone).
+  - [x] **Correção**:
+    - Declaradas as constantes `isDineIn` e `isTakeaway` no topo dos cálculos de valores em [[01 - 🗺️ Roadmap & Backlog|OrderModal.jsx]], antes de qualquer uso condicional de cashback ou frete.
+    - Removidas re-declarações redundantes no escopo de submissão.
 
 - [x] 🐛 **Correção de ReferenceError TDZ ao Ativar Abatimento de Cashback (`OrderModal.jsx`)**:
   - [x] **Diagnóstico da Falha**:
