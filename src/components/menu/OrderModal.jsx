@@ -558,6 +558,9 @@ export default function OrderModal({
     }
   }
 
+  const isDineIn = orderType === 'dine_in';
+  const isTakeaway = orderType === 'takeaway';
+
   const freeThreshold = deliveryRules?.free_delivery_threshold ? Number(deliveryRules.free_delivery_threshold) : null;
   const isFreeDeliveryEligible = freeThreshold && subtotal >= freeThreshold && !isDeliveryBlocked;
 
@@ -576,8 +579,6 @@ export default function OrderModal({
     : 0;
 
   const finalTotal = Math.max(0, (orderType === 'delivery' ? totalAfterDiscount + effectiveDeliveryFee : totalAfterDiscount) - effectiveCashbackDiscount);
-
-  const isDineIn = orderType === 'dine_in';
 
   // Regras de Pedido Mínimo da Loja (impede o cliente de finalizar pedidos com valor abaixo deste)
   const numericMinOrder = Math.max(0, Number(minOrderValue || deliveryRules?.min_order_value || 0));
@@ -813,8 +814,6 @@ export default function OrderModal({
     if (isSubmitting || isBelowMinOrder) return;
     if (!validateForm()) return;
 
-    const isDineIn = orderType === 'dine_in';
-    const isTakeaway = orderType === 'takeaway';
     const formattedTable = tableNumber
       ? (String(tableNumber).toLowerCase().includes('mesa') ? tableNumber : `Mesa ${tableNumber}`)
       : "Mesa Salão";

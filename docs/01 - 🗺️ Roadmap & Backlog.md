@@ -6,11 +6,35 @@
 
 ## 🚀 Em Andamento / Foco Atual
 
+- [x] 🐛 **Correção de ReferenceError TDZ ao Ativar Abatimento de Cashback (`OrderModal.jsx`)**:
+  - [x] **Diagnóstico da Falha**:
+    - Ao marcar a opção para abater o saldo de cashback no modal de pagamento, ocorria o erro em tempo de execução `ReferenceError: Cannot access 'Je' before initialization` capturado pelo ErrorBoundary.
+    - O cálculo de `effectiveCashbackDiscount = (useCashback && !isDineIn && availableCashbackBalance > 0)` referenciava a variável `isDineIn`, que estava declarada linhas abaixo (`const isDineIn = orderType === 'dine_in'`).
+    - Enquanto `useCashback` era `false`, a avaliação em curto-circuito (`false && ...`) nunca tocava em `isDineIn`. Porém, no instante em que o cliente marcava o switch de cashback (`useCashback = true`), o componente re-renderizava e tentava ler `isDineIn` antes de sua inicialização (Temporal Dead Zone).
+  - [x] **Correção**:
+    - Declaradas as constantes `isDineIn` e `isTakeaway` no topo dos cálculos de valores em [[01 - 🗺️ Roadmap & Backlog|OrderModal.jsx]], antes de qualquer uso condicional de cashback ou frete.
+    - Removidas re-declarações redundantes no escopo de submissão.
+
 - [x] ⚙️ **Esclarecimento e Melhoria Visual na Opção de Auto-aceite de Pedidos (`DeliveryFeesTab.jsx`)**:
   - [x] O texto descritivo da opção _"Auto-aceitar Pedidos de Delivery e Retirada"_ em [[01 - 🗺️ Roadmap & Backlog|Configurações > Taxas & Delivery]] foi aprimorado para separar com total clareza a **aprovação de status** da **impressão física**:
     - **O que a opção faz**: Define se o pedido online entra direto com status **Confirmado** (avançando direto para a fila de produção da cozinha/KDS) ou se entra na aba **Pendentes** exigindo que o operador clique em "Aceitar Pedido".
     - **Esclarecimento sobre a Impressão**: Acrescentada nota explicativa destacando que a impressão física dos pedidos segue as regras da sua impressora e do Spooler Desktop (que imprime assim que o pedido é registrado), eliminando a falsa impressão de que essa opção seja o disparador da impressora.
     - Badges atualizadas para `Aprovação Automática` (ativo) e `Aprovação Manual pelo Operador` (desativado).
+
+- [x] 🎁 **Destaque Dinâmico de Frete Grátis no Cardápio & Trava com Aviso Claro de Pedido Mínimo no Checkout (`Menu.jsx`, `OrderModal.jsx`)**:
+  - [x] **Card de Entrega do Cardápio com Feedback de Frete Grátis (`Menu.jsx`)**:
+    - Quando o restaurante possui `free_delivery_threshold > 0` (ex: R$ 30,00 na ColdBeer):
+      - **Antes de atingir o valor**: O card exibe a taxa de entrega mínima calculada e indica `🎁 Grátis acima de R$ X,XX` (ou `${bairro} • Grátis acima de R$ X,XX`). Conforme o cliente adiciona itens ao carrinho, o subtítulo passa a calcular automaticamente em tempo real: `Faltam R$ Y,YY p/ Frete Grátis`.
+      - **Ao atingir o valor**: O card atualiza instantaneamente para `Frete do Pedido: Grátis 🎉` (com a taxa anterior riscada) e exibe em destaque verde `✓ Frete Grátis Confirmado!`.
+    - Garantida a propagação unificada de `free_delivery_threshold` e `min_order_value` mesclando `tenant` e `settings` para o [[01 - 🗺️ Roadmap & Backlog|OrderModal.jsx]].
+  - [x] **Trava Obrigatória e Aviso Visual de Pedido Mínimo no Modal de Pagamento (`OrderModal.jsx`)**:
+    - Quando o restaurante configura `min_order_value > 0` (ex: R$ 20,00 na ColdBeer):
+      - Se o subtotal em produtos for inferior ao valor mínimo (`isBelowMinOrder`):
+        - O botão de confirmação de pedido fica **desativado** (`disabled`), com estilo cinza desabilitado (`cursor-not-allowed`) e rótulo explícito informando o valor mínimo e o valor faltante: `Mínimo: R$ 20,00 (Faltam R$ X,XX)`.
+        - Um banner de alerta âmbar no rodapé fixo logo acima dos botões avisa: `Pedido mínimo da loja: R$ 20,00 (Faltam R$ X,XX)`.
+        - Na seção de resumo financeiro do pedido, um card informativo explica detalhadamente que a loja exige um pedido mínimo de R$ 20,00 e orienta o cliente a adicionar os itens faltantes.
+        - No resumo da taxa de entrega, quando o pedido atinge o frete grátis, é exibida a badge verde `Frete Grátis Confirmado!`, ou a etiqueta `Grátis acima de R$ X,XX` quando abaixo do limite.
+        - As validações de envio do formulário (`validateForm` e `handleSubmit`) barram qualquer submissão indevida abaixo do mínimo.
 
 - [x] 🎁 **Destaque Dinâmico de Frete Grátis no Cardápio & Trava com Aviso Claro de Pedido Mínimo no Checkout (`Menu.jsx`, `OrderModal.jsx`)**:
   - [x] **Card de Entrega do Cardápio com Feedback de Frete Grátis (`Menu.jsx`)**:
