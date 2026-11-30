@@ -16,6 +16,25 @@ const FALLBACK_OTP_FUNCTION_URL = "https://jqwtnzdsaivbjudvjhld.supabase.co/func
 const devOtpCache = new Map();
 
 /**
+ * Utilitário seguro de fetch com timeout para nunca prender a UI
+ */
+async function fetchOtpWithTimeout(url, payload, timeoutMs = 7000) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+      signal: controller.signal,
+    });
+    return res;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
  * Solicita o envio do código OTP para o WhatsApp do cliente
  * @param {Object} params
  * @param {string} params.phone Telefone / WhatsApp com DDD
@@ -29,35 +48,43 @@ export async function sendWhatsAppOtp({ phone, fullName = "", tenantId = null })
   }
 
   const activeTenantId = tenantId || getActiveTenantId() || "a0000000-0000-0000-0000-000000000001";
+  const payload = {
+    action: "send_otp",
+    phone: cleanPhone,
+    full_name: fullName.trim(),
+    tenant_id: activeTenantId,
+  };
 
-  // 1. Tenta disparar via Edge Function do Supabase
+  // 1. Tenta disparar via Edge Function principal (com timeout estrito de 7s)
   try {
-    let res = await fetch(OTP_FUNCTION_URL, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        action: "send_otp",
-        phone: cleanPhone,
-        full_name: fullName.trim(),
-        tenant_id: activeTenantId,
-      }),
-    });
-
-    // Se o endpoint principal retornar 404 (ex: Edge Function não deployada no projeto alvo), redireciona para a Edge Function ativa
-    if (res.status === 404 && OTP_FUNCTION_URL !== FALLBACK_OTP_FUNCTION_URL) {
-      res = await fetch(FALLBACK_OTP_FUNCTION_URL, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          action: "send_otp",
-          phone: cleanPhone,
-          full_name: fullName.trim(),
-          tenant_id: activeTenantId,
-        }),
-      });
+    let res = null;
+    try {
+      res = await fetchOtpWithTimeout(OTP_FUNCTION_URL, payload, 7000);
+    } catch (_firstErr) {
+      // Timeout ou falha de rede no primeiro endpoint
     }
 
-    if (res.ok) {
+    // Se o endpoint principal falhou (não respondeu, 404, 500 ou erro) e temos fallback disponível
+    if ((!res || !res.ok) && OTP_FUNCTION_URL !== FALLBACK_OTP_FUNCTION_URL) {
+      if (res && (res.status === 429)) {
+        // Se foi rate limit do próprio usuário, respeita imediatamente sem bombardear o fallback
+        const errData = await res.json().catch(() => ({}));
+        return {
+          success: false,
+          error: errData?.error || "Aguarde antes de solicitar um novo código.",
+          wait_seconds: errData?.wait_seconds || 60,
+          rate_limited: true,
+        };
+      }
+
+      try {
+        res = await fetchOtpWithTimeout(FALLBACK_OTP_FUNCTION_URL, payload, 7000);
+      } catch (_fallbackErr) {
+        // Falha também no fallback
+      }
+    }
+
+    if (res && res.ok) {
       const data = await res.json();
       if (data.success) {
         if (data.simulated && data.code) {
@@ -69,7 +96,7 @@ export async function sendWhatsAppOtp({ phone, fullName = "", tenantId = null })
         }
         return data;
       }
-    } else {
+    } else if (res) {
       const errData = await res.json().catch(() => ({}));
       if (res.status === 429 || errData?.rate_limited) {
         return {
@@ -149,35 +176,32 @@ export async function verifyWhatsAppOtp({ phone, code, fullName = "", tenantId =
 
   const activeTenantId = tenantId || getActiveTenantId() || "a0000000-0000-0000-0000-000000000001";
 
-  // 1. Tenta validar via Edge Function
-  try {
-    let res = await fetch(OTP_FUNCTION_URL, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        action: "verify_otp",
-        phone: cleanPhone,
-        code: cleanCode,
-        full_name: fullName.trim(),
-        tenant_id: activeTenantId,
-      }),
-    });
+  const payload = {
+    action: "verify_otp",
+    phone: cleanPhone,
+    code: cleanCode,
+    full_name: fullName.trim(),
+    tenant_id: activeTenantId,
+  };
 
-    if (res.status === 404 && OTP_FUNCTION_URL !== FALLBACK_OTP_FUNCTION_URL) {
-      res = await fetch(FALLBACK_OTP_FUNCTION_URL, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          action: "verify_otp",
-          phone: cleanPhone,
-          code: cleanCode,
-          full_name: fullName.trim(),
-          tenant_id: activeTenantId,
-        }),
-      });
+  // 1. Tenta validar via Edge Function (com timeout estrito de 7s)
+  try {
+    let res = null;
+    try {
+      res = await fetchOtpWithTimeout(OTP_FUNCTION_URL, payload, 7000);
+    } catch (_firstErr) {
+      // Timeout ou falha no primeiro endpoint
     }
 
-    if (res.ok) {
+    if ((!res || !res.ok) && OTP_FUNCTION_URL !== FALLBACK_OTP_FUNCTION_URL) {
+      try {
+        res = await fetchOtpWithTimeout(FALLBACK_OTP_FUNCTION_URL, payload, 7000);
+      } catch (_fallbackErr) {
+        // Falha no fallback
+      }
+    }
+
+    if (res && res.ok) {
       const data = await res.json();
       if (data.success && data.customer) {
         // Grava a sessão localmente
