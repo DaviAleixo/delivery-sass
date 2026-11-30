@@ -943,9 +943,13 @@ export default function UserProfileSheet({ dark = false, trigger, open, onOpenCh
                       R$ {Number(cashbackData?.balance || 0).toFixed(2).replace('.', ',')}
                     </span>
                     {Number(cashbackData?.balance || 0) > 0 && (
-                      <span className="text-[9px] text-emerald-300/80 block mt-0.5 whitespace-nowrap">
+                      <span className="text-[10px] text-emerald-300 font-bold block mt-0.5 whitespace-nowrap">
                         {cashbackData?.expires_at
-                          ? `Até ${new Date(cashbackData.expires_at).toLocaleDateString('pt-BR')}`
+                          ? (cashbackData?.days_left !== undefined && cashbackData?.days_left !== null
+                              ? (cashbackData.days_left <= 0
+                                  ? "Expira hoje"
+                                  : `Vence em ${cashbackData.days_left} ${cashbackData.days_left === 1 ? 'dia' : 'dias'}`)
+                              : `Até ${new Date(cashbackData.expires_at).toLocaleDateString('pt-BR')}`)
                           : "Saldo vitalício"}
                       </span>
                     )}

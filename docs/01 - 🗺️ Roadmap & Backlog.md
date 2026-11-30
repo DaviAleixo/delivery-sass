@@ -6,6 +6,21 @@
 
 ## 🚀 Em Andamento / Foco Atual
 
+- [x] 🪙 **Aprimoramento do Programa de Fidelidade & Cashback Sem Limite de Abatimento (`OperationsTab.jsx`, `OrderModal.jsx`, `UserProfileSheet.jsx`, `ClientDetailDrawer.jsx`, RPCs `get_customer_cashback_balance`, `process_order_cashback`, `create_public_order`)**:
+  - [x] **Opção Sem Limite de Abatimento (0% ou 100%)**:
+    - O lojista agora pode definir `0` ou `100` em *Limite de Abatimento* em [[01 - 🗺️ Roadmap & Backlog|Configurações > Operação & Canais]] ([OperationsTab.jsx](file:///c:/Users/Davi/Projetos/PedeMuleke/src/components/admin/settings/OperationsTab.jsx)), exibindo a badge verde *"Sem limite (100%)"* e a legenda informativa *"Digite 0 ou 100 para abater até 100% do pedido"*.
+    - As RPCs do PostgreSQL ([20261130_cashback_no_limit_and_expiration.sql](file:///c:/Users/Davi/Projetos/PedeMuleke/supabase/migrations/20261130_cashback_no_limit_and_expiration.sql)) tratam valores `<= 0` ou `>= 100` como `100.0%`, permitindo a quitação integral do subtotal do pedido com cashback.
+  - [x] **Exibição Inteligente da Validade & Contagem Regressiva de Dias para o Cliente**:
+    - Onde quer que o saldo de cashback do cliente seja apresentado:
+      - Em [[01 - 🗺️ Roadmap & Backlog|Meu Perfil / Carteira]] ([UserProfileSheet.jsx](file:///c:/Users/Davi/Projetos/PedeMuleke/src/components/menu/UserProfileSheet.jsx)): Se possuir validade configurada, exibe badge destacada com a contagem exata de dias restantes (*"Vence em X dias"*, *"Vence amanhã (1 dia)"* ou *"Expira hoje"*). Se a loja configurou 0 dias de validade, exibe *"Saldo vitalício"*.
+      - No [[01 - 🗺️ Roadmap & Backlog|Checkout / Finalização de Pedido]] ([OrderModal.jsx](file:///c:/Users/Davi/Projetos/PedeMuleke/src/components/menu/OrderModal.jsx)): Adicionado card interativo dedicado de Cashback com interruptor (switch) para abater o saldo disponível da compra respeitando as regras do lojista (com trava percentual ou sem limite de 100%), exibindo os dias restantes de validade e o cálculo transparente no resumo financeiro.
+      - Na [[01 - 🗺️ Roadmap & Backlog|Gaveta de Detalhes do Cliente]] ([ClientDetailDrawer.jsx](file:///c:/Users/Davi/Projetos/PedeMuleke/src/components/admin/ClientDetailDrawer.jsx)): Visão enriquecida para o operador da loja, exibindo a data de validade formatada e a contagem de dias restantes (`X dias restantes`).
+  - [x] **Auditoria e Testes em Produção no Banco Supabase (`jqwtnzdsaivbjudvjhld.supabase.co`)**:
+    - Validado cálculo de expiração com renovação por pedido (`expires_at = NOW() + validity_days`).
+    - Validado que carteiras expiradas retornam `balance: 0`, `is_expired: true` e `days_left: 0`.
+    - Validado que `validity_days = 0` gera saldo vitalício (`expires_at = NULL`).
+    - Validado abatimento de 100% sem trava quando `cashback_max_discount_percentage` está configurado para 0 ou 100%.
+
 - [x] 🧹 **Desduplicação de Configuração de Salão & Mesas (`OperationsTab.jsx`)**:
   - [x] **Remoção da Chave Redundante**: Removido o interruptor repetido "Atendimento em Mesas, Salão & Comandas" da aba *Operação & Canais* ([OperationsTab.jsx](file:///c:/Users/Davi/Projetos/PedeMuleke/src/components/admin/settings/OperationsTab.jsx)), mantendo a configuração centralizada exclusivamente na aba *Canais & Entregas* ([DeliveryFeesTab.jsx](file:///c:/Users/Davi/Projetos/PedeMuleke/src/components/admin/settings/DeliveryFeesTab.jsx)), evitando redundâncias na interface e divergência de estado.
 

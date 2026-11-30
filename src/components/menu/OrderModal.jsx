@@ -8,7 +8,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { AlertCircle, MapPin, Truck, Store, Plus, ArrowLeft, Loader2, CreditCard, Banknote, Home, Building2, AlertTriangle, CheckCircle2, Zap, UtensilsCrossed, PhoneCall, Gift, MessageSquare, Tag, Receipt, User as UserIcon } from "lucide-react";
+import { AlertCircle, MapPin, Truck, Store, Plus, ArrowLeft, Loader2, CreditCard, Banknote, Home, Building2, AlertTriangle, CheckCircle2, Zap, UtensilsCrossed, PhoneCall, Gift, MessageSquare, Tag, Receipt, User as UserIcon, Coins, Sparkles, Clock } from "lucide-react";
 import { matchNeighborhood, isCityAllowed } from "@/utils/neighborhoodMatcher";
 import { User, getStoredCustomerToken } from "@/entities/User";
 import { UserAddress } from "@/entities/UserAddress";
@@ -228,15 +228,15 @@ export default function OrderModal({
   // Cashback do Lojista
   const cashbackEnabled = Boolean(deliveryRules?.cashback_enabled);
   const cashbackRate = Number(deliveryRules?.cashback_rate || 0);
-  const _cashbackValidityDays = Number(deliveryRules?.cashback_validity_days || 15);
-  const _cashbackMaxDiscountPct = Number(deliveryRules?.cashback_max_discount_percentage || 50);
+  const cashbackValidityDays = Number(deliveryRules?.cashback_validity_days || 15);
+  const cashbackMaxDiscountPct = Number(deliveryRules?.cashback_max_discount_percentage ?? 50);
   const isCashbackActive = cashbackEnabled && cashbackRate > 0;
 
   const [cashbackWallet, setCashbackWallet] = useState(null);
-  const [useCashback, _setUseCashback] = useState(false);
-  const [_isLoadingCashback, _setIsLoadingCashback] = useState(false);
+  const [useCashback, setUseCashback] = useState(false);
+  const [isLoadingCashback, setIsLoadingCashback] = useState(false);
 
-  const _loadCashbackWallet = async (phone) => {
+  const loadCashbackWallet = async (phone) => {
     if (!isCashbackActive || !phone) {
       setCashbackWallet(null);
       return;
@@ -250,7 +250,7 @@ export default function OrderModal({
     if (!tenantIdToUse) return;
 
     try {
-      _setIsLoadingCashback(true);
+      setIsLoadingCashback(true);
       if (isSupabaseConfigured() && supabase) {
         const { data, error } = await supabase.rpc("get_customer_cashback_balance", {
           p_tenant_id: tenantIdToUse,
@@ -263,7 +263,7 @@ export default function OrderModal({
     } catch (err) {
       console.warn("Erro ao carregar saldo de cashback:", err);
     } finally {
-      _setIsLoadingCashback(false);
+      setIsLoadingCashback(false);
     }
   };
   const [couponError, setCouponError] = useState("");
@@ -483,10 +483,35 @@ export default function OrderModal({
   const isFreeDeliveryEligible = freeThreshold && subtotal >= freeThreshold && !isDeliveryBlocked;
 
   const discountAmount = appliedCoupon ? calculateDiscount(appliedCoupon, subtotal, cart) : 0;
-  const totalAfterDiscount = subtotal - discountAmount;
-  const finalTotal = orderType === 'delivery' ? totalAfterDiscount + effectiveDeliveryFee : totalAfterDiscount;
+  const totalAfterDiscount = Math.max(0, subtotal - discountAmount);
+
+  // Regra de Abatimento Máximo do Cashback: 0 ou >= 100 significa 100% (Sem Limite)
+  const hasNoCashbackLimit = cashbackMaxDiscountPct <= 0 || cashbackMaxDiscountPct >= 100;
+  const maxCashbackDiscountAllowed = hasNoCashbackLimit
+    ? totalAfterDiscount
+    : Number(((totalAfterDiscount * cashbackMaxDiscountPct) / 100).toFixed(2));
+
+  const availableCashbackBalance = Number(cashbackWallet?.balance || 0);
+  const effectiveCashbackDiscount = (useCashback && !isDineIn && availableCashbackBalance > 0)
+    ? Math.min(availableCashbackBalance, maxCashbackDiscountAllowed)
+    : 0;
+
+  const finalTotal = Math.max(0, (orderType === 'delivery' ? totalAfterDiscount + effectiveDeliveryFee : totalAfterDiscount) - effectiveCashbackDiscount);
 
   const isDineIn = orderType === 'dine_in';
+
+  useEffect(() => {
+    const rawPhone = customerData.customer_phone || user?.phone;
+    if (rawPhone && isCashbackActive && isOpen) {
+      const clean = String(rawPhone).replace(/\D/g, "");
+      if (clean.length >= 10) {
+        loadCashbackWallet(clean);
+      }
+    } else if (!rawPhone && isOpen) {
+      setCashbackWallet(null);
+      setUseCashback(false);
+    }
+  }, [customerData.customer_phone, user?.phone, isCashbackActive, isOpen]);
 
   useEffect(() => {
     const loadUser = async () => {
@@ -839,8 +864,8 @@ export default function OrderModal({
       order_type: isTakeaway ? 'pickup' : (isDineIn ? 'dine_in' : 'delivery'),
       table_number: isTakeaway ? 'Balcão' : (isDineIn ? formattedTable : null),
       delivery_neighborhood: orderType === 'delivery' ? getCustomerNeighborhood() : null,
-      use_cashback: !isDineIn && useCashback,
-      cashback_discount: !isDineIn && useCashback ? Number(cashbackWallet?.balance || 0) : 0,
+      use_cashback: !isDineIn && useCashback && effectiveCashbackDiscount > 0,
+      cashback_discount: !isDineIn && useCashback ? effectiveCashbackDiscount : 0,
     };
 
     // Validação com Schema Zod
@@ -1982,6 +2007,118 @@ export default function OrderModal({
                   )}
                 </div>
 
+                {/* Programa de Fidelidade (Cashback da Loja) */}
+                {isCashbackActive && !isDineIn && (
+                  <div className="bg-white p-4 sm:p-5 rounded-2xl border border-stone-200/90 shadow-2xs space-y-3">
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        <Coins className="w-4 h-4 text-emerald-600" />
+                        <span className="text-xs font-bold uppercase tracking-wider text-stone-700">
+                          Cashback da Loja
+                        </span>
+                      </div>
+                      {availableCashbackBalance > 0 ? (
+                        <span className="text-[10px] font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
+                          Saldo Disponível
+                        </span>
+                      ) : (
+                        <span className="text-[10px] font-semibold text-stone-500 bg-stone-100 border border-stone-200/90 px-2 py-0.5 rounded-full">
+                          Ganhe {cashbackRate}% de volta
+                        </span>
+                      )}
+                    </div>
+
+                    {isLoadingCashback ? (
+                      <div className="flex items-center gap-2 text-xs text-stone-500 py-2">
+                        <Loader2 className="w-3.5 h-3.5 animate-spin text-emerald-600" />
+                        <span>Verificando saldo de cashback...</span>
+                      </div>
+                    ) : availableCashbackBalance > 0 ? (
+                      <div className="space-y-3">
+                        <div className="p-3 bg-emerald-50/60 border border-emerald-200/80 rounded-xl flex items-center justify-between gap-3">
+                          <div>
+                            <span className="text-[11px] font-medium text-emerald-900 block">
+                              Seu Saldo em Carteira
+                            </span>
+                            <div className="flex items-baseline gap-2 mt-0.5 flex-wrap">
+                              <span className="text-lg font-black text-emerald-800 font-mono">
+                                R$ {availableCashbackBalance.toFixed(2).replace('.', ',')}
+                              </span>
+                              {cashbackWallet?.days_left !== undefined && cashbackWallet?.days_left !== null ? (
+                                cashbackWallet.days_left <= 0 ? (
+                                  <span className="text-[10px] font-bold text-amber-700 bg-amber-100 border border-amber-200 px-1.5 py-0.5 rounded-md flex items-center gap-1">
+                                    <Clock className="w-2.5 h-2.5" /> Expira hoje
+                                  </span>
+                                ) : cashbackWallet.days_left === 1 ? (
+                                  <span className="text-[10px] font-semibold text-emerald-800 bg-emerald-100/90 border border-emerald-200 px-1.5 py-0.5 rounded-md flex items-center gap-1">
+                                    <Clock className="w-2.5 h-2.5" /> Vence amanhã (1 dia)
+                                  </span>
+                                ) : (
+                                  <span className="text-[10px] font-semibold text-emerald-800 bg-emerald-100/90 border border-emerald-200 px-1.5 py-0.5 rounded-md flex items-center gap-1">
+                                    <Clock className="w-2.5 h-2.5" /> Vence em {cashbackWallet.days_left} dias
+                                  </span>
+                                )
+                              ) : cashbackWallet?.expires_at ? (
+                                <span className="text-[10px] font-semibold text-emerald-800 bg-emerald-100/90 border border-emerald-200 px-1.5 py-0.5 rounded-md flex items-center gap-1">
+                                  <Clock className="w-2.5 h-2.5" /> Válido até {new Date(cashbackWallet.expires_at).toLocaleDateString('pt-BR')}
+                                </span>
+                              ) : (
+                                <span className="text-[10px] font-semibold text-emerald-800 bg-emerald-100/90 border border-emerald-200 px-1.5 py-0.5 rounded-md">
+                                  Saldo vitalício
+                                </span>
+                              )}
+                            </div>
+                          </div>
+
+                          <label className="relative inline-flex items-center cursor-pointer select-none">
+                            <input
+                              type="checkbox"
+                              checked={useCashback}
+                              onChange={(e) => setUseCashback(e.target.checked)}
+                              className="sr-only peer"
+                            />
+                            <div className="w-11 h-6 bg-stone-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-stone-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-emerald-600"></div>
+                          </label>
+                        </div>
+
+                        {useCashback && (
+                          <div className="text-xs text-emerald-900 bg-emerald-100/60 border border-emerald-300/80 rounded-xl p-2.5 flex items-center justify-between">
+                            <div className="flex items-center gap-1.5">
+                              <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                              <span className="font-medium">Abatendo deste pedido:</span>
+                            </div>
+                            <span className="font-black text-emerald-800 font-mono text-sm">
+                              - R$ {effectiveCashbackDiscount.toFixed(2).replace('.', ',')}
+                            </span>
+                          </div>
+                        )}
+
+                        {!hasNoCashbackLimit && maxCashbackDiscountAllowed < availableCashbackBalance && (
+                          <p className="text-[11px] text-stone-500">
+                            * Limite de abatimento definido pela loja: até {cashbackMaxDiscountPct}% do valor dos produtos (máx. R$ {maxCashbackDiscountAllowed.toFixed(2).replace('.', ',')}).
+                          </p>
+                        )}
+                        {hasNoCashbackLimit && (
+                          <p className="text-[11px] text-emerald-700 font-medium">
+                            ✓ Esta loja permite abater até 100% do pedido com seu cashback!
+                          </p>
+                        )}
+                      </div>
+                    ) : (
+                      <div className="text-xs text-stone-600 bg-stone-50 border border-stone-200/80 rounded-xl p-3 flex items-center gap-2">
+                        <Sparkles className="w-4 h-4 text-emerald-600 shrink-0" />
+                        <span>
+                          {customerData.customer_phone ? (
+                            `Você não possui saldo acumulado no momento, mas ganhará ${cashbackRate}% de volta neste pedido!`
+                          ) : (
+                            `Informe seu telefone para resgatar seu saldo e acumular ${cashbackRate}% de volta nesta compra!`
+                          )}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                )}
+
                 {/* Resumo Financeiro */}
                 <div className="bg-white p-4 sm:p-5 rounded-2xl border border-stone-200/90 shadow-2xs space-y-3">
                   <div className="flex items-center justify-between pb-2.5 border-b border-stone-150">
@@ -2009,6 +2146,16 @@ export default function OrderModal({
                           <span>Desconto ({appliedCoupon.code})</span>
                         </span>
                         <span>- R$ {discountAmount.toFixed(2).replace('.', ',')}</span>
+                      </div>
+                    )}
+
+                    {effectiveCashbackDiscount > 0 && (
+                      <div className="flex justify-between text-emerald-700 font-semibold">
+                        <span className="flex items-center gap-1">
+                          <Coins className="w-3 h-3 text-emerald-600" />
+                          <span>Abatimento Cashback</span>
+                        </span>
+                        <span>- R$ {effectiveCashbackDiscount.toFixed(2).replace('.', ',')}</span>
                       </div>
                     )}
 
@@ -2071,6 +2218,15 @@ export default function OrderModal({
                         R$ {finalTotal.toFixed(2).replace('.', ',')}
                       </span>
                     </div>
+
+                    {isCashbackActive && !isDineIn && finalTotal > 0 && (
+                      <div className="pt-2">
+                        <div className="flex items-center gap-1.5 text-[11px] text-emerald-800 bg-emerald-50/80 border border-emerald-200/70 rounded-xl px-2.5 py-1.5 font-medium">
+                          <Sparkles className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                          <span>Você acumulará <strong>R$ {((Math.max(0, subtotal - discountAmount - effectiveCashbackDiscount) * cashbackRate) / 100).toFixed(2).replace('.', ',')}</strong> ({cashbackRate}%) nesta compra!</span>
+                        </div>
+                      </div>
+                    )}
                   </div>
                 </div>
               </div>

@@ -501,29 +501,43 @@ export default function OperationsTab({
                   </div>
 
                   <div className="bg-white p-3.5 rounded-xl border border-stone-200 space-y-1.5">
-                    <Label htmlFor="cashback_max_discount" className="text-xs font-bold text-stone-800 block">
-                      Limite de Abatimento
-                    </Label>
+                    <div className="flex items-center justify-between">
+                      <Label htmlFor="cashback_max_discount" className="text-xs font-bold text-stone-800 block">
+                        Limite de Abatimento
+                      </Label>
+                      {Number(settings.cashback_max_discount_percentage || 0) === 0 || Number(settings.cashback_max_discount_percentage || 0) === 100 ? (
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+                          Sem limite (100%)
+                        </span>
+                      ) : (
+                        <span className="text-[10px] font-semibold text-stone-600 bg-stone-100 px-2 py-0.5 rounded-full">
+                          Até {settings.cashback_max_discount_percentage}%
+                        </span>
+                      )}
+                    </div>
                     <p className="text-[10px] text-stone-500">
-                      Trava de segurança na compra
+                      Digite 0 ou 100 para abater até 100% do pedido
                     </p>
                     <div className="flex items-center gap-2 pt-1">
                       <Input
                         id="cashback_max_discount"
                         type="number"
-                        min="10"
+                        min="0"
                         max="100"
                         step="5"
                         value={settings.cashback_max_discount_percentage ?? 50}
-                        onChange={(e) =>
-                          handleInputChange(
-                            "cashback_max_discount_percentage",
-                            Math.max(10, Math.min(100, Number(e.target.value) || 50))
-                          )
-                        }
+                        onChange={(e) => {
+                          const rawVal = Number(e.target.value);
+                          const val = isNaN(rawVal) ? 0 : Math.max(0, Math.min(100, rawVal));
+                          handleInputChange("cashback_max_discount_percentage", val);
+                        }}
                         className="w-20 h-8 text-center font-mono font-bold text-xs bg-stone-50 border-stone-300 rounded-lg"
                       />
-                      <span className="text-xs font-bold text-stone-700">% do pedido</span>
+                      <span className="text-xs font-bold text-stone-700">
+                        {Number(settings.cashback_max_discount_percentage || 0) === 0 || Number(settings.cashback_max_discount_percentage || 0) === 100
+                          ? "% (Sem limite de desconto)"
+                          : "% do pedido"}
+                      </span>
                     </div>
                   </div>
                 </div>

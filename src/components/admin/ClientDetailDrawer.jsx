@@ -115,6 +115,9 @@ export default function ClientDetailDrawer({
     detail !== null ? detail.cashbackBalance : Number(client.cashbackBalance || 0);
   const cashbackExpiresAt =
     detail !== null ? detail.cashbackExpiresAt : client.cashbackExpiresAt;
+  const daysLeft = cashbackExpiresAt
+    ? Math.ceil((new Date(cashbackExpiresAt).getTime() - Date.now()) / (1000 * 60 * 60 * 24))
+    : null;
   const templates = buildWhatsAppTemplates({
     ...client,
     cashbackBalance,
@@ -315,10 +318,15 @@ export default function ClientDetailDrawer({
                 <strong className="font-mono">
                   {format(new Date(cashbackExpiresAt), "dd/MM/yyyy", { locale: ptBR })}
                 </strong>
+                {daysLeft !== null && (
+                  <span className="ml-1 text-emerald-700 font-semibold">
+                    ({daysLeft <= 0 ? "expira hoje" : daysLeft === 1 ? "1 dia restante" : `${daysLeft} dias restantes`})
+                  </span>
+                )}
               </span>
             ) : (
               <span className="text-[11px] text-stone-400 whitespace-nowrap">
-                {cashbackBalance > 0 ? "Sem data de expiração" : "Sem saldo ativo"}
+                {cashbackBalance > 0 ? "Saldo vitalício" : "Sem saldo ativo"}
               </span>
             )}
           </div>
