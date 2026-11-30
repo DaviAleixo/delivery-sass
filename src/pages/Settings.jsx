@@ -124,6 +124,7 @@ export default function SettingsPage() {
     kanban_show_dine_in: false,
     kanban_show_pos: false,
     kds_show_dine_in: true,
+    kds_show_pos: true,
     cashback_enabled: false,
     cashback_rate: 5,
     cashback_validity_days: 15,
@@ -256,6 +257,7 @@ export default function SettingsPage() {
             kanban_show_dine_in: tenantData.kanban_show_dine_in !== undefined ? tenantData.kanban_show_dine_in === true : tenantData.payment_methods?.kanban_show_dine_in === true,
             kanban_show_pos: tenantData.kanban_show_pos !== undefined ? tenantData.kanban_show_pos === true : tenantData.payment_methods?.kanban_show_pos === true,
             kds_show_dine_in: tenantData.kds_show_dine_in !== undefined ? tenantData.kds_show_dine_in !== false : tenantData.payment_methods?.kds_show_dine_in !== false,
+            kds_show_pos: tenantData.kds_show_pos !== undefined ? tenantData.kds_show_pos !== false : tenantData.payment_methods?.kds_show_pos !== false,
             cashback_enabled: tenantData.cashback_enabled === true,
             cashback_rate: Number(tenantData.cashback_rate ?? 5),
             cashback_validity_days: Number(tenantData.cashback_validity_days ?? 15),
@@ -970,7 +972,8 @@ export default function SettingsPage() {
         business_day_cutoff_time: settings.business_day_cutoff_time || "04:00",
         kanban_show_dine_in: settings.kanban_show_dine_in === true,
         kanban_show_pos: settings.kanban_show_pos === true,
-        kds_show_dine_in: settings.kds_show_dine_in !== false
+        kds_show_dine_in: settings.kds_show_dine_in !== false,
+        kds_show_pos: settings.kds_show_pos !== false
       };
 
       const zodValidation = validateSchema(settingsSchema, validationPayload);
@@ -1028,6 +1031,7 @@ export default function SettingsPage() {
           kanban_show_dine_in: settings.kanban_show_dine_in === true,
           kanban_show_pos: settings.kanban_show_pos === true,
           kds_show_dine_in: settings.kds_show_dine_in !== false,
+          kds_show_pos: settings.kds_show_pos !== false,
           cashback_enabled: settings.cashback_enabled === true,
           cashback_rate: Number(settings.cashback_rate ?? 5),
           cashback_validity_days: Number(settings.cashback_validity_days ?? 15),
@@ -1037,6 +1041,7 @@ export default function SettingsPage() {
             kanban_show_dine_in: settings.kanban_show_dine_in === true,
             kanban_show_pos: settings.kanban_show_pos === true,
             kds_show_dine_in: settings.kds_show_dine_in !== false,
+            kds_show_pos: settings.kds_show_pos !== false,
           },
         };
 

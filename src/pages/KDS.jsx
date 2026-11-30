@@ -469,10 +469,15 @@ export default function KDSPage() {
   };
 
   // Filtragem de pedidos ativos na cozinha (por status, setor e canal)
-  // Todos os canais fluem para o KDS, respeitando kds_show_dine_in e separados por setor.
+  // Todos os canais fluem para o KDS, respeitando kds_show_dine_in e kds_show_pos e separados por setor.
   const kdsShowDineIn = useMemo(() => {
     if (tenant?.kds_show_dine_in !== undefined) return tenant.kds_show_dine_in !== false;
     return tenant?.payment_methods?.kds_show_dine_in !== false;
+  }, [tenant]);
+
+  const kdsShowPos = useMemo(() => {
+    if (tenant?.kds_show_pos !== undefined) return tenant.kds_show_pos !== false;
+    return tenant?.payment_methods?.kds_show_pos !== false;
   }, [tenant]);
 
   const activeOrders = useMemo(() => {
@@ -490,6 +495,9 @@ export default function KDSPage() {
       if (channel === "dine_in" && !kdsShowDineIn) {
         return false;
       }
+      if (channel === "pickup" && !kdsShowPos) {
+        return false;
+      }
       if (channelFilter === "mesa") {
         return channel === "dine_in";
       }
@@ -501,7 +509,7 @@ export default function KDSPage() {
       }
       return true;
     });
-  }, [orders, channelFilter, selectedSector, sectorLookup, kdsShowDineIn]);
+  }, [orders, channelFilter, selectedSector, sectorLookup, kdsShowDineIn, kdsShowPos]);
 
   // Coluna 1: A Preparar (Novos / Confirmados) - Ordenado por FIFO (mais antigo primeiro)
   const todoOrders = useMemo(() => {

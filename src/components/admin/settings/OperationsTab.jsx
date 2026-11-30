@@ -230,6 +230,38 @@ export default function OperationsTab({
                 />
               </div>
             </div>
+
+            {/* 4. Enviar vendas rápidas do PDV Balcão para o KDS */}
+            <div className="p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
+              <div className="space-y-1 max-w-xl">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="text-xs font-bold text-stone-900">
+                    Enviar vendas rápidas do PDV Balcão para a tela do KDS
+                  </span>
+                  <Badge
+                    variant="outline"
+                    className={`text-[10px] font-semibold ${
+                      settings.kds_show_pos !== false
+                        ? "bg-emerald-50 text-emerald-800 border-emerald-200"
+                        : "bg-stone-100 text-stone-600 border-stone-200"
+                    }`}
+                  >
+                    {settings.kds_show_pos !== false ? "Ativo no KDS" : "Somente Impressora"}
+                  </Badge>
+                </div>
+                <p className="text-[11px] text-stone-500 leading-relaxed">
+                  Quando ativado, os itens vendidos e quitados no caixa balcão aparecem na tela da cozinha/bar para preparo e expedição antes de entregar ao cliente.
+                </p>
+              </div>
+
+              <div className="shrink-0 flex items-center">
+                <Switch
+                  checked={settings.kds_show_pos !== false}
+                  onCheckedChange={(val) => onToggle("kds_show_pos", val)}
+                  className="data-[state=checked]:bg-emerald-700 cursor-pointer"
+                />
+              </div>
+            </div>
           </div>
         </div>
       )}

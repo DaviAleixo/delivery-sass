@@ -6,6 +6,18 @@
 
 ## 🚀 Em Andamento / Foco Atual
 
+- [x] 📺 **Suporte a Vendas Rápidas de Balcão no KDS (`kds_show_pos`) (`KDS.jsx`, `OperationsTab.jsx`, `Settings.jsx`, `settingsSchema.js`, `update_tenant_settings`, `tenants_public`)**:
+  - [x] **Adição da Coluna e Sincronização no Banco de Produção**:
+    - Aplicada a migração [20261130_add_kds_show_pos.sql](file:///c:/Users/Davi/Projetos/PedeMuleke/supabase/migrations/20261130_add_kds_show_pos.sql) no Supabase de produção (`jqwtnzdsaivbjudvjhld.supabase.co`).
+    - Adicionada a coluna `kds_show_pos BOOLEAN DEFAULT true` na tabela `public.tenants` e exposta na view `public.tenants_public`.
+    - Atualizada a RPC `public.update_tenant_settings` para persistir `kds_show_pos`.
+    - Ativado `kds_show_pos = true` na loja ColdBeer.
+  - [x] **Opção em Configurações > Operação e Canais**:
+    - Adicionado o interruptor reativo *"Enviar vendas rápidas do PDV Balcão para a tela do KDS"* em [OperationsTab.jsx](file:///c:/Users/Davi/Projetos/PedeMuleke/src/components/admin/settings/OperationsTab.jsx) com suporte a salvamento instantâneo via `handleInstantToggle`.
+    - Adicionada a validação do campo em [settingsSchema.js](file:///c:/Users/Davi/Projetos/PedeMuleke/src/schemas/settingsSchema.js) e estado correspondente em [Settings.jsx](file:///c:/Users/Davi/Projetos/PedeMuleke/src/pages/Settings.jsx).
+  - [x] **Filtragem e Roteamento Inteligente no KDS (`KDS.jsx`)**:
+    - A esteira do [KDS.jsx](file:///c:/Users/Davi/Projetos/PedeMuleke/src/pages/KDS.jsx) agora consulta `kds_show_pos`. Quando desligado, as vendas balcão (`pickup`) vão exclusivamente para impressão direta; quando ligado (padrão), fluem diretamente para os monitores das praças (cozinha, bar, etc.) para preparo e expedição.
+
 - [x] 🔀 **Ativação e Persistência do Fluxo de Pedidos & Esteira de Expedição (`Settings.jsx`, `OperationsTab.jsx`, `update_tenant_settings`, `Orders.jsx`)**:
   - [x] **Diagnóstico da Causa Raiz do Não-Salvamento das Chaves Operacionais**: Ao ativar "Exibir pedidos de Salão & Mesas na esteira de Pedidos (Kanban)" (`kanban_show_dine_in`) ou "Exibir vendas rápidas do PDV Balcão na esteira de Pedidos (Kanban)" (`kanban_show_pos`), os switches não persistiam ou revertiam após recarregar a tela. Duas falhas foram identificadas:
     1. A RPC do PostgreSQL `public.update_tenant_settings` omitia as colunas `kanban_show_dine_in`, `kanban_show_pos`, `kds_show_dine_in`, `blind_cash_closing`, `auto_accept_delivery`, `business_day_cutoff_time`, `accepts_dine_in` e `pizza_pricing_rule` da sua cláusula de `UPDATE`, ignorando-as silenciosamente.

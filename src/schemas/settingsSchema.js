@@ -49,6 +49,7 @@ export const settingsSchema = z.object({
   business_day_cutoff_time: z.string().optional().default("04:00"),
   kanban_show_dine_in: z.boolean().optional().default(false),
   kanban_show_pos: z.boolean().optional().default(false),
-  kds_show_dine_in: z.boolean().optional().default(true)
+  kds_show_dine_in: z.boolean().optional().default(true),
+  kds_show_pos: z.boolean().optional().default(true)
 });
 
