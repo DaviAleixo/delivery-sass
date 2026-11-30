@@ -6,6 +6,21 @@
 
 ## 🚀 Em Andamento / Foco Atual
 
+- [x] 📍 **Sincronização Unificada de Endereços do Cliente entre Perfil e Checkout (`UserProfileSheet.jsx`, `OrderModal.jsx`, `Menu.jsx`, `StoreInfoSheet.jsx`)**:
+  - [x] **Diagnóstico da Causa Raiz da Divergência**:
+    - No modal de Checkout ([[01 - 🗺️ Roadmap & Backlog|OrderModal.jsx]]), o endereço do cliente era carregado via `fetchCustomerAddresses`, que conta com fallback multinível (RPC Supabase, cache local de `UserAddress.list()`, `localStorage` e histórico de pedidos).
+    - No modal de Perfil ([[01 - 🗺️ Roadmap & Backlog|UserProfileSheet.jsx]]), a consulta de endereços ignorava o resolvedor unificado e tentava uma RPC isolada com fallback de tenant incorreto (`a0000000...`), sem consultar o cache local nem o histórico de pedidos. Quando a tabela `user_addresses` na nuvem estava vazia, o perfil exibia *"Nenhum endereço cadastrado"*, mesmo com o endereço aparecendo no checkout.
+  - [x] **Unificação da Consulta com `fetchCustomerAddresses`**:
+    - `UserProfileSheet.jsx` agora utiliza exatamente a mesma função unificada `fetchCustomerAddresses(userData.phone, userData.email)`.
+    - Enriquecido o fluxo com 5 níveis de resolução e resiliência:
+      1. RPC segura do Supabase `get_customer_addresses` com o tenant ativo real resolvido dinamicamente.
+      2. Fallback local persistente de `UserAddress.list()`.
+      3. Fallback do último endereço em LocalStorage (`vrumburguer_last_address` / `pedemuleke_last_address`).
+      4. Fallback inteligente a partir do último endereço registrado no histórico de pedidos (`orders`) do cliente.
+      5. Auto-sincronização na nuvem via `save_customer_address`, garantindo que endereços resgatados localmente sejam gravados no PostgreSQL do Supabase.
+  - [x] **Propagação do Tenant e Eventos Reativos**:
+    - `UserProfileSheet.jsx` agora recebe `tenantId` e utiliza `activeTenantId` em todas as operações de cadastro, edição e exclusão de endereço, despachando `customer_address_changed` para manter `Menu.jsx` e `OrderModal.jsx` instantaneamente sincronizados em tempo real.
+
 - [x] 🪙 **Aprimoramento do Programa de Fidelidade & Cashback Sem Limite de Abatimento (`OperationsTab.jsx`, `OrderModal.jsx`, `UserProfileSheet.jsx`, `ClientDetailDrawer.jsx`, RPCs `get_customer_cashback_balance`, `process_order_cashback`, `create_public_order`)**:
   - [x] **Opção Sem Limite de Abatimento (0% ou 100%)**:
     - O lojista agora pode definir `0` ou `100` em *Limite de Abatimento* em [[01 - 🗺️ Roadmap & Backlog|Configurações > Operação & Canais]] ([OperationsTab.jsx](file:///c:/Users/Davi/Projetos/PedeMuleke/src/components/admin/settings/OperationsTab.jsx)), exibindo a badge verde *"Sem limite (100%)"* e a legenda informativa *"Digite 0 ou 100 para abater até 100% do pedido"*.

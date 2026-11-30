@@ -146,6 +146,85 @@ export const fetchCustomerAddresses = async (phone, email) => {
     } catch {}
   }
 
+  // 3. Fallback do último endereço em LocalStorage (vrumburguer_last_address / pedemuleke_last_address)
+  if (addressList.length === 0 && typeof window !== "undefined") {
+    try {
+      const rawStored = localStorage.getItem("vrumburguer_last_address") || localStorage.getItem("pedemuleke_last_address");
+      if (rawStored) {
+        const parsedStored = JSON.parse(rawStored);
+        if (parsedStored && (parsedStored.street || parsedStored.neighborhood)) {
+          addUnique(parsedStored);
+        }
+      }
+    } catch {}
+  }
+
+  // 4. Fallback inteligente: buscar endereço do histórico de pedidos anteriores no Supabase
+  if (addressList.length === 0 && isSupabaseConfigured() && supabase && cleanPhone) {
+    try {
+      const tenantId = getActiveTenantId();
+      let query = supabase
+        .from("orders")
+        .select("customer_address, delivery_address, created_date")
+        .or(`customer_phone.ilike.%${cleanPhone.slice(-8)}%,customer_phone.eq.${cleanPhone}`);
+      
+      if (tenantId) {
+        query = query.eq("tenant_id", tenantId);
+      }
+
+      const { data: pastOrders } = await query
+        .order("created_date", { ascending: false })
+        .limit(3);
+
+      if (Array.isArray(pastOrders) && pastOrders.length > 0) {
+        for (const ord of pastOrders) {
+          const rawAddr = ord.customer_address || ord.delivery_address;
+          if (rawAddr && rawAddr.length > 5) {
+            const parsed = parseAddressString(rawAddr);
+            if (parsed && parsed.street) {
+              addUnique({
+                ...parsed,
+                name: "Casa",
+                is_default: true,
+                user_phone: phone,
+                user_email: email
+              });
+              break;
+            }
+          }
+        }
+      }
+    } catch {}
+  }
+
+  // 5. Auto-sincronização na nuvem: se encontrou endereço por fallback e o cliente tem token ativo, persiste no banco
+  if (addressList.length > 0 && isSupabaseConfigured() && supabase && cleanPhone) {
+    try {
+      const tenantId = getActiveTenantId();
+      const customerToken = getStoredCustomerToken();
+      if (tenantId && customerToken) {
+        const topAddr = addressList[0];
+        supabase.rpc("save_customer_address", {
+          p_tenant_id: tenantId,
+          p_phone: cleanPhone,
+          p_data: {
+            name: topAddr.name || "Casa",
+            street: topAddr.street,
+            number: topAddr.number,
+            complement: topAddr.complement,
+            neighborhood: topAddr.neighborhood,
+            city: topAddr.city,
+            state: topAddr.state,
+            cep: topAddr.cep,
+            is_default: true,
+            user_email: email || null
+          },
+          p_customer_token: customerToken
+        }).catch(() => {});
+      }
+    } catch {}
+  }
+
   return addressList;
 };
 

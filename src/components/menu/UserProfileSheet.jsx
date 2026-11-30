@@ -38,6 +38,8 @@ import { toast } from "sonner";
 import { supabase, isSupabaseConfigured } from "@/lib/supabase";
 import { sendWhatsAppOtp, verifyWhatsAppOtp } from "@/services/whatsappOtpService";
 import { useTenant } from "@/lib/TenantContext";
+import { getActiveTenantId } from "@/entities/storage";
+import { fetchCustomerAddresses } from "./OrderModal";
 
 function AddressForm({ address, onSave, onCancel, dark = false }) {
   const [formData, setFormData] = useState(
@@ -268,8 +270,9 @@ function AddressForm({ address, onSave, onCancel, dark = false }) {
   );
 }
 
-export default function UserProfileSheet({ dark = false, trigger, open, onOpenChange }) {
+export default function UserProfileSheet({ dark = false, trigger, open, onOpenChange, tenantId: propTenantId }) {
   const { tenant } = useTenant();
+  const activeTenantId = propTenantId || tenant?.id || getActiveTenantId();
   const [user, setUser] = useState(null);
   const [addresses, setAddresses] = useState([]);
   const [availableCoupons, setAvailableCoupons] = useState([]);
@@ -409,34 +412,17 @@ export default function UserProfileSheet({ dark = false, trigger, open, onOpenCh
       let allCoupons = [];
       let usages = [];
 
-      if (isSupabaseConfigured() && supabase) {
-        const currentTenantId = (typeof window !== "undefined" ? localStorage.getItem("current_tenant_id") : null) || "a0000000-0000-0000-0000-000000000001";
-        const customerToken = userData?.customer_token || getStoredCustomerToken();
-        const [rpcAddrsRes, couponsRes] = await Promise.all([
-          cleanPhone && customerToken
-            ? Promise.resolve(
-                supabase.rpc("get_customer_addresses", { p_tenant_id: currentTenantId, p_phone: cleanPhone, p_customer_token: customerToken })
-              ).catch(() => ({ data: [] }))
-            : Promise.resolve({ data: [] }),
+      try {
+        const [userAddrs, couponsRes, usagesRes] = await Promise.all([
+          fetchCustomerAddresses(userData.phone, userData.email),
           Coupon.filter({ active: true }).catch(() => []),
+          CouponUsage.list().catch(() => [])
         ]);
-        userAddresses = Array.isArray(rpcAddrsRes?.data) ? rpcAddrsRes.data : [];
+        userAddresses = Array.isArray(userAddrs) ? userAddrs : [];
         allCoupons = Array.isArray(couponsRes) ? couponsRes : [];
-      } else {
-        const [allAddresses, couponsRes, usagesRes] = await Promise.all([
-          UserAddress.list(),
-          Coupon.filter({ active: true }),
-          CouponUsage.list()
-        ]);
-        allCoupons = couponsRes;
-        usages = usagesRes;
-        userAddresses = (allAddresses || []).filter(a => {
-          const cleanAddrPhone = (a.user_phone || "").replace(/\D/g, "");
-          return (
-            (userData.email && a.user_email === userData.email) || 
-            (cleanPhone && cleanAddrPhone && cleanAddrPhone.slice(-8) === cleanPhone.slice(-8))
-          );
-        });
+        usages = Array.isArray(usagesRes) ? usagesRes : [];
+      } catch (addrErr) {
+        console.warn("Erro ao buscar endereços do usuário:", addrErr);
       }
       
       setAddresses(userAddresses);
@@ -453,10 +439,10 @@ export default function UserProfileSheet({ dark = false, trigger, open, onOpenCh
       // Carrega saldo de cashback do cliente nesta loja
       if (cleanPhone) {
         try {
-          const currentTenantId = (typeof window !== "undefined" ? localStorage.getItem("current_tenant_id") : null) || "5489690b-a8dd-4f5e-bd75-de339521ac47";
-          if (isSupabaseConfigured() && supabase) {
+          const tenantIdForCashback = activeTenantId;
+          if (isSupabaseConfigured() && supabase && tenantIdForCashback) {
             const { data: cbData, error: cbErr } = await supabase.rpc("get_customer_cashback_balance", {
-              p_tenant_id: currentTenantId,
+              p_tenant_id: tenantIdForCashback,
               p_phone: cleanPhone
             });
             if (!cbErr && cbData) {
@@ -717,10 +703,10 @@ export default function UserProfileSheet({ dark = false, trigger, open, onOpenCh
 
   const handleSaveAddress = async (addressData) => {
     const phoneToUse = user?.phone || localStorage.getItem("vrumburguer_customer_phone") || "";
-    const currentTenantId = (typeof window !== "undefined" ? localStorage.getItem("current_tenant_id") : null) || "a0000000-0000-0000-0000-000000000001";
+    const currentTenantId = activeTenantId;
     const customerToken = user?.customer_token || getStoredCustomerToken();
     let saved = null;
-    if (isSupabaseConfigured() && supabase && phoneToUse && customerToken) {
+    if (isSupabaseConfigured() && supabase && phoneToUse && customerToken && currentTenantId) {
       const { data: rpcRes } = await supabase.rpc("save_customer_address", {
         p_tenant_id: currentTenantId,
         p_phone: phoneToUse,
@@ -759,22 +745,24 @@ export default function UserProfileSheet({ dark = false, trigger, open, onOpenCh
     });
     if (ok) {
       const phoneToUse = user?.phone || localStorage.getItem("vrumburguer_customer_phone") || "";
-      const currentTenantId = (typeof window !== "undefined" ? localStorage.getItem("current_tenant_id") : null) || "a0000000-0000-0000-0000-000000000001";
+      const currentTenantId = activeTenantId;
       const customerToken = user?.customer_token || getStoredCustomerToken();
-      if (isSupabaseConfigured() && supabase && phoneToUse && customerToken) {
+      if (isSupabaseConfigured() && supabase && phoneToUse && customerToken && currentTenantId) {
         await supabase.rpc("delete_customer_address", {
           p_tenant_id: currentTenantId,
           p_phone: phoneToUse,
           p_address_id: addressId,
           p_customer_token: customerToken,
         });
-      } else {
-        await UserAddress.delete(addressId);
       }
+      try {
+        await UserAddress.delete(addressId);
+      } catch {}
       try {
         localStorage.removeItem("vrumburguer_last_address");
         window.dispatchEvent(new CustomEvent("customer_address_changed", { detail: null }));
       } catch {}
+      setAddresses(prev => prev.filter(a => a.id !== addressId));
       loadUserData();
     }
   };

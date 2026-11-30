@@ -151,6 +151,7 @@ export default function StoreInfoSheet({ settings, dark = false, trigger }) {
             <h4 className={`text-xs font-black uppercase tracking-wider mb-2.5 ${dark ? "text-stone-400" : "text-stone-500"}`}>Minha Conta</h4>
             <UserProfileSheet 
               dark={dark} 
+              tenantId={settings?.id || settings?.tenant_id}
               trigger={
                 <Button 
                   variant="outline" 
