@@ -314,7 +314,8 @@ export default function WhatsAppAuthModal({
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
       <DialogContent
-        className={`max-w-[400px] p-6 rounded-2xl border shadow-xl transition-all relative overflow-hidden ${
+        overlayClassName="z-[55]"
+        className={`fixed z-[60] max-w-[400px] p-6 rounded-2xl border shadow-xl transition-all overflow-hidden ${
           dark
             ? "bg-stone-900 border-stone-800 text-stone-100"
             : "bg-white border-stone-200 text-stone-900"
