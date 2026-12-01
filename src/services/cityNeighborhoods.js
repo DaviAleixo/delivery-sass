@@ -72,11 +72,11 @@ export function sanitizeNeighborhoodList(rawNames = []) {
 // Catálogo offline curado (usado apenas como fallback se o Supabase estiver indisponível)
 const KNOWN_CITY_NEIGHBORHOODS = {
   "conselheiro lafaiete": [
-    "Albertina", "Albinópolis", "Angélica", "Antônio Severino", "Arcádia",
-    "Barreira", "Bela Vista", "Belavinha", "Cachoeira", "Campo Alegre",
+    "Albertina", "Albinópolis", "Angélica", "Arcádia",
+    "Barreira", "Bela Vista", "Belavinha", "Bom Pastor", "Cachoeira", "Campo Alegre",
     "Carijós", "Centro", "Chapada", "Cidade Satélite", "Copacabana", "Distrito Industrial",
     "Dom Silvério", "Fonte Grande", "Gagé", "Granja das Hortênsias", "Jardim Alvorada",
-    "Jardim América", "Jardim Cachoeira", "Jardim do Sol", "Jardim Europa", "Morro da Mina",
+    "Jardim América", "Jardim do Sol", "Jardim Europa", "Morro da Mina",
     "Morro Vermelho", "Novo Horizonte", "Oscar Correia", "Padre Pedro", "Paulo VI",
     "Progresso", "Queluz", "Real de Queluz", "Recanto dos Colibris", "Residencial Aroeiras",
     "Residencial Topázio", "Sagrado Coração de Jesus", "Santa Cecília", "Santa Cruz",
