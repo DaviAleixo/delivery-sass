@@ -31,6 +31,8 @@ import {
   Mail,
   FileText,
   ShieldAlert,
+  ShieldCheck,
+  RotateCcw,
   Zap,
   Calendar
 } from "lucide-react";
@@ -44,6 +46,7 @@ import { useToast } from "@/components/ui/use-toast";
 import { createAsaasCustomerAndSubscription } from "@/services/asaasService";
 import IssuesCenter from "@/components/superadmin/IssuesCenter";
 import { listAvailableTemplates } from "@/custom-menus/registry";
+import { TERMS_VERSION } from "@/components/legal/LegalPageShell";
 
 import {
   Select,
@@ -117,12 +120,70 @@ export default function SuperAdminPage() {
   const [selectedTenantDrawer, setSelectedTenantDrawer] = useState(null);
   const [drawerPrice, setDrawerPrice] = useState("149.00");
   const [drawerDueOption, setDrawerDueOption] = useState("7");
+  const [tenantLegalAcceptance, setTenantLegalAcceptance] = useState(null);
+  const [isLoadingLegalStatus, setIsLoadingLegalStatus] = useState(false);
+  const [isResettingLegal, setIsResettingLegal] = useState(false);
+
+  const loadTenantLegalStatus = async (tenantId) => {
+    if (!tenantId || !isSupabaseConfigured() || !supabase) {
+      setTenantLegalAcceptance(null);
+      return;
+    }
+    setIsLoadingLegalStatus(true);
+    try {
+      const { data, error } = await supabase.rpc("superadmin_get_tenant_legal_acceptance", {
+        p_tenant_id: tenantId,
+        p_terms_version: TERMS_VERSION,
+      });
+      if (!error && data?.accepted) {
+        setTenantLegalAcceptance(data.acceptance);
+      } else {
+        setTenantLegalAcceptance(null);
+      }
+    } catch {
+      setTenantLegalAcceptance(null);
+    } finally {
+      setIsLoadingLegalStatus(false);
+    }
+  };
 
   const handleOpenTenantDrawer = (tenant) => {
     setSelectedTenantDrawer(tenant);
     const rawPrice = parseFloat(tenant.monthly_price);
     setDrawerPrice(!isNaN(rawPrice) && rawPrice > 0 ? String(rawPrice) : "149.00");
     setDrawerDueOption("7");
+    setTenantLegalAcceptance(null);
+    loadTenantLegalStatus(tenant.id);
+  };
+
+  const handleResetTenantLegalAcceptance = async (tenant) => {
+    if (!tenant?.id || isResettingLegal) return;
+    setIsResettingLegal(true);
+    try {
+      const { data, error } = await supabase.rpc("superadmin_reset_tenant_legal_acceptance", {
+        p_tenant_id: tenant.id,
+      });
+      if (error) throw error;
+      if (!data?.success) throw new Error("Falha ao resetar aceite contratual.");
+
+      try {
+        sessionStorage.removeItem(`pedemuleke_legal_accepted_${tenant.id}_${TERMS_VERSION}`);
+      } catch {}
+
+      setTenantLegalAcceptance(null);
+      toast({
+        title: "Aceite resetado",
+        description: `No próximo login da loja "${tenant.name}", o modal de contrato será exibido novamente para o cliente aceitar.`,
+      });
+    } catch (err) {
+      toast({
+        title: "Erro ao resetar aceite",
+        description: err?.message || "Verifique se a migration do SuperAdmin foi aplicada no banco.",
+        variant: "destructive",
+      });
+    } finally {
+      setIsResettingLegal(false);
+    }
   };
 
   const handleOpenWhatsAppBilling = (tenant) => {
@@ -1546,6 +1607,61 @@ export default function SuperAdminPage() {
                       </p>
                     </div>
                   </div>
+                </div>
+
+                {/* Bloco de Contrato SaaS & Aceite LGPD */}
+                <div className="p-5 rounded-2xl bg-stone-50 border border-stone-200/90 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <h4 className="text-sm font-bold text-stone-900 flex items-center gap-2">
+                      <ShieldCheck className="h-4 w-4 text-[#047857]" />
+                      Contrato SaaS &amp; LGPD
+                    </h4>
+                    {isLoadingLegalStatus ? (
+                      <Badge variant="outline" className="text-[10px] text-stone-500">
+                        Consultando...
+                      </Badge>
+                    ) : tenantLegalAcceptance ? (
+                      <Badge className="bg-emerald-50 text-[#047857] border border-emerald-200 hover:bg-emerald-50 text-[10px] font-bold">
+                        Aceito (v{tenantLegalAcceptance.terms_version})
+                      </Badge>
+                    ) : (
+                      <Badge className="bg-amber-50 text-amber-700 border border-amber-200 hover:bg-amber-50 text-[10px] font-bold">
+                        Pendente 1º Login
+                      </Badge>
+                    )}
+                  </div>
+
+                  {tenantLegalAcceptance ? (
+                    <div className="p-3 bg-white rounded-xl border border-stone-200 text-xs space-y-1">
+                      <p className="text-stone-700">
+                        <strong>Aceito por:</strong>{" "}
+                        {tenantLegalAcceptance.accepted_by_name || tenantLegalAcceptance.accepted_by_username || "Administrador"}
+                      </p>
+                      <p className="text-stone-500">
+                        <strong>Data:</strong>{" "}
+                        {new Date(tenantLegalAcceptance.accepted_at).toLocaleString("pt-BR")} •{" "}
+                        <strong>IP:</strong> {tenantLegalAcceptance.ip_address || "—"}
+                      </p>
+                    </div>
+                  ) : (
+                    <p className="text-xs text-stone-500">
+                      O modal de contrato será exibido automaticamente no próximo login desta loja.
+                    </p>
+                  )}
+
+                  {tenantLegalAcceptance && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={isResettingLegal}
+                      onClick={() => handleResetTenantLegalAcceptance(selectedTenantDrawer)}
+                      className="w-full border-amber-200 bg-amber-50/70 hover:bg-amber-100 text-amber-800 font-bold text-xs h-9 rounded-xl cursor-pointer"
+                    >
+                      <RotateCcw className={`h-3.5 w-3.5 mr-1.5 ${isResettingLegal ? "animate-spin" : ""}`} />
+                      {isResettingLegal ? "Resetando aceite..." : "Resetar Aceite (Exigir do Cliente no Próximo Login)"}
+                    </Button>
+                  )}
                 </div>
               </div>
 
