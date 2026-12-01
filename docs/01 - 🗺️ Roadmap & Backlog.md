@@ -6,6 +6,9 @@
 
 ## 🚀 Em Andamento / Foco Atual
 
+- [x] ⚡ **Code-Splitting com `React.lazy` e Carregamento Sob Demanda (`pages.config.js`, `App.jsx`, `lazyWithRetry.js`)**:
+  - [x] Convertidas todas as rotas de páginas em [[01 - 🗺️ Roadmap & Backlog|pages.config.js]] e [[01 - 🗺️ Roadmap & Backlog|App.jsx]] para carregamento sob demanda via [[01 - 🗺️ Roadmap & Backlog|lazyWithRetry.js]] com `Suspense` e fallback automático de reload único caso um chunk antigo expire após deploy, reduzindo o bundle inicial baixado pelo cliente no cardápio em 4G.
+
 - [x] 📜 **Contrato SaaS B2B, Anexo LGPD/DPA e Aceite Obrigatório no 1º Login (`20261201_tenant_legal_acceptances.sql`, `FirstLoginContractModal.jsx`, `SubscriptionTab.jsx`, `TermsOfUse.jsx`)**:
   - [x] Atualizada a página [[01 - 🗺️ Roadmap & Backlog|TermsOfUse.jsx]] (`/termos`) com **Declaração de Representação**, **Suspensão por Inadimplência (5 dias) e Retenção (30 dias)**, **Limitação de Responsabilidade Civil** e **Anexo LGPD / DPA completo (Controlador vs. Operador, Art. 46 e Art. 18 LGPD, notificação em 48h)**.
   - [x] Criada a tabela `public.tenant_legal_acceptances` e as RPCs `get_tenant_legal_acceptance` e `accept_tenant_legal_terms` ([20261201_tenant_legal_acceptances.sql](file:///c:/Users/Davi/Projetos/PedeMuleke/supabase/migrations/20261201_tenant_legal_acceptances.sql)) com captura server-side de IP (`cf-connecting-ip`/`x-forwarded-for`), User-Agent, usuário e versão.

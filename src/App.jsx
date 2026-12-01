@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { Suspense } from 'react';
 import { Toaster } from "@/components/ui/toaster"
 import { QueryClientProvider } from '@tanstack/react-query'
 import { queryClientInstance } from '@/lib/query-client'
@@ -9,15 +9,23 @@ import PageNotFound from './lib/PageNotFound';
 import { AuthProvider, useAuth } from '@/lib/AuthContext';
 import { TenantProvider } from '@/lib/TenantContext';
 import UserNotRegisteredError from '@/components/UserNotRegisteredError';
-import PDVPage from './pages/PDV';
 import DynamicHead from '@/components/DynamicHead';
 import ErrorBoundary from '@/components/ErrorBoundary';
 import { PrintQueueProvider } from '@/hooks/useFifoPrintQueue';
 import StagingBanner from '@/components/common/StagingBanner';
 import { ConfirmDialogHost } from '@/components/ui/ConfirmDialogHost';
-import AdminLoginPage from './pages/AdminLogin';
-import PrivacyPolicyPage from './pages/PrivacyPolicy';
-import TermsOfUsePage from './pages/TermsOfUse';
+import { lazyWithRetry } from '@/utils/lazyWithRetry';
+
+const PDVPage = lazyWithRetry(() => import('./pages/PDV'));
+const AdminLoginPage = lazyWithRetry(() => import('./pages/AdminLogin'));
+const PrivacyPolicyPage = lazyWithRetry(() => import('./pages/PrivacyPolicy'));
+const TermsOfUsePage = lazyWithRetry(() => import('./pages/TermsOfUse'));
+
+const RouteLoader = () => (
+  <div className="min-h-[50vh] w-full flex items-center justify-center">
+    <div className="w-8 h-8 border-4 border-emerald-100 border-t-[#16a34a] rounded-full animate-spin" />
+  </div>
+);
 
 const { Pages, Layout, mainPage } = pagesConfig;
 const mainPageKey = mainPage ?? Object.keys(Pages)[0];
@@ -112,7 +120,8 @@ const AuthenticatedApp = () => {
 
   // Render the main app
   return (
-    <Routes>
+    <Suspense fallback={<RouteLoader />}>
+      <Routes>
       {/* 1. Rota raiz "/" sempre redireciona para o login (/login) */}
       <Route path="/" element={<LoginRedirect />} />
 
@@ -236,7 +245,8 @@ const AuthenticatedApp = () => {
       ])}
 
       <Route path="*" element={<PageNotFound />} />
-    </Routes>
+      </Routes>
+    </Suspense>
   );
 };
 
