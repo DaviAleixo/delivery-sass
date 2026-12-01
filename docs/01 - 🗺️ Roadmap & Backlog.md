@@ -6,6 +6,9 @@
 
 ## 🚀 Em Andamento / Foco Atual
 
+- [x] 💬 **Ajuste da Recomendação de Cashback (`OperationsTab.jsx`)**:
+  - [x] Atualizada a recomendação do campo `% de Volta por Pedido` para `Recomendado de 0,5% a 5%` (e `min="0.5"` no input) em [[01 - 🗺️ Roadmap & Backlog|OperationsTab.jsx]].
+
 - [x] 📱 **PWA Instalável Exclusivo do Painel Admin (`manifest.webmanifest`, `sw.js`, `index.html`, `main.jsx`)**:
   - [x] **Ícones com Fundo Branco a partir de `mascote.png`**: Gerados ícones em `public/icons/` (`192x192`, `512x512`, `maskable 512x512`, `apple-touch-icon 180x180` e `favicon 64x64`) com fundo branco sólido (`#FFFFFF`) e margem segura.
   - [x] **Abertura Direta no Login Admin (`start_url: "/login"`)**: Configurado [[01 - 🗺️ Roadmap & Backlog|manifest.webmanifest]] com nome *"PedeMuleke Painel Admin"*, modo `standalone` e `scope: "/"` para todas as telas administrativas, removendo o manifest e sem registrar Service Worker nas rotas públicas de cliente (`/menu` e `/myorders`).

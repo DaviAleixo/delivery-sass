@@ -446,13 +446,13 @@ export default function OperationsTab({
                       % de Volta por Pedido
                     </Label>
                     <p className="text-[10px] text-stone-500">
-                      Recomendado de 5% a 10%
+                      Recomendado de 0,5% a 5%
                     </p>
                     <div className="flex items-center gap-2 pt-1">
                       <Input
                         id="cashback_rate"
                         type="number"
-                        min="1"
+                        min="0.5"
                         max="30"
                         step="0.5"
                         value={settings.cashback_rate ?? 5}
