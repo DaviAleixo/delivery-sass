@@ -23,7 +23,7 @@ export function getCouponDisplayInfo(coupon, userUsageCount = null) {
   const discountLabel = isPercentage
     ? `${discountValue}% OFF`
     : `R$ ${formatBRL(discountValue)} OFF`;
-  const discountTypeLabel = isPercentage ? "Desconto em porcentagem" : "Desconto em valor fixo";
+  const discountTypeLabel = isPercentage ? "Porcentagem" : "Valor fixo";
 
   const isSpecific = coupon.apply_to === "specific_products";
   const productsCount = Array.isArray(coupon.applicable_products)
@@ -39,29 +39,40 @@ export function getCouponDisplayInfo(coupon, userUsageCount = null) {
   const endStr = formatShortDate(coupon.end_date);
   let validityLabel = "Sem prazo de expiração";
   if (startStr && endStr) {
-    validityLabel = `Válido de ${startStr} até ${endStr}`;
+    validityLabel = `${startStr} até ${endStr}`;
   } else if (endStr) {
     validityLabel = `Válido até ${endStr}`;
   } else if (startStr) {
-    validityLabel = `Válido a partir de ${startStr}`;
+    validityLabel = `A partir de ${startStr}`;
   }
 
   const limit = Number(coupon.usage_limit || 0);
+  const used = typeof userUsageCount === "number" && !Number.isNaN(userUsageCount) ? userUsageCount : 0;
   let usageLabel = "Usos ilimitados";
-  if (limit > 0) {
-    if (typeof userUsageCount === "number" && !Number.isNaN(userUsageCount)) {
-      const remaining = Math.max(0, limit - userUsageCount);
+
+  if (limit === 0) {
+    usageLabel =
+      used > 0
+        ? `Usos ilimitados (já usado ${used}x)`
+        : "Usos ilimitados";
+  } else if (typeof userUsageCount === "number" && !Number.isNaN(userUsageCount)) {
+    const remaining = Math.max(0, limit - used);
+    if (remaining === 0) {
+      usageLabel = `Já utilizado (${used}/${limit} ${limit === 1 ? "uso" : "usos"})`;
+    } else if (used === 0) {
       usageLabel =
-        remaining === 0
-          ? `Limite atingido (${userUsageCount}/${limit} ${limit === 1 ? "uso" : "usos"})`
-          : `${limit} ${limit === 1 ? "uso" : "usos"} por cliente (restam ${remaining})`;
+        limit === 1
+          ? "Pode usar 1 vez (disponível)"
+          : `Pode usar até ${limit} vezes (${limit} disponíveis)`;
     } else {
-      usageLabel = `Até ${limit} ${limit === 1 ? "uso" : "usos"} por cliente`;
+      usageLabel = `Usado ${used}/${limit} • ${remaining === 1 ? "resta 1 uso" : `restam ${remaining} usos`}`;
     }
+  } else {
+    usageLabel = limit === 1 ? "1 uso por cliente" : `Até ${limit} usos por cliente`;
   }
 
   const minValue = Number(coupon.min_order_value || 0);
-  const minOrderLabel = minValue > 0 ? `Pedido mín.: R$ ${formatBRL(minValue)}` : null;
+  const minOrderLabel = minValue > 0 ? `Mínimo R$ ${formatBRL(minValue)}` : null;
 
   return {
     discountLabel,

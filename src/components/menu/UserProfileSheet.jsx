@@ -25,7 +25,9 @@ import {
   RefreshCw,
   Coins,
   Sparkles,
-  Smartphone
+  Smartphone,
+  Calendar,
+  Repeat
 } from "lucide-react";
 import { Link } from "react-router-dom";
 import { createPageUrl } from "@/utils";
@@ -1133,61 +1135,39 @@ export default function UserProfileSheet({ dark = false, trigger, open, onOpenCh
                       return (
                         <div 
                           key={coupon.id} 
-                          className={`p-3.5 border-2 border-dashed rounded-2xl transition-all ${
+                          className={`p-3.5 border rounded-2xl transition-all space-y-3 ${
                             dark
-                              ? (canUse ? 'border-red-500/50 bg-stone-900/90' : 'border-stone-800 bg-stone-950 opacity-60')
+                              ? (canUse ? 'border-red-500/40 bg-stone-900/90' : 'border-stone-800 bg-stone-950/80 opacity-75')
                               : (canUse 
-                                  ? 'border-[#D1E9DF] hover:border-[#047857] bg-gradient-to-br from-white to-[#F7F9F8] shadow-2xs hover:shadow-xs' 
-                                  : 'border-stone-200 bg-stone-50 opacity-60')
+                                  ? 'border-emerald-200 hover:border-[#047857] bg-white shadow-2xs hover:shadow-xs' 
+                                  : 'border-stone-200 bg-stone-50/90 opacity-80')
                           }`}
                         >
-                          <div className="flex justify-between items-start gap-3">
-                            <div className="flex items-start gap-3 flex-1 min-w-0">
-                              <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 mt-0.5 ${
-                                dark ? "bg-stone-800 text-red-400" : "bg-[#D1E9DF]/60 text-[#047857]"
+                          {/* Cabeçalho: Ícone + Nome + Ação / Status */}
+                          <div className="flex items-start justify-between gap-2.5">
+                            <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                              <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+                                dark
+                                  ? (canUse ? "bg-stone-800 text-red-400" : "bg-stone-900 text-stone-500")
+                                  : (canUse ? "bg-emerald-50 text-[#047857] border border-emerald-100" : "bg-stone-200/70 text-stone-500")
                               }`}>
                                 <Ticket className="w-4 h-4" />
                               </div>
-                              <div className="flex-1 min-w-0">
-                                <p className={`font-black text-sm truncate ${
-                                  dark ? (canUse ? 'text-white' : 'text-stone-400') : 'text-[#171717]'
+                              <div className="min-w-0 flex-1">
+                                <p className={`font-black text-sm leading-tight truncate ${
+                                  dark ? (canUse ? 'text-white' : 'text-stone-400') : (canUse ? 'text-stone-900' : 'text-stone-500')
                                 }`}>
                                   {coupon.name}
                                 </p>
                                 {coupon.description && (
-                                  <p className={`text-xs mt-0.5 line-clamp-2 ${dark ? "text-stone-400" : "text-stone-500"}`}>
+                                  <p className={`text-[11px] mt-0.5 line-clamp-2 leading-snug ${dark ? "text-stone-400" : "text-stone-500"}`}>
                                     {coupon.description}
                                   </p>
                                 )}
-                                <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                                  <span className={`inline-flex items-center font-black text-[11px] px-2 py-0.5 rounded-md ${
-                                    dark 
-                                      ? "bg-red-950/80 border border-red-500/40 text-red-400" 
-                                      : "bg-[#D1E9DF]/80 border border-[#047857]/30 text-[#047857]"
-                                  }`}>
-                                    {info.discountLabel}
-                                  </span>
-                                  <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-md border ${
-                                    dark ? "bg-stone-800 border-stone-700 text-stone-300" : "bg-stone-100 border-stone-200 text-stone-600"
-                                  }`}>
-                                    {info.discountTypeLabel}
-                                  </span>
-                                  <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-md border ${
-                                    dark ? "bg-stone-800 border-stone-700 text-stone-300" : "bg-stone-100 border-stone-200 text-stone-600"
-                                  }`}>
-                                    {info.scopeLabel}
-                                  </span>
-                                </div>
-
-                                <div className={`mt-2 space-y-0.5 text-[11px] ${dark ? "text-stone-400" : "text-stone-500"}`}>
-                                  <p>• {info.validityLabel}</p>
-                                  <p>• {info.usageLabel}</p>
-                                  {info.minOrderLabel && <p>• {info.minOrderLabel}</p>}
-                                </div>
                               </div>
                             </div>
 
-                            {canUse && (
+                            {canUse ? (
                               <Button 
                                 variant="outline" 
                                 size="sm" 
@@ -1204,7 +1184,61 @@ export default function UserProfileSheet({ dark = false, trigger, open, onOpenCh
                                 <Copy className="w-3 h-3"/>
                                 <span>{coupon.code}</span>
                               </Button>
+                            ) : (
+                              <span className={`shrink-0 text-[10px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-lg border ${
+                                isExpired
+                                  ? (dark ? "bg-rose-950/60 border-rose-800 text-rose-300" : "bg-rose-50 border-rose-200 text-rose-700")
+                                  : (dark ? "bg-stone-800 border-stone-700 text-stone-300" : "bg-stone-200/70 border-stone-300 text-stone-600")
+                              }`}>
+                                {isExpired ? "Expirado" : "Já utilizado"}
+                              </span>
                             )}
+                          </div>
+
+                          {/* Linha de Benefício e Escopo (largura total, sem apertar) */}
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className={`inline-flex items-center font-black text-xs px-2.5 py-0.5 rounded-lg ${
+                              dark 
+                                ? (canUse ? "bg-red-950/80 border border-red-500/40 text-red-400" : "bg-stone-800 text-stone-400")
+                                : (canUse ? "bg-emerald-50 border border-emerald-200 text-[#047857]" : "bg-stone-200/80 text-stone-600")
+                            }`}>
+                              {info.discountLabel}
+                            </span>
+                            <span className={`text-[11px] font-semibold px-2 py-0.5 rounded-lg border ${
+                              dark ? "bg-stone-800/80 border-stone-700 text-stone-300" : "bg-stone-100/80 border-stone-200 text-stone-600"
+                            }`}>
+                              {info.discountTypeLabel}
+                            </span>
+                            <span className={`text-[11px] font-semibold px-2 py-0.5 rounded-lg border ${
+                              dark ? "bg-stone-800/80 border-stone-700 text-stone-300" : "bg-stone-100/80 border-stone-200 text-stone-600"
+                            }`}>
+                              {info.scopeLabel}
+                            </span>
+                          </div>
+
+                          {/* Rodapé estruturado de Regras */}
+                          <div className={`pt-2.5 border-t border-dashed space-y-1.5 text-[11px] ${
+                            dark ? "border-stone-800 text-stone-400" : "border-stone-200 text-stone-600"
+                          }`}>
+                            <div className="flex items-center gap-1.5">
+                              <Calendar className="w-3.5 h-3.5 shrink-0 opacity-70" />
+                              <span>{info.validityLabel}</span>
+                            </div>
+                            <div className="flex items-center justify-between gap-2 flex-wrap">
+                              <div className={`flex items-center gap-1.5 font-semibold ${
+                                isUsedUp
+                                  ? (dark ? "text-stone-400" : "text-stone-500")
+                                  : (dark ? "text-emerald-400" : "text-[#047857]")
+                              }`}>
+                                <Repeat className="w-3.5 h-3.5 shrink-0 opacity-80" />
+                                <span>{info.usageLabel}</span>
+                              </div>
+                              {info.minOrderLabel && (
+                                <span className={`font-medium ${dark ? "text-stone-400" : "text-stone-500"}`}>
+                                  {info.minOrderLabel}
+                                </span>
+                              )}
+                            </div>
                           </div>
                         </div>
                       );

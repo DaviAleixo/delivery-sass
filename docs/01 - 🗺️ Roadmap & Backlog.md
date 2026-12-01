@@ -11,7 +11,7 @@
 
 - [x] 🎟️ **Exibição Completa das Regras dos Cupons para o Cliente (`couponDisplay.js`, `UserProfileSheet.jsx`, `OrderModal.jsx`)**:
   - [x] Criado helper [[01 - 🗺️ Roadmap & Backlog|couponDisplay.js]] para formatar todas as configurações do cupom (porcentagem vs. valor fixo, aplicação no total do pedido vs. produtos selecionados, período de validade `start_date`/`end_date`, limite de usos por cliente/restantes ou usos ilimitados, e valor mínimo).
-  - [x] Exibição atualizada na aba de cupons do cliente ([[01 - 🗺️ Roadmap & Backlog|UserProfileSheet.jsx]]) e ao aplicar o cupom no checkout ([[01 - 🗺️ Roadmap & Backlog|OrderModal.jsx]], com botão de remover cupom).
+  - [x] Exibição atualizada na aba de cupons do cliente ([[01 - 🗺️ Roadmap & Backlog|UserProfileSheet.jsx]]) com layout em largura total, badges de status explícito (**`Já utilizado`** / **`Expirado`**), contagem clara de usos restantes/ilimitados e validade, além do resumo ao aplicar o cupom no checkout ([[01 - 🗺️ Roadmap & Backlog|OrderModal.jsx]], com botão de remover cupom).
 
 - [x] ⚡ **Code-Splitting com `React.lazy` e Carregamento Sob Demanda (`pages.config.js`, `App.jsx`, `lazyWithRetry.js`)**:
   - [x] Convertidas todas as rotas de páginas em [[01 - 🗺️ Roadmap & Backlog|pages.config.js]] e [[01 - 🗺️ Roadmap & Backlog|App.jsx]] para carregamento sob demanda via [[01 - 🗺️ Roadmap & Backlog|lazyWithRetry.js]] com `Suspense` e fallback automático de reload único caso um chunk antigo expire após deploy, reduzindo o bundle inicial baixado pelo cliente no cardápio em 4G.
