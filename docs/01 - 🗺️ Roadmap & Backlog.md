@@ -6,6 +6,9 @@
 
 ## 🚀 Em Andamento / Foco Atual
 
+- [x] 💰 **Correção de Erro 400 na RPC `create_financial_installments` (`20261201_fix_create_financial_installments.sql`, `financialService.js`)**:
+  - [x] Removidas sobrecargas conflitantes de `create_financial_installments`, garantidas colunas de parcelamento/contas em `financial_entries`, adicionado fallback seguro em `resolve_financial_account_id` caso `p_account_id` esteja nulo/obsoleto e validados `p_account_id` / `p_first_due_date` em [[01 - 🗺️ Roadmap & Backlog|financialService.js]].
+
 - [x] 🎟️ **Exibição Completa das Regras dos Cupons para o Cliente (`couponDisplay.js`, `UserProfileSheet.jsx`, `OrderModal.jsx`)**:
   - [x] Criado helper [[01 - 🗺️ Roadmap & Backlog|couponDisplay.js]] para formatar todas as configurações do cupom (porcentagem vs. valor fixo, aplicação no total do pedido vs. produtos selecionados, período de validade `start_date`/`end_date`, limite de usos por cliente/restantes ou usos ilimitados, e valor mínimo).
   - [x] Exibição atualizada na aba de cupons do cliente ([[01 - 🗺️ Roadmap & Backlog|UserProfileSheet.jsx]]) e ao aplicar o cupom no checkout ([[01 - 🗺️ Roadmap & Backlog|OrderModal.jsx]], com botão de remover cupom).

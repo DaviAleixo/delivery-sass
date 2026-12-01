@@ -24,6 +24,20 @@
 
 ## 💡 Ideias de Recursos e Diferenciais Competitivos
 
+### 🛡️ 35. Trilha de Auditoria ("Quem Fez o Quê" — Caixa-Preta da Loja)
+* **Objetivo**: Dar ao dono do estabelecimento transparência total sobre ações sensíveis feitas por funcionários no caixa, salão ou cardápio, com data/hora e autor.
+* **Arquitetura Enxuta (Zero Peso no Plano Free do Supabase)**:
+  - **Tabela `public.audit_logs`**: isolada por `tenant_id` (RLS), guardando `actor_user_id`, `actor_name`, `actor_role`, `action`, `entity_type`, `entity_label`, `summary` (texto legível), `details` (`jsonb` com Antes/Depois), `ip_address` e `created_at`.
+  - **Trava Anti-Fraude**: apenas `INSERT` (via RPC `SECURITY DEFINER`) e `SELECT` (para perfil Admin/Dono). **Sem `UPDATE` nem `DELETE`** para usuários da loja.
+  - **Consumo no Plano Free (500 MB)**: ~300 a 500 bytes por linha; 1 loja movimentada gera ~10–30 eventos/dia (~0,5 MB/mês). Mesmo 50 lojas ativas consomem ~15–25 MB/mês (~3%–5% do limite), podendo ter limpeza automática opcional após 90–180 dias.
+* **Eventos Prioritários (sem poluir com cliques comuns)**:
+  1. **Pedidos**: cancelamento (motivo + valor) e estornos.
+  2. **Salão & Mesas**: remoção/cancelamento de item lançado, aplicação de desconto, remoção de taxa de serviço e uso de "Liberar Mesa".
+  3. **Caixa**: abertura, fechamento (quebra/sobra), sangria e despesa.
+  4. **Catálogo & Equipe**: alteração de preço de produto (Antes → Depois), criação/exclusão/permissão de usuários e mudanças em cupons/cashback.
+* **Onde Exibir**: Aba exclusiva para Admin/Dono em **Relatórios** ou **Configurações > Usuários & Acessos**, com filtro por funcionário, categoria, período e exportação CSV.
+* **Conexão com o Backlog**: Registrado para implementação futura no [[01 - 🗺️ Roadmap & Backlog]].
+
 ### 🍕 1. Montador de Pizza Fracionada (Meio a Meio, Tamanhos & Bordas)
 * **Contexto**: Pizzaria é um dos maiores mercados de delivery do Brasil e não se encaixa no modelo tradicional de produto único com adicionais. Trata-se de um produto modular e fracionado.
 * **Fluxo no Painel Administrativo**:

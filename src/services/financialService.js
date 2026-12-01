@@ -156,6 +156,11 @@ export async function createFinancialInstallments({
   accountId = null,
 }) {
   assertSupabaseTenant(tenantId);
+  const validDueDate = firstDueDate && /^\d{4}-\d{2}-\d{2}$/.test(String(firstDueDate))
+    ? String(firstDueDate)
+    : null;
+  const validAccountId = accountId && UUID_REGEX.test(String(accountId)) ? String(accountId) : null;
+
   const { data, error } = await supabase.rpc("create_financial_installments", {
     p_tenant_id: tenantId,
     p_entry_type: entryType,
@@ -164,12 +169,12 @@ export async function createFinancialInstallments({
     p_category: category,
     p_amount: Number(amount || 0),
     p_account_code: accountCode,
-    p_first_due_date: firstDueDate || undefined,
+    p_first_due_date: validDueDate,
     p_installments: Math.max(1, Math.min(24, Number(installments || 1))),
     p_mark_first_paid: Boolean(markFirstPaid),
     p_operator_name: operatorName || resolveLoggedOperatorName(),
     p_notes: notes || "",
-    p_account_id: accountId || null,
+    p_account_id: validAccountId,
   });
   if (error) throw error;
   return data;
