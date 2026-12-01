@@ -765,13 +765,32 @@ export default function AdminLoginPage() {
                     )}
                   </Button>
 
-                  <div className="text-center pt-2">
+                  <div className="text-center pt-2 space-y-2">
                     <p className="text-[11px] leading-relaxed text-stone-500">
                       O código da loja pode ser consultado na aba{" "}
                       <span className="block font-bold text-stone-700">
                         Configurações &gt; Usuários do painel.
                       </span>
                     </p>
+                    <div className="pt-2 border-t border-stone-100 flex items-center justify-center gap-2 text-[11px] text-stone-400">
+                      <a
+                        href="/termos"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="hover:text-[#16a34a] transition-colors"
+                      >
+                        Termos de Uso
+                      </a>
+                      <span>•</span>
+                      <a
+                        href="/privacidade"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="hover:text-[#16a34a] transition-colors"
+                      >
+                        Política de Privacidade
+                      </a>
+                    </div>
                   </div>
                 </form>
               )}

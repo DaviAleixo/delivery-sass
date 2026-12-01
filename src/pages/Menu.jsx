@@ -1761,8 +1761,17 @@ export default function MenuPage() {
           </div>
         </div>
 
-        <div className="container mx-auto max-w-6xl pt-8 mt-8 border-t border-stone-200 flex flex-col sm:flex-row items-center justify-center text-xs text-stone-500">
+        <div className="container mx-auto max-w-6xl pt-8 mt-8 border-t border-stone-200 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-stone-500">
           <p>© {new Date().getFullYear()} {settings?.restaurant_name || resolvedInitialStoreName}. Todos os direitos reservados.</p>
+          <div className="flex items-center gap-3 text-[11px] text-stone-400">
+            <a href="/termos" target="_blank" rel="noopener noreferrer" className="hover:text-stone-700 transition-colors">
+              Termos de Uso
+            </a>
+            <span>•</span>
+            <a href="/privacidade" target="_blank" rel="noopener noreferrer" className="hover:text-stone-700 transition-colors">
+              Política de Privacidade
+            </a>
+          </div>
         </div>
       </footer>
 

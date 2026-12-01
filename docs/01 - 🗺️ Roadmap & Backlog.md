@@ -6,6 +6,10 @@
 
 ## 🚀 Em Andamento / Foco Atual
 
+- [x] 🛡️ **Páginas Legais Públicas (LGPD): Política de Privacidade (`/privacidade`) e Termos de Uso (`/termos`) (`LegalPageShell.jsx`, `PrivacyPolicy.jsx`, `TermsOfUse.jsx`)**:
+  - [x] Criadas as páginas [[01 - 🗺️ Roadmap & Backlog|PrivacyPolicy.jsx]] e [[01 - 🗺️ Roadmap & Backlog|TermsOfUse.jsx]] com shell institucional compartilhado ([[01 - 🗺️ Roadmap & Backlog|LegalPageShell.jsx]]), índice rápido lateral, botão de impressão/PDF e conformidade LGPD + regras para lojistas e clientes finais (incluindo tabela transparente de cookies/armazenamento essencial).
+  - [x] Registradas as rotas públicas `/privacidade` e `/termos` em [[01 - 🗺️ Roadmap & Backlog|App.jsx]] e [[01 - 🗺️ Roadmap & Backlog|DynamicHead.jsx]] (sem PWA Admin) e adicionados links discretos nos rodapés de [[01 - 🗺️ Roadmap & Backlog|AdminLogin.jsx]] e [[01 - 🗺️ Roadmap & Backlog|Menu.jsx]].
+
 - [x] ✏️ **Chamada Principal da Tela de Login Atualizada para Negócios em Geral (`AdminLogin.jsx`)**:
   - [x] Alterada a headline de *"Gestão completa para o seu delivery"* para *"Gestão completa para o seu negócio"* em [[01 - 🗺️ Roadmap & Backlog|AdminLogin.jsx]], refletindo atendimento presencial (salão/balcão) e delivery.
 

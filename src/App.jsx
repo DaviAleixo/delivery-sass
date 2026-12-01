@@ -16,6 +16,8 @@ import { PrintQueueProvider } from '@/hooks/useFifoPrintQueue';
 import StagingBanner from '@/components/common/StagingBanner';
 import { ConfirmDialogHost } from '@/components/ui/ConfirmDialogHost';
 import AdminLoginPage from './pages/AdminLogin';
+import PrivacyPolicyPage from './pages/PrivacyPolicy';
+import TermsOfUsePage from './pages/TermsOfUse';
 
 const { Pages, Layout, mainPage } = pagesConfig;
 const mainPageKey = mainPage ?? Object.keys(Pages)[0];
@@ -146,6 +148,12 @@ const AuthenticatedApp = () => {
       <Route path="/Login" element={<LoginRedirect />} />
       <Route path="/AdminLogin" element={<LoginRedirect />} />
       <Route path="/adminlogin" element={<LoginRedirect />} />
+
+      {/* Páginas legais públicas (LGPD, Privacidade e Termos de Uso) */}
+      <Route path="/privacidade" element={<ErrorBoundary><PrivacyPolicyPage /></ErrorBoundary>} />
+      <Route path="/politica-de-privacidade" element={<Navigate to="/privacidade" replace />} />
+      <Route path="/termos" element={<ErrorBoundary><TermsOfUsePage /></ErrorBoundary>} />
+      <Route path="/termos-de-uso" element={<Navigate to="/termos" replace />} />
 
       {/* 3. Redirecionamentos de rotas soltas (ex: /Menu, /Dashboard) para a rota com slug da loja ativa */}
       <Route path="/Menu" element={<SlugRedirect targetPage="menu" />} />

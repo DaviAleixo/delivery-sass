@@ -24,6 +24,10 @@ const RESERVED_SLUGS = new Set([
   "printorder",
   "home",
   "api",
+  "privacidade",
+  "politica-de-privacidade",
+  "termos",
+  "termos-de-uso",
 ]);
 
 const ADMIN_FAVICON = "/icons/favicon-64x64.png";
@@ -35,6 +39,11 @@ export default function DynamicHead() {
 
   useEffect(() => {
     const pathname = location.pathname.toLowerCase();
+    const isLegalRoute =
+      pathname === "/privacidade" ||
+      pathname === "/politica-de-privacidade" ||
+      pathname === "/termos" ||
+      pathname === "/termos-de-uso";
     const isPublicCustomerRoute =
       pathname === "/menu" ||
       pathname.endsWith("/menu") ||
@@ -180,6 +189,10 @@ export default function DynamicHead() {
       document.title = `PedeMuleke - ${displayStoreName} — Relatórios`;
     } else if (pathname.includes("pdv")) {
       document.title = `PedeMuleke - ${displayStoreName} — PDV Balcão`;
+    } else if (pathname === "/privacidade" || pathname === "/politica-de-privacidade") {
+      document.title = "PedeMuleke — Política de Privacidade";
+    } else if (pathname === "/termos" || pathname === "/termos-de-uso") {
+      document.title = "PedeMuleke — Termos de Uso";
     } else if (pathname === "/login" || pathname.includes("adminlogin") || pathname.endsWith("/admin")) {
       document.title = `PedeMuleke - ${displayStoreName} — Login Administrativo`;
     } else if (pathname.includes("myorders") || pathname.includes("meus-pedidos")) {
@@ -190,7 +203,15 @@ export default function DynamicHead() {
       document.title = `PedeMuleke - ${displayStoreName}`;
     }
 
-    // 5. Rotas públicas de cliente (Cardápio / Meus Pedidos): sem PWA Admin, favicon da loja se houver
+    // 5. Páginas legais públicas: ícone do PedeMuleke, sem PWA Admin
+    if (isLegalRoute) {
+      const manifestLink = document.querySelector("link[rel='manifest']");
+      if (manifestLink) manifestLink.remove();
+      setAdminIcons();
+      return undefined;
+    }
+
+    // 6. Rotas públicas de cliente (Cardápio / Meus Pedidos): sem PWA Admin, favicon da loja se houver
     if (isPublicCustomerRoute) {
       const manifestLink = document.querySelector("link[rel='manifest']");
       if (manifestLink) manifestLink.remove();
