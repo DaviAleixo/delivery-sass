@@ -6,6 +6,10 @@
 
 ## 🚀 Em Andamento / Foco Atual
 
+- [x] 🗺️ **Catálogo de Bairros por Cidade no Supabase & Limpeza de Duplicatas (`20261201_city_neighborhoods_catalog.sql`, `cityNeighborhoods.js`)**:
+  - [x] Criada tabela `public.city_neighborhoods` e RPCs `get_city_neighborhoods` / `save_city_neighborhoods` com seed curado de Conselheiro Lafaiete, Congonhas e Ouro Branco (removidos registros inexistentes `"Amigo"`, `"Buena Vista"` e duplicatas `"Residencial ..."`).
+  - [x] Atualizado [[01 - 🗺️ Roadmap & Backlog|cityNeighborhoods.js]] para consultar primeiro o Supabase, filtrar Overpass por UF (`ISO3166-2`) e município (`admin_level=8`), validar cidade no fallback Nominatim, aplicar deduplicação normalizada (sem acento/case/prefixo `"Bairro "`), limpar ruídos e salvar automaticamente novas cidades no banco.
+
 - [x] 💰 **Correção de Erro 400 na RPC `create_financial_installments` (`20261201_fix_create_financial_installments.sql`, `financialService.js`)**:
   - [x] Removidas sobrecargas conflitantes de `create_financial_installments`, garantidas colunas de parcelamento/contas em `financial_entries`, adicionado fallback seguro em `resolve_financial_account_id` caso `p_account_id` esteja nulo/obsoleto e validados `p_account_id` / `p_first_due_date` em [[01 - 🗺️ Roadmap & Backlog|financialService.js]].
 
