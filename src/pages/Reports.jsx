@@ -307,8 +307,8 @@ export default function ReportsPage() {
 
   // 5. Agregação Consolidada por Método de Pagamento
   const paymentMethodsAnalytics = useMemo(
-    () => aggregatePaymentMethodsDistribution(validOrders),
-    [validOrders]
+    () => aggregatePaymentMethodsDistribution(validOrders, periodSessions),
+    [validOrders, periodSessions]
   );
 
   // 6. Agregação por Canais de Venda (Delivery vs Balcão vs Salão)

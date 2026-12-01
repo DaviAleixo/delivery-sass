@@ -6,6 +6,11 @@
 
 ## 🚀 Em Andamento / Foco Atual
 
+- [x] 💳 **Remoção de "Outros / Não Identificado" e Resolução Real dos Métodos de Pagamento nos Relatórios (`reportsAnalytics.js`, `Reports.jsx`, `PaymentMethodsReport.jsx`)**:
+  - [x] Removida a categoria genérica `"Outros / Não Identificado"` em [[01 - 🗺️ Roadmap & Backlog|reportsAnalytics.js]] (`aggregatePaymentMethodsDistribution`) e [[01 - 🗺️ Roadmap & Backlog|PaymentMethodsReport.jsx]].
+  - [x] Adicionado mapeamento completo para todos os códigos reais de pagamento (`pix`, `pix_online`, `mercadopago`, `mercado_pago`, `card_delivery`, `cartao_credito`, `cartao_debito`, `dinheiro`, `vale_refeicao`, `comanda_mesa`, `pagar_no_caixa`, `liberacao_rapida`).
+  - [x] Integrada a resolução via `tableSessions` em [[01 - 🗺️ Roadmap & Backlog|Reports.jsx]]: pedidos lançados em `comanda_mesa` com sessão fechada passam a refletir os métodos reais pagos no caixa (incluindo divisão proporcional quando a mesa foi paga com múltiplos métodos), mantendo apenas mesas em aberto como `"Comanda / Mesa (Aberto)"`.
+
 - [x] 🛡️ **Auditoria Sênior E2E Completa e Blindagem de Todo o Painel Administrativo em Produção (`ColdBeer` / `jqwtnzdsaivbjudvjhld`) ([20261130_admin_full_audit_and_hardening.sql](file:///c:/Users/Davi/Projetos/PedeMuleke/supabase/migrations/20261130_admin_full_audit_and_hardening.sql), [[02 - 💡 Ideias & Brainstorm]])**:
   - [x] **11 Falhas Críticas e Gargalos Descobertos na Varredura Completa do Admin em Produção**:
     1. **Brecha Crítica de Isolamento Multi-Tenant em `is_authorized_for_tenant`**: A função `SECURITY DEFINER` verificava `current_user = 'postgres'`, que em PostgreSQL é sempre verdadeiro dentro de funções cujo owner é `postgres`, anulando a validação de tenant nas RPCs administrativas. Corrigido para checar `session_user` + `current_setting('role', true)` + `auth.uid()` / `get_auth_tenant_id()`.

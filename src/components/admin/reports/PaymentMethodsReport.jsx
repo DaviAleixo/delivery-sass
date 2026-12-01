@@ -11,6 +11,7 @@ import {
   CreditCard,
   Banknote,
   Receipt,
+  UtensilsCrossed,
   HelpCircle,
   TrendingUp,
   Award,
@@ -30,8 +31,9 @@ const METHOD_ICONS = {
   dinheiro: Banknote,
   receipt: Receipt,
   vale_refeicao: Receipt,
+  utensils: UtensilsCrossed,
+  comanda_mesa: UtensilsCrossed,
   help_circle: HelpCircle,
-  outros: HelpCircle,
 };
 
 export default function PaymentMethodsReport({ analyticsData = null }) {

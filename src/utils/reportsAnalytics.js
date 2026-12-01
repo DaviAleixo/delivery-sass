@@ -479,12 +479,13 @@ export function aggregateServiceFeeCumulative(
 
 /**
  * Agrega faturamento, volume de transações, ticket médio e % de representatividade por método de pagamento.
- * Suporta pagamentos únicos e pagamentos múltiplos fracionados (ex: mesas amortizadas).
+ * Suporta pagamentos únicos, pagamentos múltiplos fracionados (ex: mesas amortizadas) e resolução via sessões de mesa.
  * 
  * @param {Array} orders Lista de pedidos do período
- * @returns {Object} { methods: Array, totalRevenue: number, totalTransactions: number, topMethodByRevenue: Object, topMethodByVolume: Object }
+ * @param {Array} tableSessions Lista de sessões de mesa fechadas no período
+ * @returns {Object} { methods: Array, totalRevenue: number, totalTransactions: number, overallAverageTicket: number, topMethodByRevenue: Object, topMethodByVolume: Object }
  */
-export function aggregatePaymentMethodsDistribution(orders = []) {
+export function aggregatePaymentMethodsDistribution(orders = [], tableSessions = []) {
   const methodMap = {
     pix: {
       id: "pix",
@@ -536,27 +537,83 @@ export function aggregatePaymentMethodsDistribution(orders = []) {
       dotClass: "bg-amber-500",
       icon: "receipt",
     },
-    outros: {
-      id: "outros",
-      label: "Outros / Não Identificado",
+    comanda_mesa: {
+      id: "comanda_mesa",
+      label: "Comanda / Mesa (Aberto)",
       count: 0,
       revenue: 0,
-      color: "#78716c",
-      badgeClass: "bg-stone-50 text-stone-800 border-stone-200",
-      dotClass: "bg-stone-500",
-      icon: "help_circle",
+      color: "#7c3aed",
+      badgeClass: "bg-violet-50 text-violet-800 border-violet-200",
+      dotClass: "bg-violet-500",
+      icon: "utensils",
     },
   };
 
   const normalizeKey = (key) => {
-    if (!key) return "outros";
+    if (!key) return null;
     const k = String(key).toLowerCase().trim();
-    if (k.includes("pix") || k === "mercadopago") return "pix";
-    if (k.includes("crédito") || k.includes("credito") || k === "credit") return "cartao_credito";
+    if (k.includes("pix") || k === "mercadopago" || k === "mercado_pago") return "pix";
     if (k.includes("débito") || k.includes("debito") || k === "debit") return "cartao_debito";
-    if (k.includes("dinheiro") || k === "cash") return "dinheiro";
-    if (k.includes("vale") || k.includes("refei") || k.includes("alimenta") || k === "voucher") return "vale_refeicao";
-    return "outros";
+    if (
+      k.includes("vale") ||
+      k.includes("refei") ||
+      k.includes("alimenta") ||
+      k === "voucher" ||
+      k === "vr" ||
+      k === "va" ||
+      k.includes("sodexo") ||
+      k.includes("alelo") ||
+      k.includes("ticket") ||
+      k.includes("pluxee")
+    ) {
+      return "vale_refeicao";
+    }
+    if (
+      k.includes("crédito") ||
+      k.includes("credito") ||
+      k === "credit" ||
+      k === "card_delivery" ||
+      k === "cartao_entrega" ||
+      k.includes("cartao")
+    ) {
+      return "cartao_credito";
+    }
+    if (k.includes("dinheiro") || k === "cash" || k === "money") return "dinheiro";
+    if (k.includes("comanda") || k.includes("mesa") || k === "pagar_no_caixa" || k === "liberacao_rapida") {
+      return "comanda_mesa";
+    }
+    return null;
+  };
+
+  const sessionMap = new Map();
+  if (Array.isArray(tableSessions)) {
+    tableSessions.forEach((sess) => {
+      if (sess?.id) sessionMap.set(sess.id, sess);
+    });
+  }
+
+  const extractDetailsPayments = (paymentDetails) => {
+    if (!paymentDetails) return null;
+    if (Array.isArray(paymentDetails.payments) && paymentDetails.payments.length > 0) {
+      return paymentDetails.payments;
+    }
+    if (Array.isArray(paymentDetails) && paymentDetails.length > 0) {
+      return paymentDetails;
+    }
+    if (typeof paymentDetails === "string") {
+      try {
+        const parsed = JSON.parse(paymentDetails);
+        if (Array.isArray(parsed?.payments) && parsed.payments.length > 0) {
+          return parsed.payments;
+        }
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          return parsed;
+        }
+      } catch {
+        // ignore
+      }
+    }
+    return null;
   };
 
   let grandTotalRevenue = 0;
@@ -568,25 +625,7 @@ export function aggregatePaymentMethodsDistribution(orders = []) {
     if (orderTotal <= 0) return;
 
     // 1. Verifica se possui múltiplos pagamentos detalhados (ex: mesas e comandas fracionadas)
-    let detailsPayments = null;
-    if (order.payment_details) {
-      if (Array.isArray(order.payment_details.payments) && order.payment_details.payments.length > 0) {
-        detailsPayments = order.payment_details.payments;
-      } else if (Array.isArray(order.payment_details) && order.payment_details.length > 0) {
-        detailsPayments = order.payment_details;
-      } else if (typeof order.payment_details === "string") {
-        try {
-          const parsed = JSON.parse(order.payment_details);
-          if (Array.isArray(parsed?.payments) && parsed.payments.length > 0) {
-            detailsPayments = parsed.payments;
-          } else if (Array.isArray(parsed) && parsed.length > 0) {
-            detailsPayments = parsed;
-          }
-        } catch {
-          // ignore
-        }
-      }
-    }
+    const detailsPayments = extractDetailsPayments(order.payment_details);
 
     if (detailsPayments && detailsPayments.length > 0) {
       // Decompõe cada parcela para o seu método com exatidão
@@ -594,14 +633,48 @@ export function aggregatePaymentMethodsDistribution(orders = []) {
         const pAmt = Number(p.amount) || 0;
         if (pAmt <= 0) return;
         const normKey = normalizeKey(p.method);
+        if (!normKey || !methodMap[normKey]) return;
         methodMap[normKey].revenue += pAmt;
         methodMap[normKey].count += 1;
         grandTotalRevenue += pAmt;
         grandTotalTransactions += 1;
       });
     } else {
-      // Pagamento em método único
-      const normKey = normalizeKey(order.payment_method);
+      // Pagamento em método único (com resolução automática de mesa via sessão fechada)
+      let normKey = normalizeKey(order.payment_method);
+
+      if (normKey === "comanda_mesa" && order.table_session_id && sessionMap.has(order.table_session_id)) {
+        const session = sessionMap.get(order.table_session_id);
+        const sessionPayments = extractDetailsPayments(session.payment_details);
+
+        if (sessionPayments && sessionPayments.length > 0) {
+          const validSplits = sessionPayments
+            .map((p) => ({
+              key: normalizeKey(p.method),
+              amount: Number(p.amount) || 0,
+            }))
+            .filter((p) => p.amount > 0 && p.key && methodMap[p.key]);
+
+          const splitsTotal = validSplits.reduce((sum, p) => sum + p.amount, 0);
+          if (splitsTotal > 0) {
+            validSplits.forEach((split) => {
+              const share = orderTotal * (split.amount / splitsTotal);
+              methodMap[split.key].revenue += share;
+              methodMap[split.key].count += 1;
+              grandTotalRevenue += share;
+              grandTotalTransactions += 1;
+            });
+            return;
+          }
+        }
+
+        const resolvedSessionKey = normalizeKey(session.payment_method);
+        if (resolvedSessionKey && resolvedSessionKey !== "comanda_mesa") {
+          normKey = resolvedSessionKey;
+        }
+      }
+
+      if (!normKey || !methodMap[normKey]) return;
       methodMap[normKey].revenue += orderTotal;
       methodMap[normKey].count += 1;
       grandTotalRevenue += orderTotal;
