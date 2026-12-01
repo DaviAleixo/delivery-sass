@@ -1,9 +1,8 @@
 -- ==============================================================================
 -- Migration: 20261201_city_neighborhoods_catalog.sql
--- Description: Cria catálogo persistente de bairros por cidade/UF no Supabase
---              (`public.city_neighborhoods`) com seed curado (sem "Amigo",
---              "Buena Vista" ou duplicatas) e RPCs para leitura e cache
---              compartilhado entre todas as lojas da plataforma.
+-- Description: Catálogo persistente de bairros por cidade/UF no Supabase
+--              (`public.city_neighborhoods`) populado pela query universal do
+--              Overpass/Nominatim com proteção para edições manuais.
 -- ==============================================================================
 
 CREATE TABLE IF NOT EXISTS public.city_neighborhoods (
@@ -100,14 +99,24 @@ BEGIN
         RETURN jsonb_build_object('success', false);
     END IF;
 
-    INSERT INTO public.city_neighborhoods (city_key, state_uf, city_name, neighborhoods, source, updated_at)
-    VALUES (v_key, v_uf, v_name, p_neighborhoods, v_source, now())
-    ON CONFLICT (city_key, state_uf) DO UPDATE
-        SET neighborhoods = EXCLUDED.neighborhoods,
-            city_name = EXCLUDED.city_name,
-            source = EXCLUDED.source,
+    IF EXISTS (
+        SELECT 1
+        FROM public.city_neighborhoods
+        WHERE city_key = v_key
+          AND state_uf = v_uf
+    ) THEN
+        UPDATE public.city_neighborhoods
+        SET neighborhoods = p_neighborhoods,
+            city_name = v_name,
+            source = v_source,
             updated_at = now()
-        WHERE public.city_neighborhoods.source <> 'curated';
+        WHERE city_key = v_key
+          AND state_uf = v_uf
+          AND source <> 'manual';
+    ELSE
+        INSERT INTO public.city_neighborhoods (city_key, state_uf, city_name, neighborhoods, source, updated_at)
+        VALUES (v_key, v_uf, v_name, p_neighborhoods, v_source, now());
+    END IF;
 
     RETURN jsonb_build_object('success', true);
 END;
@@ -119,58 +128,8 @@ GRANT EXECUTE ON FUNCTION public.get_city_neighborhoods(text, text) TO anon, aut
 REVOKE ALL ON FUNCTION public.save_city_neighborhoods(text, text, text, jsonb, text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.save_city_neighborhoods(text, text, text, jsonb, text) TO authenticated, service_role;
 
--- Seed inicial curado (sem "Amigo", "Buena Vista" ou duplicatas)
-INSERT INTO public.city_neighborhoods (city_key, state_uf, city_name, neighborhoods, source)
-VALUES
-(
-    'conselheiro lafaiete',
-    'MG',
-    'Conselheiro Lafaiete',
-    '[
-      "Albertina", "Albinópolis", "Angélica", "Arcádia",
-      "Barreira", "Bela Vista", "Belavinha", "Bom Pastor", "Cachoeira", "Campo Alegre",
-      "Carijós", "Centro", "Chapada", "Cidade Satélite", "Copacabana", "Distrito Industrial",
-      "Dom Silvério", "Fonte Grande", "Gagé", "Granja das Hortênsias", "Jardim Alvorada",
-      "Jardim América", "Jardim do Sol", "Jardim Europa", "Morro da Mina",
-      "Morro Vermelho", "Novo Horizonte", "Oscar Correia", "Padre Pedro", "Paulo VI",
-      "Progresso", "Queluz", "Real de Queluz", "Recanto dos Colibris", "Residencial Aroeiras",
-      "Residencial Topázio", "Sagrado Coração de Jesus", "Santa Cecília", "Santa Cruz",
-      "Santa Efigênia", "Santa Luzia", "Santa Maria", "Santa Matilde", "Santa Rosa",
-      "Santa Terezinha", "Santo Agostinho", "Santo Antônio", "São Benedito", "São Dimas",
-      "São Geraldo", "São Gonçalo", "São João", "São José", "São Judas Tadeu", "São Lucas",
-      "São Marcos", "São Sebastião", "Siderúrgico", "Sion", "Triângulo", "União",
-      "Vila Imperial", "Vila Resende", "Vista Alegre"
-    ]'::jsonb,
-    'curated'
-),
-(
-    'congonhas',
-    'MG',
-    'Congonhas',
-    '[
-      "Alvorada", "Basílica", "Boa Vista", "Campinho", "Centro", "Dom Oscar", "Eldorado",
-      "Grand Park", "Ideal", "Jardim Profeta", "Lamartine", "Lobo Leite", "Matriz",
-      "Nova Cidade", "Novo Cruzeiro", "Pascoal Vartuli", "Pires", "Praia", "Primavera",
-      "Residencial Gualter", "Rosário", "Santa Mônica", "São Gonçalo", "Vila Andréas",
-      "Vila São Vicente"
-    ]'::jsonb,
-    'curated'
-),
-(
-    'ouro branco',
-    'MG',
-    'Ouro Branco',
-    '[
-      "Amália Rodrigues", "Belvedere", "Centro", "Coqueiros", "Inconfidentes", "Luzia Augusta",
-      "Nossa Senhora da Conceição", "Novo Horizonte", "Pioneiros", "Primeiro de Maio",
-      "São Francisco", "Siderurgia", "Soledade", "Tiradentes", "Vale do Sol"
-    ]'::jsonb,
-    'curated'
-)
-ON CONFLICT (city_key, state_uf) DO UPDATE
-SET neighborhoods = EXCLUDED.neighborhoods,
-    city_name = EXCLUDED.city_name,
-    source = 'curated',
-    updated_at = now();
+-- Remove eventuais seeds estáticos antigos para que a query universal do Overpass
+-- (filtrada por UF + município admin_level=8) popule todas as cidades de forma limpa.
+DELETE FROM public.city_neighborhoods WHERE source = 'curated';
 
 NOTIFY pgrst, 'reload schema';
