@@ -6,6 +6,11 @@
 
 ## 🚀 Em Andamento / Foco Atual
 
+- [x] 📜 **Contrato SaaS B2B, Anexo LGPD/DPA e Aceite Obrigatório no 1º Login (`20261201_tenant_legal_acceptances.sql`, `FirstLoginContractModal.jsx`, `SubscriptionTab.jsx`, `TermsOfUse.jsx`)**:
+  - [x] Atualizada a página [[01 - 🗺️ Roadmap & Backlog|TermsOfUse.jsx]] (`/termos`) com **Declaração de Representação**, **Suspensão por Inadimplência (5 dias) e Retenção (30 dias)**, **Limitação de Responsabilidade Civil** e **Anexo LGPD / DPA completo (Controlador vs. Operador, Art. 46 e Art. 18 LGPD, notificação em 48h)**.
+  - [x] Criada a tabela `public.tenant_legal_acceptances` e as RPCs `get_tenant_legal_acceptance` e `accept_tenant_legal_terms` ([20261201_tenant_legal_acceptances.sql](file:///c:/Users/Davi/Projetos/PedeMuleke/supabase/migrations/20261201_tenant_legal_acceptances.sql)) com captura server-side de IP (`cf-connecting-ip`/`x-forwarded-for`), User-Agent, usuário e versão.
+  - [x] Implementado [[01 - 🗺️ Roadmap & Backlog|FirstLoginContractModal.jsx]] integrado ao [[01 - 🗺️ Roadmap & Backlog|Layout.jsx]] bloqueando o primeiro acesso da loja até o aceite eletrônico, além de painel de consulta e exportação em PDF/impressão ([[01 - 🗺️ Roadmap & Backlog|legalContractPrint.js]]) dentro de *Configurações > Minha Assinatura* ([[01 - 🗺️ Roadmap & Backlog|SubscriptionTab.jsx]]).
+
 - [x] 🛡️ **Páginas Legais Públicas (LGPD): Política de Privacidade (`/privacidade`) e Termos de Uso (`/termos`) (`LegalPageShell.jsx`, `PrivacyPolicy.jsx`, `TermsOfUse.jsx`)**:
   - [x] Criadas as páginas [[01 - 🗺️ Roadmap & Backlog|PrivacyPolicy.jsx]] e [[01 - 🗺️ Roadmap & Backlog|TermsOfUse.jsx]] com shell institucional compartilhado ([[01 - 🗺️ Roadmap & Backlog|LegalPageShell.jsx]]), índice rápido lateral, botão de impressão/PDF e conformidade LGPD + regras para lojistas e clientes finais (incluindo tabela transparente de cookies/armazenamento essencial).
   - [x] Registradas as rotas públicas `/privacidade` e `/termos` em [[01 - 🗺️ Roadmap & Backlog|App.jsx]] e [[01 - 🗺️ Roadmap & Backlog|DynamicHead.jsx]] (sem PWA Admin) e adicionados links discretos nos rodapés de [[01 - 🗺️ Roadmap & Backlog|AdminLogin.jsx]] e [[01 - 🗺️ Roadmap & Backlog|Menu.jsx]].

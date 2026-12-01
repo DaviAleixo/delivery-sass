@@ -8,6 +8,7 @@ import { isRealtimeChannelActive } from "@/lib/realtimeHub";
 import { useAuth } from "@/lib/AuthContext";
 import { getStoreStatusInfo } from "@/utils/storeStatus";
 import PrinterNavbarControl from "@/components/admin/PrinterNavbarControl";
+import FirstLoginContractModal from "@/components/admin/FirstLoginContractModal";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -976,6 +977,12 @@ export default function Layout({ children, currentPageName }) {
             </div>
           </main>
         </div>
+        <FirstLoginContractModal
+          user={user}
+          tenantId={settings?.tenant_id || user?.tenant_id}
+          storeName={currentStoreName}
+          onLogout={handleLogout}
+        />
       </SidebarProvider>
     );
   }

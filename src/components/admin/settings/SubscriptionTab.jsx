@@ -22,6 +22,8 @@ import {
 } from "lucide-react";
 import { updateAsaasCustomer } from "@/services/asaasService";
 import { supabase, isSupabaseConfigured } from "@/lib/supabase";
+import { TERMS_VERSION } from "@/components/legal/LegalPageShell";
+import { openLegalContractPdf } from "@/utils/legalContractPrint";
 import { toast } from "sonner";
 
 export default function SubscriptionTab({ tenantData, onUpdateTenant }) {
@@ -40,6 +42,10 @@ export default function SubscriptionTab({ tenantData, onUpdateTenant }) {
   const [billingCpfCnpj, setBillingCpfCnpj] = useState("");
   const [isSavingBilling, setIsSavingBilling] = useState(false);
 
+  // Registro de Aceite Contratual & LGPD
+  const [legalAcceptance, setLegalAcceptance] = useState(null);
+  const [isLoadingLegal, setIsLoadingLegal] = useState(false);
+
   useEffect(() => {
     if (tenantData) {
       setBillingEmail(tenantData.email || "");
@@ -47,6 +53,31 @@ export default function SubscriptionTab({ tenantData, onUpdateTenant }) {
       setBillingCpfCnpj(tenantData.cpf_cnpj || "");
     }
   }, [tenantData]);
+
+  useEffect(() => {
+    let cancelled = false;
+    const loadLegalAcceptance = async () => {
+      if (!tenantData?.id || !isSupabaseConfigured() || !supabase) return;
+      setIsLoadingLegal(true);
+      try {
+        const { data, error } = await supabase.rpc("get_tenant_legal_acceptance", {
+          p_tenant_id: tenantData.id,
+          p_terms_version: TERMS_VERSION,
+        });
+        if (!cancelled && !error && data?.accepted) {
+          setLegalAcceptance(data.acceptance);
+        }
+      } catch {
+        // Silencioso caso a migration ainda não esteja aplicada no ambiente
+      } finally {
+        if (!cancelled) setIsLoadingLegal(false);
+      }
+    };
+    loadLegalAcceptance();
+    return () => {
+      cancelled = true;
+    };
+  }, [tenantData?.id]);
 
   const handleSaveBillingData = async (e) => {
     e.preventDefault();
@@ -384,6 +415,96 @@ export default function SubscriptionTab({ tenantData, onUpdateTenant }) {
               </Button>
             </div>
           </form>
+        </CardContent>
+      </Card>
+
+      {/* Card: Contrato de Adesão SaaS & Anexo LGPD (DPA) */}
+      <Card className="border-stone-200 shadow-xs bg-white rounded-2xl overflow-hidden">
+        <CardHeader className="pb-3 border-b border-stone-100 flex flex-row items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <div className="p-2 rounded-xl bg-emerald-50 text-[#047857]">
+              <ShieldCheck className="w-4 h-4" />
+            </div>
+            <div>
+              <CardTitle className="text-base font-bold text-stone-900">
+                Contrato de Adesão &amp; Anexo LGPD (DPA)
+              </CardTitle>
+              <p className="text-xs text-stone-500">
+                Registro eletrônico de aceite dos Termos de Uso e Acordo de Processamento de Dados.
+              </p>
+            </div>
+          </div>
+          {legalAcceptance ? (
+            <Badge className="bg-emerald-50 text-[#047857] border border-emerald-200 hover:bg-emerald-50 font-bold text-[11px]">
+              <CheckCircle2 className="w-3 h-3 mr-1" />
+              Aceito (v{legalAcceptance.terms_version})
+            </Badge>
+          ) : (
+            <Badge variant="outline" className="text-stone-500 border-stone-200 text-[11px]">
+              {isLoadingLegal ? "Consultando..." : `Versão v${TERMS_VERSION}`}
+            </Badge>
+          )}
+        </CardHeader>
+        <CardContent className="pt-5 space-y-4">
+          {legalAcceptance ? (
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 rounded-xl bg-stone-50 border border-stone-200/80 p-4 text-xs">
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-wider text-stone-400">Aceito por</p>
+                <p className="font-semibold text-stone-900 mt-0.5">
+                  {legalAcceptance.accepted_by_name || legalAcceptance.accepted_by_username || "Administrador"}
+                </p>
+              </div>
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-wider text-stone-400">Data e Hora</p>
+                <p className="font-semibold text-stone-900 mt-0.5">
+                  {new Date(legalAcceptance.accepted_at).toLocaleString("pt-BR")}
+                </p>
+              </div>
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-wider text-stone-400">IP Registrado</p>
+                <p className="font-semibold text-stone-900 mt-0.5">
+                  {legalAcceptance.ip_address || "Registrado"}
+                </p>
+              </div>
+            </div>
+          ) : (
+            <p className="text-xs text-stone-500">
+              O registro de aceite eletrônico é gravado automaticamente no primeiro acesso ao painel administrativo.
+            </p>
+          )}
+
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+            <div className="flex flex-wrap items-center gap-4 text-xs font-semibold text-[#047857]">
+              <a href="/termos" target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 hover:underline">
+                <span>Ler Termos &amp; DPA completos</span>
+                <ExternalLink className="w-3 h-3" />
+              </a>
+              <a href="/privacidade" target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 hover:underline">
+                <span>Política de Privacidade</span>
+                <ExternalLink className="w-3 h-3" />
+              </a>
+            </div>
+
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                const opened = openLegalContractPdf({
+                  tenantName: tenantData?.name,
+                  tenantSlug: tenantData?.slug,
+                  cpfCnpj: billingCpfCnpj || tenantData?.cpf_cnpj,
+                  acceptance: legalAcceptance,
+                });
+                if (!opened) {
+                  toast.error("Permita pop-ups no navegador para abrir o PDF do contrato.");
+                }
+              }}
+              className="rounded-xl border-stone-200 text-stone-800 hover:bg-stone-100 text-xs font-bold h-9 px-4 cursor-pointer"
+            >
+              <FileText className="w-3.5 h-3.5 mr-1.5 text-[#047857]" />
+              <span>Baixar / Imprimir Contrato (PDF)</span>
+            </Button>
+          </div>
         </CardContent>
       </Card>
     </div>

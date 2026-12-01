@@ -5,6 +5,8 @@ import { Button } from "@/components/ui/button";
 
 export const LEGAL_LAST_UPDATED = "01 de dezembro de 2026";
 export const LEGAL_CONTACT_EMAIL = "contato@pedemuleke.com";
+export const TERMS_VERSION = "2026-12-01-v1";
+export const PRIVACY_VERSION = "2026-12-01-v1";
 
 /**
  * Shell institucional compartilhado entre as páginas legais (/privacidade e /termos).
