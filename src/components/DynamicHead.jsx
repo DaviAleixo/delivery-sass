@@ -26,18 +26,96 @@ const RESERVED_SLUGS = new Set([
   "api",
 ]);
 
+const ADMIN_FAVICON = "/icons/favicon-64x64.png";
+const ADMIN_APPLE_ICON = "/icons/apple-touch-icon.png";
+
 export default function DynamicHead() {
   const location = useLocation();
   const { tenant } = useTenant();
 
   useEffect(() => {
     const pathname = location.pathname.toLowerCase();
+    const isPublicCustomerRoute =
+      pathname === "/menu" ||
+      pathname.endsWith("/menu") ||
+      pathname.includes("/myorders") ||
+      pathname.includes("/meus-pedidos");
+
+    let createdBlobUrl = null;
+
+    const applyAdminManifest = (appName) => {
+      if (typeof window === "undefined") return;
+      const origin = window.location.origin;
+      const manifestData = {
+        id: `${origin}/login`,
+        name: appName,
+        short_name: appName,
+        description:
+          "Painel administrativo completo para gestão de pedidos, KDS, PDV, mesas, caixa e configurações.",
+        start_url: `${origin}/login`,
+        scope: `${origin}/`,
+        display: "standalone",
+        orientation: "any",
+        theme_color: "#047857",
+        background_color: "#ffffff",
+        lang: "pt-BR",
+        categories: ["business", "food", "productivity"],
+        icons: [
+          {
+            src: `${origin}/icons/icon-192x192.png`,
+            sizes: "192x192",
+            type: "image/png",
+            purpose: "any",
+          },
+          {
+            src: `${origin}/icons/icon-512x512.png`,
+            sizes: "512x512",
+            type: "image/png",
+            purpose: "any",
+          },
+          {
+            src: `${origin}/icons/icon-maskable-512x512.png`,
+            sizes: "512x512",
+            type: "image/png",
+            purpose: "maskable",
+          },
+        ],
+      };
+
+      const blob = new Blob([JSON.stringify(manifestData)], {
+        type: "application/manifest+json",
+      });
+      createdBlobUrl = URL.createObjectURL(blob);
+
+      let manifestLink = document.querySelector("link[rel='manifest']");
+      if (!manifestLink) {
+        manifestLink = document.createElement("link");
+        manifestLink.rel = "manifest";
+        document.head.appendChild(manifestLink);
+      }
+      manifestLink.href = createdBlobUrl;
+
+      let appleTitle = document.querySelector("meta[name='apple-mobile-web-app-title']");
+      if (!appleTitle) {
+        appleTitle = document.createElement("meta");
+        appleTitle.name = "apple-mobile-web-app-title";
+        document.head.appendChild(appleTitle);
+      }
+      appleTitle.content = appName;
+    };
+
+    const setAdminIcons = () => {
+      updateFavicon(ADMIN_FAVICON, "image/png", ADMIN_APPLE_ICON);
+    };
 
     // 1. Caso especial: Super Admin (Torre de Controle Master da Plataforma)
     if (pathname.includes("superadmin")) {
-      document.title = "Painel Master — Super Admin";
-      clearFavicon();
-      return;
+      document.title = "PedeMuleke — Super Admin";
+      setAdminIcons();
+      applyAdminManifest("PedeMuleke Painel Admin");
+      return () => {
+        if (createdBlobUrl) URL.revokeObjectURL(createdBlobUrl);
+      };
     }
 
     // 2. Extrai slug da loja na URL se presente (ex: /texas-grill/dashboard -> slug = "texas-grill")
@@ -48,12 +126,15 @@ export default function DynamicHead() {
     // Caso especial: Login Geral da plataforma (sem loja específica)
     if (!urlSlug && (pathname === "/login" || pathname.includes("adminlogin"))) {
       document.title = "PedeMuleke — Login Administrativo";
-      clearFavicon();
-      return;
+      setAdminIcons();
+      applyAdminManifest("PedeMuleke Painel Admin");
+      return () => {
+        if (createdBlobUrl) URL.revokeObjectURL(createdBlobUrl);
+      };
     }
 
     // 3. Determina o nome e foto (logo) da loja ativa
-    let storeName = tenant?.name || "Vruum Burguer";
+    let storeName = tenant?.name || null;
     let logoUrl = null;
 
     if (urlSlug) {
@@ -69,9 +150,11 @@ export default function DynamicHead() {
           .join(" ");
       }
     } else {
-      storeName = tenant?.name || localStorage.getItem("current_tenant_name") || "Vruum Burguer";
+      storeName = tenant?.name || localStorage.getItem("current_tenant_name") || null;
       logoUrl = tenant?.logo_url || null;
     }
+
+    const displayStoreName = storeName || "PedeMuleke";
 
     // Garantia estrita: se a loja NÃO for a Vruum Burguer, NUNCA usa imagem da Vruum Burguer
     if (urlSlug && urlSlug !== "vrumm" && urlSlug !== "vruum-burguer") {
@@ -82,36 +165,52 @@ export default function DynamicHead() {
 
     // 4. Título dinâmico da aba com base na tela
     if (pathname.includes("dashboard")) {
-      document.title = `${storeName} — Painel Admin`;
+      document.title = `PedeMuleke - ${displayStoreName} — Painel Admin`;
     } else if (pathname.includes("clients") || pathname.includes("clientes")) {
-      document.title = `${storeName} — Clientes`;
+      document.title = `PedeMuleke - ${displayStoreName} — Clientes`;
     } else if (pathname.includes("orders") || pathname.includes("pedidos")) {
-      document.title = `${storeName} — Pedidos`;
+      document.title = `PedeMuleke - ${displayStoreName} — Pedidos`;
     } else if (pathname.includes("products") || pathname.includes("produtos")) {
-      document.title = `${storeName} — Produtos`;
+      document.title = `PedeMuleke - ${displayStoreName} — Produtos`;
     } else if (pathname.includes("categories") || pathname.includes("categorias")) {
-      document.title = `${storeName} — Categorias`;
+      document.title = `PedeMuleke - ${displayStoreName} — Categorias`;
     } else if (pathname.includes("settings") || pathname.includes("configuracoes")) {
-      document.title = `${storeName} — Configurações`;
+      document.title = `PedeMuleke - ${displayStoreName} — Configurações`;
     } else if (pathname.includes("reports") || pathname.includes("relatorios")) {
-      document.title = `${storeName} — Relatórios`;
+      document.title = `PedeMuleke - ${displayStoreName} — Relatórios`;
     } else if (pathname.includes("pdv")) {
-      document.title = `${storeName} — PDV Balcão`;
+      document.title = `PedeMuleke - ${displayStoreName} — PDV Balcão`;
     } else if (pathname === "/login" || pathname.includes("adminlogin") || pathname.endsWith("/admin")) {
-      document.title = `${storeName} — Login Administrativo`;
+      document.title = `PedeMuleke - ${displayStoreName} — Login Administrativo`;
     } else if (pathname.includes("myorders") || pathname.includes("meus-pedidos")) {
-      document.title = `${storeName} — Meus Pedidos`;
+      document.title = `${displayStoreName} — Meus Pedidos`;
+    } else if (isPublicCustomerRoute) {
+      document.title = `${displayStoreName} — Cardápio Online`;
     } else {
-      document.title = `${storeName} — Cardápio Online`;
+      document.title = `PedeMuleke - ${displayStoreName}`;
     }
 
-    // 5. Favicon dinâmico da aba:
-    // SÓ mostra se tiver foto real da empresa configurada. Se não tiver foto, fica SEM NADA.
-    if (logoUrl) {
-      updateFavicon(logoUrl, "image/png");
-    } else {
-      clearFavicon();
+    // 5. Rotas públicas de cliente (Cardápio / Meus Pedidos): sem PWA Admin, favicon da loja se houver
+    if (isPublicCustomerRoute) {
+      const manifestLink = document.querySelector("link[rel='manifest']");
+      if (manifestLink) manifestLink.remove();
+
+      if (logoUrl) {
+        updateFavicon(logoUrl, "image/png", logoUrl);
+      } else {
+        clearFavicon();
+      }
+      return undefined;
     }
+
+    // 6. Rotas do Admin: SEMPRE usa a logo PedeMuleke (mascote fundo branco) e nome "PedeMuleke - {empresa}"
+    setAdminIcons();
+    const pwaName = storeName ? `PedeMuleke - ${storeName}` : "PedeMuleke Painel Admin";
+    applyAdminManifest(pwaName);
+
+    return () => {
+      if (createdBlobUrl) URL.revokeObjectURL(createdBlobUrl);
+    };
   }, [location.pathname, tenant]);
 
   const clearFavicon = () => {
@@ -134,7 +233,7 @@ export default function DynamicHead() {
     document.head.appendChild(appleTouchIcon);
   };
 
-  const updateFavicon = (href, type = "image/png") => {
+  const updateFavicon = (href, type = "image/png", appleHref = href) => {
     const existingIcons = document.querySelectorAll("link[rel*='icon']");
     existingIcons.forEach((el) => el.remove());
 
@@ -152,7 +251,7 @@ export default function DynamicHead() {
 
     const appleTouchIcon = document.createElement("link");
     appleTouchIcon.rel = "apple-touch-icon";
-    appleTouchIcon.href = href;
+    appleTouchIcon.href = appleHref;
     document.head.appendChild(appleTouchIcon);
   };
 

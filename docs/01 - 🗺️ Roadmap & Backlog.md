@@ -6,6 +6,9 @@
 
 ## 🚀 Em Andamento / Foco Atual
 
+- [x] 📱 **PWA Admin Dinâmico com Nome `PedeMuleke - {Empresa}` e Logo Fixa PedeMuleke (`DynamicHead.jsx`)**:
+  - [x] Atualizado [[01 - 🗺️ Roadmap & Backlog|DynamicHead.jsx]] para gerar o manifest dinâmico no Admin com `name: "PedeMuleke - {Empresa}"` (quando logado em uma loja) e `start_url: "/login"`, mantendo **sempre** os ícones da logo PedeMuleke com fundo branco (`/icons/*`) sem sobrescrever por `data:,` ou pela logo do cliente.
+
 - [x] 💬 **Ajuste da Recomendação de Cashback (`OperationsTab.jsx`)**:
   - [x] Atualizada a recomendação do campo `% de Volta por Pedido` para `Recomendado de 0,5% a 5%` (e `min="0.5"` no input) em [[01 - 🗺️ Roadmap & Backlog|OperationsTab.jsx]].
 
