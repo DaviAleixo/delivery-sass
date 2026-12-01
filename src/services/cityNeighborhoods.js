@@ -1,17 +1,23 @@
 import { supabase, isSupabaseConfigured } from "@/lib/supabase";
 
 /**
- * Serviço de Busca de Bairros Oficiais por Cidade/UF:
- * 1. Consulta o catálogo compartilhado no Supabase (`city_neighborhoods`).
- * 2. Usa cache local v2 (24h) para respostas instantâneas.
- * 3. Consulta Overpass (OpenStreetMap) filtrado por UF (ISO3166-2) e município (admin_level=8),
+ * Serviço Universal de Busca de Bairros por Cidade/UF:
+ * 1. Consulta o catálogo persistente no Supabase (`city_neighborhoods`).
+ * 2. Usa cache local v3 (24h) para respostas instantâneas.
+ * 3. Consulta Overpass (OpenStreetMap) com espelhos redundantes, filtrado por UF
+ *    (ISO3166-2) e município oficial (admin_level=8, com fallback administrativo),
  *    com deduplicação normalizada (sem acento/case/prefixo "Bairro ") e limpeza de ruído.
  * 4. Fallback Nominatim validando município correspondente.
- * 5. Salva cidades novas no Supabase para reutilização entre lojas.
+ * 5. Salva automaticamente no Supabase para reutilização entre todas as lojas da cidade.
  */
 
-const CACHE_PREFIX = "delivery_nh_cache_v2_";
+const CACHE_PREFIX = "delivery_nh_cache_v3_";
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000; // 24 horas
+
+const OVERPASS_ENDPOINTS = [
+  "https://overpass-api.de/api/interpreter",
+  "https://overpass.kumi.systems/api/interpreter",
+];
 
 const normalizeText = (value) =>
   String(value || "")
@@ -55,7 +61,6 @@ export function sanitizeNeighborhoodList(rawNames = []) {
     if (!existing) {
       byKey.set(key, clean);
     } else {
-      // Prefere versão sem prefixo "Bairro " e com acentuação oficial
       const existingHasPrefix = /^bairro\s+/i.test(existing);
       const currentHasPrefix = /^bairro\s+/i.test(clean);
       if (existingHasPrefix && !currentHasPrefix) {
@@ -68,37 +73,6 @@ export function sanitizeNeighborhoodList(rawNames = []) {
 
   return Array.from(byKey.values()).sort((a, b) => a.localeCompare(b, "pt-BR"));
 }
-
-// Catálogo offline curado (usado apenas como fallback se o Supabase estiver indisponível)
-const KNOWN_CITY_NEIGHBORHOODS = {
-  "conselheiro lafaiete": [
-    "Albertina", "Albinópolis", "Angélica", "Arcádia",
-    "Barreira", "Bela Vista", "Belavinha", "Bom Pastor", "Cachoeira", "Campo Alegre",
-    "Carijós", "Centro", "Chapada", "Cidade Satélite", "Copacabana", "Distrito Industrial",
-    "Dom Silvério", "Fonte Grande", "Gagé", "Granja das Hortênsias", "Jardim Alvorada",
-    "Jardim América", "Jardim do Sol", "Jardim Europa", "Morro da Mina",
-    "Morro Vermelho", "Novo Horizonte", "Oscar Correia", "Padre Pedro", "Paulo VI",
-    "Progresso", "Queluz", "Real de Queluz", "Recanto dos Colibris", "Residencial Aroeiras",
-    "Residencial Topázio", "Sagrado Coração de Jesus", "Santa Cecília", "Santa Cruz",
-    "Santa Efigênia", "Santa Luzia", "Santa Maria", "Santa Matilde", "Santa Rosa",
-    "Santa Terezinha", "Santo Agostinho", "Santo Antônio", "São Benedito", "São Dimas",
-    "São Geraldo", "São Gonçalo", "São João", "São José", "São Judas Tadeu", "São Lucas",
-    "São Marcos", "São Sebastião", "Siderúrgico", "Sion", "Triângulo", "União",
-    "Vila Imperial", "Vila Resende", "Vista Alegre",
-  ],
-  "congonhas": [
-    "Alvorada", "Basílica", "Boa Vista", "Campinho", "Centro", "Dom Oscar", "Eldorado",
-    "Grand Park", "Ideal", "Jardim Profeta", "Lamartine", "Lobo Leite", "Matriz",
-    "Nova Cidade", "Novo Cruzeiro", "Pascoal Vartuli", "Pires", "Praia", "Primavera",
-    "Residencial Gualter", "Rosário", "Santa Mônica", "São Gonçalo", "Vila Andréas",
-    "Vila São Vicente",
-  ],
-  "ouro branco": [
-    "Amália Rodrigues", "Belvedere", "Centro", "Coqueiros", "Inconfidentes", "Luzia Augusta",
-    "Nossa Senhora da Conceição", "Novo Horizonte", "Pioneiros", "Primeiro de Maio",
-    "São Francisco", "Siderurgia", "Soledade", "Tiradentes", "Vale do Sol",
-  ],
-};
 
 const readLocalCache = (cacheKey) => {
   try {
@@ -141,40 +115,54 @@ const persistToSupabaseCatalog = async (cityKey, stateUf, cityName, neighborhood
 const escapeOverpassRegex = (str) =>
   String(str || "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-async function queryOverpassByCityAndUf(cleanCity, uf) {
+const buildOverpassQuery = (cleanCity, uf, strictAdminLevel8 = true) => {
   const escaped = escapeOverpassRegex(cleanCity);
-  const query = `[out:json][timeout:20];
+  const adminFilter = strictAdminLevel8
+    ? `["boundary"="administrative"]["admin_level"="8"]`
+    : `["boundary"="administrative"]`;
+  return `[out:json][timeout:20];
 area["ISO3166-2"="BR-${uf}"]->.uf;
-area["name"~"^${escaped}$",i]["boundary"="administrative"]["admin_level"="8"](area.uf)->.searchArea;
+area["name"~"^${escaped}$",i]${adminFilter}(area.uf)->.searchArea;
 (
   node["place"~"^(suburb|neighbourhood|quarter)$"](area.searchArea);
   way["place"~"^(suburb|neighbourhood|quarter)$"](area.searchArea);
   relation["place"~"^(suburb|neighbourhood|quarter)$"](area.searchArea);
 );
 out tags;`;
+};
 
-  const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 18000);
+async function runOverpassRequest(query) {
+  for (const endpoint of OVERPASS_ENDPOINTS) {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 16000);
+    try {
+      const response = await fetch(
+        `${endpoint}?data=${encodeURIComponent(query)}`,
+        {
+          method: "GET",
+          headers: { Accept: "application/json" },
+          signal: controller.signal,
+        }
+      );
+      clearTimeout(timeoutId);
+      if (!response.ok) continue;
 
-  try {
-    const response = await fetch("https://overpass-api.de/api/interpreter", {
-      method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body: "data=" + encodeURIComponent(query),
-      signal: controller.signal,
-    });
-    clearTimeout(timeoutId);
-
-    if (!response.ok) return [];
-    const data = await response.json();
-    const rawNames = (data?.elements || [])
-      .map((el) => el.tags?.name)
-      .filter(Boolean);
-    return sanitizeNeighborhoodList(rawNames);
-  } catch {
-    clearTimeout(timeoutId);
-    return [];
+      const data = await response.json();
+      if (data && Array.isArray(data.elements)) {
+        const rawNames = data.elements.map((el) => el.tags?.name).filter(Boolean);
+        return sanitizeNeighborhoodList(rawNames);
+      }
+    } catch {
+      clearTimeout(timeoutId);
+    }
   }
+  return [];
+}
+
+async function queryOverpassByCityAndUf(cleanCity, uf) {
+  const strictList = await runOverpassRequest(buildOverpassQuery(cleanCity, uf, true));
+  if (strictList.length > 0) return strictList;
+  return runOverpassRequest(buildOverpassQuery(cleanCity, uf, false));
 }
 
 export async function fetchCityNeighborhoods(cityName, stateUf = "MG") {
@@ -187,7 +175,7 @@ export async function fetchCityNeighborhoods(cityName, stateUf = "MG") {
   const normalizedKey = normalizeText(cleanCity);
   const cacheKey = `${CACHE_PREFIX}${normalizedKey}_${cleanUf.toLowerCase()}`;
 
-  // 1. Tenta buscar primeiro no catálogo persistente do Supabase
+  // 1. Catálogo persistente no Supabase (compartilhado entre todas as lojas)
   if (isSupabaseConfigured() && supabase) {
     try {
       const { data, error } = await supabase.rpc("get_city_neighborhoods", {
@@ -208,19 +196,7 @@ export async function fetchCityNeighborhoods(cityName, stateUf = "MG") {
     } catch {}
   }
 
-  // 2. Fallback para lista curada offline (cidades principais)
-  if (KNOWN_CITY_NEIGHBORHOODS[normalizedKey]) {
-    const list = sanitizeNeighborhoodList(KNOWN_CITY_NEIGHBORHOODS[normalizedKey]);
-    return {
-      success: true,
-      neighborhoods: list,
-      count: list.length,
-      city: cleanCity,
-      fromKnownCatalog: true,
-    };
-  }
-
-  // 3. Cache local v2 (24h)
+  // 2. Cache local v3 (24h)
   const cachedList = readLocalCache(cacheKey);
   if (cachedList) {
     return {
@@ -232,7 +208,7 @@ export async function fetchCityNeighborhoods(cityName, stateUf = "MG") {
     };
   }
 
-  // 4. Consulta Overpass API filtrada por UF + município (admin_level=8)
+  // 3. Consulta Overpass API filtrada por UF + município (com espelho redundante)
   const overpassList = await queryOverpassByCityAndUf(cleanCity, cleanUf);
   if (overpassList.length > 0) {
     writeLocalCache(cacheKey, overpassList);
@@ -245,11 +221,11 @@ export async function fetchCityNeighborhoods(cityName, stateUf = "MG") {
     };
   }
 
-  // 5. Fallback: Nominatim validando que a cidade retornada corresponde à cidade solicitada
+  // 4. Fallback: Nominatim validando que a cidade retornada corresponde à cidade solicitada
   try {
     const q = `${cleanCity}, ${cleanUf}, Brazil`;
     const nomUrl = `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(q)}&format=json&addressdetails=1&limit=50`;
-    const nomRes = await fetch(nomUrl);
+    const nomRes = await fetch(nomUrl, { headers: { Accept: "application/json" } });
 
     if (nomRes.ok) {
       const nomData = await nomRes.json();
