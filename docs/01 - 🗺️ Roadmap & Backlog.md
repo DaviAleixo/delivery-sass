@@ -6,6 +6,9 @@
 
 ## 🚀 Em Andamento / Foco Atual
 
+- [x] ⏱️ **Formatação de Atraso por Dias, Horas e Minutos no Cronômetro (`OrderCountdownTimer.jsx`)**:
+  - [x] Adicionada a função `formatOverdueDuration` em [[01 - 🗺️ Roadmap & Backlog|OrderCountdownTimer.jsx]] para exibir o tempo de atraso de forma legível (`+3d 5h 34m`, `+2h 15m 09s`, ou `+12:34` abaixo de 1h) em vez de acumular milhares de minutos corridos.
+
 - [x] 🪑 **Correção Definitiva de Mesa Voltando a Ficar Ocupada ao Fechar / Liberar (`Tables.jsx`, `close_table_session`) ([20261130_bulletproof_close_table_session.sql](file:///c:/Users/Davi/Projetos/PedeMuleke/supabase/migrations/20261130_bulletproof_close_table_session.sql))**:
   - [x] **Causa Raiz Identificada**:
     1. Em [[01 - 🗺️ Roadmap & Backlog|Tables.jsx]], `handleQuickReleaseTable` e `handleFinalizeSettlement` exibiam `toast.success` otimista *antes* das chamadas ao banco terminarem e executavam ~8 atualizações sequenciais após o aviso — se o usuário trocasse de página logo em seguida, as queries ficavam incompletas ou a invalidação de cache não rodava, fazendo o retorno à tela ler dados antigos (`open` / `pending`) do `memoryCache`.

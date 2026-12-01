@@ -19,6 +19,21 @@ export function parseEstimatedMinutes(timeStr, orderType = "delivery") {
   return 45;
 }
 
+function formatOverdueDuration(absDiffSec) {
+  const days = Math.floor(absDiffSec / 86400);
+  const hours = Math.floor((absDiffSec % 86400) / 3600);
+  const mins = Math.floor((absDiffSec % 3600) / 60);
+  const secs = absDiffSec % 60;
+
+  if (days > 0) {
+    return `${days}d ${hours}h ${String(mins).padStart(2, "0")}m`;
+  }
+  if (hours > 0) {
+    return `${hours}h ${String(mins).padStart(2, "0")}m ${String(secs).padStart(2, "0")}s`;
+  }
+  return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+}
+
 function OrderCountdownTimerBase({ 
   order, 
   deliveryTimeSetting = "40-50 min", 
@@ -64,12 +79,13 @@ function OrderCountdownTimerBase({
 
   // Estilos dependendo do tempo restante
   if (isOverdue) {
+    const overdueText = formatOverdueDuration(absDiffSec);
     return (
       <div className={`inline-flex items-center gap-1.5 font-black rounded-xl border bg-red-600 text-white border-red-700 shadow-md animate-pulse ${
         size === "small" ? "px-2 py-0.5 text-[10px]" : "px-3 py-1 text-xs"
       }`}>
         <AlertTriangle className={size === "small" ? "w-3 h-3" : "w-3.5 h-3.5"} />
-        <span>Atrasado +{formattedTime}</span>
+        <span>Atrasado +{overdueText}</span>
       </div>
     );
   }
