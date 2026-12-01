@@ -6,6 +6,11 @@
 
 ## 🚀 Em Andamento / Foco Atual
 
+- [x] 📱 **PWA Instalável Exclusivo do Painel Admin (`manifest.webmanifest`, `sw.js`, `index.html`, `main.jsx`)**:
+  - [x] **Ícones com Fundo Branco a partir de `mascote.png`**: Gerados ícones em `public/icons/` (`192x192`, `512x512`, `maskable 512x512`, `apple-touch-icon 180x180` e `favicon 64x64`) com fundo branco sólido (`#FFFFFF`) e margem segura.
+  - [x] **Abertura Direta no Login Admin (`start_url: "/login"`)**: Configurado [[01 - 🗺️ Roadmap & Backlog|manifest.webmanifest]] com nome *"PedeMuleke Painel Admin"*, modo `standalone` e `scope: "/"` para todas as telas administrativas, removendo o manifest e sem registrar Service Worker nas rotas públicas de cliente (`/menu` e `/myorders`).
+  - [x] **Service Worker Seguro (`sw.js`) & Cache Headers**: Network-first para navegações e Cache-first apenas para assets estáticos imutáveis, sem interceptar chamadas do Supabase/APIs externas e com `no-cache` em [[01 - 🗺️ Roadmap & Backlog|_headers]].
+
 - [x] ⏱️ **Formatação de Atraso por Dias, Horas e Minutos no Cronômetro (`OrderCountdownTimer.jsx`)**:
   - [x] Adicionada a função `formatOverdueDuration` em [[01 - 🗺️ Roadmap & Backlog|OrderCountdownTimer.jsx]] para exibir o tempo de atraso de forma legível (`+3d 5h 34m`, `+2h 15m 09s`, ou `+12:34` abaixo de 1h) em vez de acumular milhares de minutos corridos.
 
