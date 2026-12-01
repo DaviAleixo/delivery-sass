@@ -107,7 +107,7 @@ BEGIN
             city_name = EXCLUDED.city_name,
             source = EXCLUDED.source,
             updated_at = now()
-        WHERE public.city_neighborhoods.source <> 'manual';
+        WHERE public.city_neighborhoods.source <> 'curated';
 
     RETURN jsonb_build_object('success', true);
 END;
@@ -119,8 +119,58 @@ GRANT EXECUTE ON FUNCTION public.get_city_neighborhoods(text, text) TO anon, aut
 REVOKE ALL ON FUNCTION public.save_city_neighborhoods(text, text, text, jsonb, text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.save_city_neighborhoods(text, text, text, jsonb, text) TO authenticated, service_role;
 
--- Remove eventuais seeds estáticos incompletos para que a query universal do Overpass
--- (filtrada por UF + município admin_level=8) popule e salve todas as cidades igualmente.
-DELETE FROM public.city_neighborhoods WHERE source = 'curated';
+-- Seed inicial curado (sem "Amigo", "Buena Vista" ou duplicatas)
+INSERT INTO public.city_neighborhoods (city_key, state_uf, city_name, neighborhoods, source)
+VALUES
+(
+    'conselheiro lafaiete',
+    'MG',
+    'Conselheiro Lafaiete',
+    '[
+      "Albertina", "Albinópolis", "Angélica", "Arcádia",
+      "Barreira", "Bela Vista", "Belavinha", "Bom Pastor", "Cachoeira", "Campo Alegre",
+      "Carijós", "Centro", "Chapada", "Cidade Satélite", "Copacabana", "Distrito Industrial",
+      "Dom Silvério", "Fonte Grande", "Gagé", "Granja das Hortênsias", "Jardim Alvorada",
+      "Jardim América", "Jardim do Sol", "Jardim Europa", "Morro da Mina",
+      "Morro Vermelho", "Novo Horizonte", "Oscar Correia", "Padre Pedro", "Paulo VI",
+      "Progresso", "Queluz", "Real de Queluz", "Recanto dos Colibris", "Residencial Aroeiras",
+      "Residencial Topázio", "Sagrado Coração de Jesus", "Santa Cecília", "Santa Cruz",
+      "Santa Efigênia", "Santa Luzia", "Santa Maria", "Santa Matilde", "Santa Rosa",
+      "Santa Terezinha", "Santo Agostinho", "Santo Antônio", "São Benedito", "São Dimas",
+      "São Geraldo", "São Gonçalo", "São João", "São José", "São Judas Tadeu", "São Lucas",
+      "São Marcos", "São Sebastião", "Siderúrgico", "Sion", "Triângulo", "União",
+      "Vila Imperial", "Vila Resende", "Vista Alegre"
+    ]'::jsonb,
+    'curated'
+),
+(
+    'congonhas',
+    'MG',
+    'Congonhas',
+    '[
+      "Alvorada", "Basílica", "Boa Vista", "Campinho", "Centro", "Dom Oscar", "Eldorado",
+      "Grand Park", "Ideal", "Jardim Profeta", "Lamartine", "Lobo Leite", "Matriz",
+      "Nova Cidade", "Novo Cruzeiro", "Pascoal Vartuli", "Pires", "Praia", "Primavera",
+      "Residencial Gualter", "Rosário", "Santa Mônica", "São Gonçalo", "Vila Andréas",
+      "Vila São Vicente"
+    ]'::jsonb,
+    'curated'
+),
+(
+    'ouro branco',
+    'MG',
+    'Ouro Branco',
+    '[
+      "Amália Rodrigues", "Belvedere", "Centro", "Coqueiros", "Inconfidentes", "Luzia Augusta",
+      "Nossa Senhora da Conceição", "Novo Horizonte", "Pioneiros", "Primeiro de Maio",
+      "São Francisco", "Siderurgia", "Soledade", "Tiradentes", "Vale do Sol"
+    ]'::jsonb,
+    'curated'
+)
+ON CONFLICT (city_key, state_uf) DO UPDATE
+SET neighborhoods = EXCLUDED.neighborhoods,
+    city_name = EXCLUDED.city_name,
+    source = 'curated',
+    updated_at = now();
 
 NOTIFY pgrst, 'reload schema';
