@@ -208,6 +208,11 @@ export default function TablesPage() {
   // Load Data
   const loadAllData = async (includeStatic = true) => {
     try {
+      if (includeStatic) {
+        invalidateCache("restaurant_tables");
+        invalidateCache("table_sessions");
+        invalidateCache("orders");
+      }
       const dynamicPromises = [
         RestaurantTable.list().catch(() => []),
         TableSession.list("-opened_at", 100).catch(() => []),
@@ -1281,97 +1286,85 @@ export default function TablesPage() {
       const cleanNum = (val) => String(val || "").replace(/^Mesa\s*/i, "").trim().toLowerCase();
       const thisNum = cleanNum(tbl.table_number);
       const targetSessionId = tbl.activeSession?.id;
+      const isRealSession = Boolean(targetSessionId && !String(targetSessionId).startsWith("virtual_"));
 
-      // 1. Atualização Otimista Imediata na UI (0ms) - Mesa desocupa instantaneamente
-      setIsSettlementModalOpen(false);
-      setIsComandaDrawerOpen(false);
-      setSelectedTable(null);
-      setSelectedSession(null);
-
-      setTables(prev => prev.map(t => (t.id === tbl.id || cleanNum(t.table_number) === thisNum) ? { ...t, status: "available" } : t));
-      setSessions(prev => prev.filter(s => !(s.table_id === tbl.id || (cleanNum(s.table_number) === thisNum && (s.status === 'open' || s.status === 'bill_requested')))));
-      setOrders(prev => prev.map(o => (cleanNum(o.table_number) === thisNum || (targetSessionId && o.table_session_id === targetSessionId)) ? { ...o, payment_status: "paid", status: "entregue" } : o));
-
-      toast.success(`Mesa ${tbl.table_number} liberada com sucesso!`);
-
-      // 2. Persistência no Supabase / Banco
+      // 1. Persistência Atômica no Supabase / Banco ANTES de confirmar sucesso na UI
       if (isSupabaseConfigured() && supabase) {
-        const safeExec = (builder) => Promise.resolve(builder).catch(() => ({ data: null, error: null }));
-        if (targetSessionId && !String(targetSessionId).startsWith("virtual_")) {
-          // Chama a RPC release_table para validação formal de fechamento e quitação
-          await safeExec(supabase.rpc("release_table", {
-            p_session_id: targetSessionId,
-            p_tenant_id: activeTenantId,
-          }));
-
-          await safeExec(supabase.rpc("close_table_session", {
+        if (isRealSession) {
+          const { data: closeRes, error: closeErr } = await supabase.rpc("close_table_session", {
             p_tenant_id: activeTenantId,
             p_session_id: targetSessionId,
             p_payment_method: "liberacao_rapida",
             p_payment_details: { quick_release: true },
             p_service_fee: 0,
             p_discount: 0,
-          }));
-
-          await safeExec(supabase.from("table_sessions").update({
-            status: "closed",
-            closed_at: new Date().toISOString(),
-            payment_method: "liberacao_rapida"
-          }).eq("id", targetSessionId));
+          });
+          if (closeErr || closeRes?.success === false) {
+            throw new Error(closeErr?.message || closeRes?.error || "Falha ao liberar sessão da mesa.");
+          }
+        } else {
+          const updates = [
+            supabase
+              .from("restaurant_tables")
+              .update({ status: "available", current_session_id: null, updated_at: new Date().toISOString() })
+              .eq("tenant_id", activeTenantId)
+              .eq("table_number", String(tbl.table_number)),
+            supabase
+              .from("orders")
+              .update({ payment_status: "paid", status: "entregue", payment_method: "liberacao_rapida", updated_date: new Date().toISOString() })
+              .match({ tenant_id: activeTenantId, table_number: String(tbl.table_number) })
+              .neq("status", "cancelado")
+              .neq("payment_status", "paid"),
+            supabase
+              .from("orders")
+              .update({ payment_status: "paid", status: "entregue", payment_method: "liberacao_rapida", updated_date: new Date().toISOString() })
+              .match({ tenant_id: activeTenantId, table_number: `Mesa ${tbl.table_number}` })
+              .neq("status", "cancelado")
+              .neq("payment_status", "paid"),
+          ];
+          if (tbl.id) {
+            updates.push(
+              supabase
+                .from("restaurant_tables")
+                .update({ status: "available", current_session_id: null, updated_at: new Date().toISOString() })
+                .eq("id", tbl.id)
+            );
+          }
+          await Promise.all(updates);
         }
-
-        // Libera mesa física no banco
-        await safeExec(supabase.from("restaurant_tables").update({
-          status: "available",
-          updated_at: new Date().toISOString()
-        }).eq("tenant_id", activeTenantId).eq("table_number", String(tbl.table_number)));
-
+      } else {
+        // Fallback offline / localStorage
         if (tbl.id) {
-          await safeExec(supabase.from("restaurant_tables").update({
-            status: "available",
-            updated_at: new Date().toISOString()
-          }).eq("id", tbl.id));
+          await RestaurantTable.update(tbl.id, { status: "available", current_session_id: null }).catch(() => {});
         }
-
-        // Marca todos os pedidos em aberto da mesa como pagos e entregues (nunca toca em cancelados/já pagos)
-        await safeExec(supabase.from("orders").update({
-          payment_status: "paid",
-          status: "entregue",
-          payment_method: "liberacao_rapida"
-        }).match({ tenant_id: activeTenantId, table_number: String(tbl.table_number) }).neq("status", "cancelado").neq("payment_status", "paid"));
-
-        await safeExec(supabase.from("orders").update({
-          payment_status: "paid",
-          status: "entregue",
-          payment_method: "liberacao_rapida"
-        }).match({ tenant_id: activeTenantId, table_number: `Mesa ${tbl.table_number}` }).neq("status", "cancelado").neq("payment_status", "paid"));
-
-        if (targetSessionId && !String(targetSessionId).startsWith("virtual_")) {
-          await safeExec(supabase.from("orders").update({
-            payment_status: "paid",
-            status: "entregue",
-            payment_method: "liberacao_rapida"
-          }).eq("table_session_id", targetSessionId).neq("status", "cancelado").neq("payment_status", "paid"));
+        if (isRealSession) {
+          await TableSession.update(targetSessionId, { status: "closed", closed_at: new Date().toISOString(), payment_method: "liberacao_rapida" }).catch(() => {});
+        }
+        if (tbl.tableOrders && tbl.tableOrders.length > 0) {
+          await Promise.all(
+            tbl.tableOrders.map(ord =>
+              Order.update(ord.id, { status: "entregue", payment_status: "paid", payment_method: "liberacao_rapida" }).catch(() => {})
+            )
+          );
         }
       }
 
-      // Atualiza também via Entity
-      if (tbl.id) {
-        await RestaurantTable.update(tbl.id, { status: "available" }).catch(() => {});
-      }
-      if (targetSessionId && !String(targetSessionId).startsWith("virtual_")) {
-        await TableSession.update(targetSessionId, { status: "closed", closed_at: new Date().toISOString() }).catch(() => {});
-      }
-      if (tbl.tableOrders && tbl.tableOrders.length > 0) {
-        for (const ord of tbl.tableOrders) {
-          await Order.update(ord.id, { status: "entregue", payment_status: "paid", payment_method: "liberacao_rapida" }).catch(() => {});
-        }
-      }
-
-      // 3. Invalidação de cache
+      // 2. Invalidação imediata de cache antes de atualizar UI e recarregar
       invalidateCache("restaurant_tables");
       invalidateCache("table_sessions");
       invalidateCache("orders");
+
+      // 3. Atualização da UI após confirmação real no banco
+      setIsSettlementModalOpen(false);
+      setIsComandaDrawerOpen(false);
+      setSelectedTable(null);
+      setSelectedSession(null);
+
+      setTables(prev => prev.map(t => (t.id === tbl.id || cleanNum(t.table_number) === thisNum) ? { ...t, status: "available", current_session_id: null } : t));
+      setSessions(prev => prev.filter(s => !(s.table_id === tbl.id || (cleanNum(s.table_number) === thisNum && (s.status === 'open' || s.status === 'bill_requested')))));
+      setOrders(prev => prev.map(o => (cleanNum(o.table_number) === thisNum || (targetSessionId && o.table_session_id === targetSessionId)) ? { ...o, payment_status: "paid", status: "entregue" } : o));
+
+      toast.success(`Mesa ${tbl.table_number} liberada com sucesso!`);
 
       if (typeof window !== "undefined") {
         window.dispatchEvent(new CustomEvent("db_event_restaurant_tables", { detail: { type: "update" } }));
@@ -1382,7 +1375,11 @@ export default function TablesPage() {
       await loadAllData(false);
     } catch (err) {
       console.error("Erro ao liberar mesa:", err);
-      toast.error("Erro ao liberar mesa.");
+      toast.error(err?.message || "Erro ao liberar mesa. Tente novamente.");
+      invalidateCache("restaurant_tables");
+      invalidateCache("table_sessions");
+      invalidateCache("orders");
+      await loadAllData(false);
     }
   };
 
@@ -1858,24 +1855,7 @@ export default function TablesPage() {
         payments: allFinalPayments,
       };
 
-      // 1. Atualização Otimista Imediata na UI (0ms) - Desocupa a mesa instantaneamente
-      setIsSettlementModalOpen(false);
-      setIsComandaDrawerOpen(false);
-      setSelectedTable(null);
-      setSelectedSession(null);
-
-      setTables(prev => prev.map(t => (t.id === tbl.id || cleanNum(t.table_number) === thisNum) ? { ...t, status: "available" } : t));
-      setSessions(prev => prev.filter(s => !(s.table_id === tbl.id || (cleanNum(s.table_number) === thisNum && (s.status === 'open' || s.status === 'bill_requested')))));
-      setOrders(prev => prev.map(o => (cleanNum(o.table_number) === thisNum || (targetSessionId && o.table_session_id === targetSessionId)) ? { 
-        ...o, 
-        payment_status: "paid", 
-        status: "entregue",
-        payment_method: finalPaymentMethod,
-      } : o));
-
-      toast.success(`Mesa ${tbl.table_number} liquidada e liberada com sucesso!`);
-
-      // 2. Persistência no Supabase / RPC
+      // 1. Persistência Atômica no Supabase / RPC ANTES de confirmar sucesso na UI
       if (isSupabaseConfigured() && supabase) {
         if (isRealSession) {
           // Se houver saldo restante a liquidar, tenta process_table_payment para a última parcela
@@ -1899,13 +1879,8 @@ export default function TablesPage() {
             }
           }
 
-          // Executa liberação formal via release_table RPC
-          await supabase.rpc("release_table", {
-            p_session_id: targetSessionId,
-            p_tenant_id: activeTenantId,
-          }).catch(err => console.warn("release_table RPC:", err));
-
-          const { error } = await supabase.rpc("close_table_session", {
+          // Fecha sessão, pedidos, comandas e libera a mesa física atomicamente
+          const { data: closeRes, error: closeErr } = await supabase.rpc("close_table_session", {
             p_tenant_id: activeTenantId,
             p_session_id: targetSessionId,
             p_payment_method: finalPaymentMethod,
@@ -1914,13 +1889,46 @@ export default function TablesPage() {
             p_discount: discountVal,
           });
 
-          const safeExec = (builder) => Promise.resolve(builder).catch(() => ({ data: null, error: null }));
-
-          if (error) {
-            console.warn("RPC close_table_session falhou, aplicando fallback:", error);
+          if (closeErr || closeRes?.success === false) {
+            throw new Error(closeErr?.message || closeRes?.error || "Erro ao fechar a sessão da mesa.");
           }
-
-          await safeExec(supabase.from("table_sessions").update({
+        } else {
+          const updates = [
+            supabase
+              .from("restaurant_tables")
+              .update({ status: "available", current_session_id: null, updated_at: new Date().toISOString() })
+              .eq("tenant_id", activeTenantId)
+              .eq("table_number", String(tbl.table_number)),
+            supabase
+              .from("orders")
+              .update({ payment_status: "paid", status: "entregue", payment_method: finalPaymentMethod, updated_date: new Date().toISOString() })
+              .match({ tenant_id: activeTenantId, table_number: String(tbl.table_number) })
+              .neq("status", "cancelado")
+              .neq("payment_status", "paid"),
+            supabase
+              .from("orders")
+              .update({ payment_status: "paid", status: "entregue", payment_method: finalPaymentMethod, updated_date: new Date().toISOString() })
+              .match({ tenant_id: activeTenantId, table_number: `Mesa ${tbl.table_number}` })
+              .neq("status", "cancelado")
+              .neq("payment_status", "paid"),
+          ];
+          if (tbl.id) {
+            updates.push(
+              supabase
+                .from("restaurant_tables")
+                .update({ status: "available", current_session_id: null, updated_at: new Date().toISOString() })
+                .eq("id", tbl.id)
+            );
+          }
+          await Promise.all(updates);
+        }
+      } else {
+        // Fallback offline / localStorage
+        if (tbl.id) {
+          await RestaurantTable.update(tbl.id, { status: "available", current_session_id: null }).catch(() => {});
+        }
+        if (isRealSession) {
+          await TableSession.update(targetSessionId, {
             status: "closed",
             closed_at: new Date().toISOString(),
             subtotal: subtotal,
@@ -1929,79 +1937,45 @@ export default function TablesPage() {
             total_amount: totalAmount,
             payment_method: finalPaymentMethod,
             payment_details: finalPaymentDetails,
-          }).eq("id", targetSessionId));
-        }
-
-        const safeExecTbl = (builder) => Promise.resolve(builder).catch(() => ({ data: null, error: null }));
-
-        // Libera mesa física no banco
-        await safeExecTbl(supabase.from("restaurant_tables").update({
-          status: "available",
-          updated_at: new Date().toISOString()
-        }).eq("tenant_id", activeTenantId).eq("table_number", String(tbl.table_number)));
-
-        if (tbl.id) {
-          await safeExecTbl(supabase.from("restaurant_tables").update({
-            status: "available",
-            updated_at: new Date().toISOString()
-          }).eq("id", tbl.id));
-        }
-
-        // Marca todos os pedidos em aberto da mesa como pagos e entregues (sem payment_details que não existe em orders e sem tocar em cancelados)
-        await safeExecTbl(supabase.from("orders").update({
-          payment_status: "paid",
-          status: "entregue",
-          payment_method: finalPaymentMethod,
-        }).match({ tenant_id: activeTenantId, table_number: String(tbl.table_number) }).neq("status", "cancelado").neq("payment_status", "paid"));
-
-        await safeExecTbl(supabase.from("orders").update({
-          payment_status: "paid",
-          status: "entregue",
-          payment_method: finalPaymentMethod,
-        }).match({ tenant_id: activeTenantId, table_number: `Mesa ${tbl.table_number}` }).neq("status", "cancelado").neq("payment_status", "paid"));
-
-        if (targetSessionId && isRealSession) {
-          await safeExecTbl(supabase.from("orders").update({
-            payment_status: "paid",
-            status: "entregue",
-            payment_method: finalPaymentMethod,
-          }).eq("table_session_id", targetSessionId).neq("status", "cancelado").neq("payment_status", "paid"));
-        }
-      }
-
-      // Atualiza também via Entity
-      if (tbl.id) {
-        await RestaurantTable.update(tbl.id, { status: "available" }).catch(() => {});
-      }
-      if (isRealSession) {
-        await TableSession.update(targetSessionId, {
-          status: "closed",
-          closed_at: new Date().toISOString(),
-          subtotal: subtotal,
-          service_fee: serviceFeeValue,
-          discount: discountVal,
-          total_amount: totalAmount,
-          payment_method: finalPaymentMethod,
-          payment_details: finalPaymentDetails,
-        }).catch(() => {});
-      }
-      if (tbl.tableOrders && tbl.tableOrders.length > 0) {
-        for (const ord of tbl.tableOrders) {
-          await Order.update(ord.id, { 
-            status: "entregue",
-            payment_status: "paid",
-            payment_method: finalPaymentMethod,
-            ...(!ord.cash_session_id && cashSession.cashDrawerInfo?.sessionId
-              ? { cash_session_id: cashSession.cashDrawerInfo.sessionId }
-              : {}),
           }).catch(() => {});
         }
+        if (tbl.tableOrders && tbl.tableOrders.length > 0) {
+          await Promise.all(
+            tbl.tableOrders.map(ord =>
+              Order.update(ord.id, {
+                status: "entregue",
+                payment_status: "paid",
+                payment_method: finalPaymentMethod,
+                ...(!ord.cash_session_id && cashSession.cashDrawerInfo?.sessionId
+                  ? { cash_session_id: cashSession.cashDrawerInfo.sessionId }
+                  : {}),
+              }).catch(() => {})
+            )
+          );
+        }
       }
 
-      // 3. Invalidação de cache
+      // 2. Invalidação imediata de cache antes de atualizar UI e recarregar
       invalidateCache("restaurant_tables");
       invalidateCache("table_sessions");
       invalidateCache("orders");
+
+      // 3. Atualização da UI após confirmação real no banco
+      setIsSettlementModalOpen(false);
+      setIsComandaDrawerOpen(false);
+      setSelectedTable(null);
+      setSelectedSession(null);
+
+      setTables(prev => prev.map(t => (t.id === tbl.id || cleanNum(t.table_number) === thisNum) ? { ...t, status: "available", current_session_id: null } : t));
+      setSessions(prev => prev.filter(s => !(s.table_id === tbl.id || (cleanNum(s.table_number) === thisNum && (s.status === 'open' || s.status === 'bill_requested')))));
+      setOrders(prev => prev.map(o => (cleanNum(o.table_number) === thisNum || (targetSessionId && o.table_session_id === targetSessionId)) ? { 
+        ...o, 
+        payment_status: "paid", 
+        status: "entregue",
+        payment_method: finalPaymentMethod,
+      } : o));
+
+      toast.success(`Mesa ${tbl.table_number} liquidada e liberada com sucesso!`);
 
       if (typeof window !== "undefined") {
         window.dispatchEvent(new CustomEvent("db_event_restaurant_tables", { detail: { type: "update" } }));
@@ -2012,7 +1986,11 @@ export default function TablesPage() {
       await loadAllData(false);
     } catch (err) {
       console.error("Erro ao fechar mesa:", err);
-      toast.error("Erro ao liquidar comanda.");
+      toast.error(err?.message || "Erro ao liquidar comanda. Tente novamente.");
+      invalidateCache("restaurant_tables");
+      invalidateCache("table_sessions");
+      invalidateCache("orders");
+      await loadAllData(false);
     } finally {
       setIsClosingSession(false);
     }

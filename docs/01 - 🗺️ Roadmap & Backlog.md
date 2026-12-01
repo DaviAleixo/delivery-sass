@@ -6,6 +6,15 @@
 
 ## 🚀 Em Andamento / Foco Atual
 
+- [x] 🪑 **Correção Definitiva de Mesa Voltando a Ficar Ocupada ao Fechar / Liberar (`Tables.jsx`, `close_table_session`) ([20261130_bulletproof_close_table_session.sql](file:///c:/Users/Davi/Projetos/PedeMuleke/supabase/migrations/20261130_bulletproof_close_table_session.sql))**:
+  - [x] **Causa Raiz Identificada**:
+    1. Em [[01 - 🗺️ Roadmap & Backlog|Tables.jsx]], `handleQuickReleaseTable` e `handleFinalizeSettlement` exibiam `toast.success` otimista *antes* das chamadas ao banco terminarem e executavam ~8 atualizações sequenciais após o aviso — se o usuário trocasse de página logo em seguida, as queries ficavam incompletas ou a invalidação de cache não rodava, fazendo o retorno à tela ler dados antigos (`open` / `pending`) do `memoryCache`.
+    2. A RPC `release_table` era chamada antes de `close_table_session` e travava quando havia pedido em status `'preparando'`.
+    3. `close_table_session` mantinha `payment_method = 'comanda_mesa'` (`COALESCE`) e não encerrava eventuais sessões fantasmas nem pedidos vinculados apenas por `table_number`.
+  - [x] **Solução Implantada e Testada em Produção**:
+    - `close_table_session` atualizada para quitar atomicamente pedidos por `table_session_id` ou `table_number`, substituir `'comanda_mesa'`/`'pagar_no_caixa'` pelo método real pago, encerrar comandas abertas, encerrar todas as sessões abertas daquela mesa física e liberar `restaurant_tables` (`status = 'available'`, `current_session_id = NULL`).
+    - [[01 - 🗺️ Roadmap & Backlog|Tables.jsx]] atualizado para aguardar a persistência atômica antes de confirmar sucesso, invalidar caches de mesas/sessões/pedidos no carregamento inicial e após fechar, eliminando o retorno fantasma para `OCUPADA`.
+
 - [x] 💳 **Remoção de "Outros / Não Identificado" e Resolução Real dos Métodos de Pagamento nos Relatórios (`reportsAnalytics.js`, `Reports.jsx`, `PaymentMethodsReport.jsx`)**:
   - [x] Removida a categoria genérica `"Outros / Não Identificado"` em [[01 - 🗺️ Roadmap & Backlog|reportsAnalytics.js]] (`aggregatePaymentMethodsDistribution`) e [[01 - 🗺️ Roadmap & Backlog|PaymentMethodsReport.jsx]].
   - [x] Adicionado mapeamento completo para todos os códigos reais de pagamento (`pix`, `pix_online`, `mercadopago`, `mercado_pago`, `card_delivery`, `cartao_credito`, `cartao_debito`, `dinheiro`, `vale_refeicao`, `comanda_mesa`, `pagar_no_caixa`, `liberacao_rapida`).
