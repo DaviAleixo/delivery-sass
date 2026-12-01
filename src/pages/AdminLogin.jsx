@@ -461,7 +461,7 @@ export default function AdminLoginPage() {
           <h2 className="text-[32px] lg:text-[38px] font-black italic leading-[1.14] tracking-tight text-stone-900">
             Gestão completa
             <br />
-            para o <span className="text-[#16a34a]">seu delivery</span>
+            para o <span className="text-[#16a34a]">seu negócio</span>
           </h2>
           <p className="text-base lg:text-lg text-stone-500 mt-4 leading-relaxed max-w-md font-normal">
             Controle, organização e crescimento

@@ -6,6 +6,9 @@
 
 ## 🚀 Em Andamento / Foco Atual
 
+- [x] ✏️ **Chamada Principal da Tela de Login Atualizada para Negócios em Geral (`AdminLogin.jsx`)**:
+  - [x] Alterada a headline de *"Gestão completa para o seu delivery"* para *"Gestão completa para o seu negócio"* em [[01 - 🗺️ Roadmap & Backlog|AdminLogin.jsx]], refletindo atendimento presencial (salão/balcão) e delivery.
+
 - [x] 📱 **PWA Admin Dinâmico com Nome `PedeMuleke - {Empresa}` e Logo Fixa PedeMuleke (`DynamicHead.jsx`)**:
   - [x] Atualizado [[01 - 🗺️ Roadmap & Backlog|DynamicHead.jsx]] para gerar o manifest dinâmico no Admin com `name: "PedeMuleke - {Empresa}"` (quando logado em uma loja) e `start_url: "/login"`, mantendo **sempre** os ícones da logo PedeMuleke com fundo branco (`/icons/*`) sem sobrescrever por `data:,` ou pela logo do cliente.
 
