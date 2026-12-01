@@ -40,6 +40,7 @@ import { sendWhatsAppOtp, verifyWhatsAppOtp } from "@/services/whatsappOtpServic
 import { useTenant } from "@/lib/TenantContext";
 import { getActiveTenantId } from "@/entities/storage";
 import { fetchCustomerAddresses } from "./OrderModal";
+import { getCouponDisplayInfo } from "@/utils/couponDisplay";
 
 function AddressForm({ address, onSave, onCancel, dark = false }) {
   const [formData, setFormData] = useState(
@@ -1127,6 +1128,7 @@ export default function UserProfileSheet({ dark = false, trigger, open, onOpenCh
                       const isUsedUp = coupon.usage_limit && userUsageCount >= coupon.usage_limit;
                       const isExpired = coupon.end_date && new Date(coupon.end_date) < new Date();
                       const canUse = !isUsedUp && !isExpired;
+                      const info = getCouponDisplayInfo(coupon, userUsageCount);
                       
                       return (
                         <div 
@@ -1157,21 +1159,30 @@ export default function UserProfileSheet({ dark = false, trigger, open, onOpenCh
                                     {coupon.description}
                                   </p>
                                 )}
-                                <div className="mt-2 flex flex-wrap items-center gap-2">
+                                <div className="mt-2 flex flex-wrap items-center gap-1.5">
                                   <span className={`inline-flex items-center font-black text-[11px] px-2 py-0.5 rounded-md ${
                                     dark 
                                       ? "bg-red-950/80 border border-red-500/40 text-red-400" 
                                       : "bg-[#D1E9DF]/80 border border-[#047857]/30 text-[#047857]"
                                   }`}>
-                                    {coupon.discount_type === 'percentage' 
-                                      ? `${coupon.discount_value}% OFF` 
-                                      : `R$ ${coupon.discount_value.toFixed(2)} OFF`}
+                                    {info.discountLabel}
                                   </span>
-                                  {coupon.min_order_value > 0 && (
-                                    <span className={`text-[11px] ${dark ? "text-stone-400" : "text-stone-500"}`}>
-                                      Mínimo: R$ {coupon.min_order_value.toFixed(2).replace('.', ',')}
-                                    </span>
-                                  )}
+                                  <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-md border ${
+                                    dark ? "bg-stone-800 border-stone-700 text-stone-300" : "bg-stone-100 border-stone-200 text-stone-600"
+                                  }`}>
+                                    {info.discountTypeLabel}
+                                  </span>
+                                  <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-md border ${
+                                    dark ? "bg-stone-800 border-stone-700 text-stone-300" : "bg-stone-100 border-stone-200 text-stone-600"
+                                  }`}>
+                                    {info.scopeLabel}
+                                  </span>
+                                </div>
+
+                                <div className={`mt-2 space-y-0.5 text-[11px] ${dark ? "text-stone-400" : "text-stone-500"}`}>
+                                  <p>• {info.validityLabel}</p>
+                                  <p>• {info.usageLabel}</p>
+                                  {info.minOrderLabel && <p>• {info.minOrderLabel}</p>}
                                 </div>
                               </div>
                             </div>

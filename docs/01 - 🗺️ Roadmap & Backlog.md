@@ -6,6 +6,10 @@
 
 ## 🚀 Em Andamento / Foco Atual
 
+- [x] 🎟️ **Exibição Completa das Regras dos Cupons para o Cliente (`couponDisplay.js`, `UserProfileSheet.jsx`, `OrderModal.jsx`)**:
+  - [x] Criado helper [[01 - 🗺️ Roadmap & Backlog|couponDisplay.js]] para formatar todas as configurações do cupom (porcentagem vs. valor fixo, aplicação no total do pedido vs. produtos selecionados, período de validade `start_date`/`end_date`, limite de usos por cliente/restantes ou usos ilimitados, e valor mínimo).
+  - [x] Exibição atualizada na aba de cupons do cliente ([[01 - 🗺️ Roadmap & Backlog|UserProfileSheet.jsx]]) e ao aplicar o cupom no checkout ([[01 - 🗺️ Roadmap & Backlog|OrderModal.jsx]], com botão de remover cupom).
+
 - [x] ⚡ **Code-Splitting com `React.lazy` e Carregamento Sob Demanda (`pages.config.js`, `App.jsx`, `lazyWithRetry.js`)**:
   - [x] Convertidas todas as rotas de páginas em [[01 - 🗺️ Roadmap & Backlog|pages.config.js]] e [[01 - 🗺️ Roadmap & Backlog|App.jsx]] para carregamento sob demanda via [[01 - 🗺️ Roadmap & Backlog|lazyWithRetry.js]] com `Suspense` e fallback automático de reload único caso um chunk antigo expire após deploy, reduzindo o bundle inicial baixado pelo cliente no cardápio em 4G.
 
@@ -962,6 +966,7 @@
 - [x] **Isolamento Absoluto de Cache Multi-Tenant & Lojas Zeradas**: Resolução síncrona de tenant pela rota URL (`getRouteTenantSlug`), limpeza imediata de cache em memória (`memoryCache.clear()`) em trocas de loja, pré-inicialização zerada (`[]`) ao cadastrar empresas no SuperAdmin, blindagem do `useTenant()` contra vazamento de `tenant_id` da loja anterior e chaveamento de ciclo de vida (`key={slug}`) garantindo que uma nova empresa nunca mostre produtos ou categorias de outra loja nem por 1 milissegundo.
 - [x] **Separação Definitiva de Repositórios Git**: O projeto SaaS da Plataforma de Delivery foi desconectado do repositório da Vruum Burguer e publicado com sucesso no novo repositório oficial (`https://github.com/DaviAleixo/delivery-sass`). O repositório original `DaviAleixo/vruumburguer` foi restaurado para o commit original (`2323ccb`), voltando o site `vruumburguer.vercel.app` para a versão individual da loja.
 - [x] **Otimização de Log Ingestion & Polling Invisível (Redução de 80% no Supabase)**: Ajuste dos intervalos de polling global no `Layout.jsx` (de 5s para 25s) e no `Tables.jsx` (de 3s para 15s), implementação de detecção de aba inativa via `document.visibilityState` (pausando consultas com aba em segundo plano e reativando no foco com `visibilitychange`), eliminação de recargas redundantes de dados estáticos (produtos/categorias) e resolução definitiva dos erros de SQL que geravam linhas de log no PostgreSQL. ([[02 - 💡 Ideias & Brainstorm]])
+- [ ] 🛡️ **Trilha de Auditoria ("Quem Fez o Quê" — Log Imutável de Ações Críticas)**: Tabela `audit_logs` (sem `UPDATE`/`DELETE` para operadores) registrando cancelamentos de pedidos, remoção de itens em mesas, descontos, sangrias e alterações de preço/usuários, com tela de consulta filtrável para o dono da loja e retenção leve ([[02 - 💡 Ideias & Brainstorm]]).
 
 ### 🛎️ Experiência de Pedidos & KDS
 

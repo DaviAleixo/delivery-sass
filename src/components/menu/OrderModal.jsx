@@ -22,6 +22,7 @@ import { getActiveTenantId } from "@/entities/storage";
 import { getOrCreateCheckoutOrderId } from "@/utils/checkoutIdempotency";
 import WhatsAppAuthModal from "./WhatsAppAuthModal";
 import { CARD_BRANDS, MEAL_VOUCHER_BRANDS } from "@/constants/paymentBrands";
+import { getCouponDisplayInfo } from "@/utils/couponDisplay";
 
 export const parseAddressString = (addrStr) => {
   if (!addrStr || typeof addrStr !== 'string') return null;
@@ -2086,12 +2087,39 @@ export default function OrderModal({
                       )}
                     </div>
                   )}
-                  {appliedCoupon && (
-                    <div className="flex items-center gap-1.5 text-emerald-800 bg-emerald-50 border border-emerald-200 px-2.5 py-1.5 rounded-xl text-xs font-bold w-fit">
-                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-                      <span>Cupom "{appliedCoupon.name}" aplicado com sucesso!</span>
-                    </div>
-                  )}
+                  {appliedCoupon && (() => {
+                    const info = getCouponDisplayInfo(appliedCoupon);
+                    return (
+                      <div className="bg-emerald-50/80 border border-emerald-200 px-3 py-2.5 rounded-xl space-y-1.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-1.5 text-emerald-800 text-xs font-bold min-w-0">
+                            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                            <span className="truncate">Cupom "{appliedCoupon.name}" aplicado!</span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setAppliedCoupon(null);
+                              setCouponCode("");
+                              setCouponError("");
+                            }}
+                            className="text-[11px] font-bold text-stone-500 hover:text-rose-600 cursor-pointer shrink-0"
+                          >
+                            Remover
+                          </button>
+                        </div>
+                        {info && (
+                          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px] text-emerald-900/80 pl-5">
+                            <span className="font-bold">{info.discountLabel}</span>
+                            <span>• {info.scopeLabel}</span>
+                            <span>• {info.validityLabel}</span>
+                            <span>• {info.usageLabel}</span>
+                            {info.minOrderLabel && <span>• {info.minOrderLabel}</span>}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })()}
                 </div>
 
                 {/* Programa de Fidelidade (Cashback da Loja) */}
