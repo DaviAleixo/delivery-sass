@@ -1310,17 +1310,19 @@ export default function MenuPage() {
                   }
                 />
 
-                <UserProfileSheet 
-                  open={isUserProfileOpen} 
-                  onOpenChange={setIsUserProfileOpen} 
-                  tenantId={
-                    cart?.[0]?.tenant_id ||
-                    products?.[0]?.tenant_id ||
-                    tenantId ||
-                    tenant?.id ||
-                    (typeof window !== "undefined" ? localStorage.getItem("current_tenant_id") : null)
-                  }
-                />
+                {!urlMesa && (
+                  <UserProfileSheet 
+                    open={isUserProfileOpen} 
+                    onOpenChange={setIsUserProfileOpen} 
+                    tenantId={
+                      cart?.[0]?.tenant_id ||
+                      products?.[0]?.tenant_id ||
+                      tenantId ||
+                      tenant?.id ||
+                      (typeof window !== "undefined" ? localStorage.getItem("current_tenant_id") : null)
+                    }
+                  />
+                )}
               </div>
             </div>
           </div>
