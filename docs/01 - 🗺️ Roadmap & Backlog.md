@@ -6,6 +6,10 @@
 
 ## 🚀 Em Andamento / Foco Atual
 
+- [x] 🪙 **Cashback Opcional no PDV Balcão (`20261201_pdv_cashback_support.sql`, `OperationsTab.jsx`, `Settings.jsx`, `PDVPaymentModal.jsx`, `PDV.jsx`)**:
+  - [x] Adicionada opção `Permitir Cashback no PDV Balcão (Clientes com Telefone)` em *Configurações > Operação & Salão* ([[01 - 🗺️ Roadmap & Backlog|OperationsTab.jsx]] / [[01 - 🗺️ Roadmap & Backlog|Settings.jsx]]).
+  - [x] Criada a RPC atômica `process_pdv_order_cashback` ([20261201_pdv_cashback_support.sql](file:///c:/Users/Davi/Projetos/PedeMuleke/supabase/migrations/20261201_pdv_cashback_support.sql)) no banco de produção e integrado o abatimento/acúmulo no [[01 - 🗺️ Roadmap & Backlog|PDVPaymentModal.jsx]] e [[01 - 🗺️ Roadmap & Backlog|PDV.jsx]] para vendas no balcão com telefone informado.
+
 - [x] 🔐 **Cashback Exclusivo para Clientes Cadastrados no Checkout e no Banco (`OrderModal.jsx`, `Menu.jsx`, `20261201_cashback_require_account.sql`)**:
   - [x] Atualizado [[01 - 🗺️ Roadmap & Backlog|OrderModal.jsx]] para exibir a tag `Clientes Cadastrados`, explicar que o cashback exige conta e oferecer botão direto **"Entrar ou Criar Conta com WhatsApp"** (no card de Cashback e no resumo de valores) sem perder o carrinho.
   - [x] Atualizada a RPC `create_public_order` ([20261201_cashback_require_account.sql](file:///c:/Users/Davi/Projetos/PedeMuleke/supabase/migrations/20261201_cashback_require_account.sql)) diretamente no banco de produção (`jqwtnzdsaivbjudvjhld`) para exigir `p_customer_authenticated = true` (ou `auth.uid() IS NOT NULL`) antes de debitar ou creditar cashback.

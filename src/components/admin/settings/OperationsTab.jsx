@@ -561,6 +561,22 @@ export default function OperationsTab({
                       </span>
                     </div>
                   </div>
+
+                  {/* Opção: Permitir Cashback no PDV Balcão */}
+                  <div className="sm:col-span-3 bg-white p-3.5 rounded-xl border border-stone-200 flex items-center justify-between gap-4">
+                    <div>
+                      <p className="text-xs font-bold text-stone-800">
+                        Permitir Cashback no PDV Balcão (Clientes com Telefone)
+                      </p>
+                      <p className="text-[11px] text-stone-500 mt-0.5">
+                        Quando ativado, o operador do caixa poderá acumular e abater saldo de cashback para clientes identificados por telefone no PDV.
+                      </p>
+                    </div>
+                    <Switch
+                      checked={Boolean(settings.cashback_pdv_enabled)}
+                      onCheckedChange={(val) => onToggle("cashback_pdv_enabled", val)}
+                    />
+                  </div>
                 </div>
               </div>
             )}

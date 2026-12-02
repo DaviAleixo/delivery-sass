@@ -93,6 +93,10 @@ export default function PDVPage() {
   const [isMobileCartOpen, setIsMobileCartOpen] = useState(false);
   const { tenant } = useTenant();
   const acceptsDineIn = tenant ? tenant.accepts_dine_in !== false : true;
+  const isPdvCashbackEnabled = Boolean(
+    tenant?.cashback_enabled &&
+    (tenant?.cashback_pdv_enabled === true || tenant?.payment_methods?.cashback_pdv_enabled === true)
+  );
 
   // Se a loja desativou salão/mesas, força sempre o modo Balcão puro
   useEffect(() => {
@@ -419,10 +423,14 @@ export default function PDVPage() {
     }
   };
 
-  const handleFinalize = async (paymentMethod, cardBrand) => {
+  const handleFinalize = async (paymentMethod, cardBrand, cashbackOptions = {}) => {
     const isDineIn = orderType === "dine_in";
     const trimmedName = customerName.trim() || (isDineIn ? `Mesa ${selectedTableNumber}` : "Cliente Balcão");
     const rawPhone = customerPhone.replace(/\D/g, "");
+    const cashbackDiscount = !isDineIn && isPdvCashbackEnabled && cashbackOptions?.useCashback
+      ? Math.max(0, Number(cashbackOptions?.cashbackDiscount || 0))
+      : 0;
+    const payableTotal = Math.max(0, total - cashbackDiscount);
 
     if (rawPhone.length > 0 && rawPhone.length < 10) {
       toast.error("Se informar o telefone, preencha com DDD (mínimo 10 dígitos) ou deixe em branco.");
@@ -487,9 +495,10 @@ export default function PDVPage() {
       customer_name: trimmedName,
       customer_phone: customerPhone.trim(),
       customer_email: customerEmail.trim() || "",
-      total_amount: total,
-      total: total,
+      total_amount: payableTotal,
+      total: payableTotal,
       subtotal: total,
+      cashback_discount: cashbackDiscount,
       status: "confirmado",
       payment_method: paymentMethod,
       card_brand: cardBrand || null,
@@ -536,6 +545,28 @@ export default function PDVPage() {
 
     try {
       const created = await Order.create(orderData);
+      if (!isDineIn && isPdvCashbackEnabled && rawPhone.length >= 10 && created?.id && isSupabaseConfigured() && supabase) {
+        try {
+          const { data: cbRes } = await supabase.rpc("process_pdv_order_cashback", {
+            p_tenant_id: activeTenantId,
+            p_order_id: String(created.id),
+            p_order_number: String(created.order_number || ""),
+            p_customer_phone: rawPhone,
+            p_customer_name: trimmedName,
+            p_subtotal: total,
+            p_use_cashback: Boolean(cashbackOptions?.useCashback),
+            p_cashback_amount: cashbackDiscount,
+          });
+          if (cbRes?.success) {
+            created.cashback_discount = cbRes.cashback_discount ?? cashbackDiscount;
+            created.cashback_earned = cbRes.cashback_earned ?? 0;
+            created.total_amount = cbRes.final_total ?? payableTotal;
+            created.total = cbRes.final_total ?? payableTotal;
+          }
+        } catch (cbErr) {
+          console.warn("Aviso ao processar cashback no PDV:", cbErr);
+        }
+      }
       toast.success("Pedido finalizado com sucesso!");
       setLastOrder(created);
       clearCart();
@@ -691,6 +722,16 @@ export default function PDVPage() {
           total={total}
           customerName={customerName.trim() || (orderType === "dine_in" && selectedTableNumber ? `Mesa ${selectedTableNumber}` : "Cliente Balcão")}
           customerPhone={customerPhone.trim()}
+          tenantId={getActiveTenantId() || tenant?.id || null}
+          cashbackConfig={
+            orderType !== "dine_in" && isPdvCashbackEnabled
+              ? {
+                  enabled: true,
+                  rate: Number(tenant?.cashback_rate ?? 5),
+                  maxDiscountPct: Number(tenant?.cashback_max_discount_percentage ?? 50),
+                }
+              : null
+          }
           onConfirm={handleFinalize}
           onClose={() => setShowPayment(false)}
         />

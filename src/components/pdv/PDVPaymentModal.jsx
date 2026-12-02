@@ -4,8 +4,9 @@ import { Button } from "@/components/ui/button";
 import { CurrencyInput } from "@/components/ui/CurrencyInput";
 import { parseBRLToNumber } from "@/utils/moneyMask";
 import { Label } from "@/components/ui/label";
-import { Banknote, CreditCard, Smartphone, CheckCircle } from "lucide-react";
+import { Banknote, CreditCard, Smartphone, CheckCircle, Coins, Loader2 } from "lucide-react";
 import { CARD_BRANDS, MEAL_VOUCHER_BRANDS } from "@/constants/paymentBrands";
+import { supabase, isSupabaseConfigured } from "@/lib/supabase";
 
 const PAYMENT_METHODS = [
   {
@@ -31,17 +32,73 @@ const PAYMENT_METHODS = [
   },
 ];
 
-export default function PDVPaymentModal({ total, customerName, customerPhone, onConfirm, onClose }) {
+export default function PDVPaymentModal({
+  total,
+  customerName,
+  customerPhone,
+  tenantId = null,
+  cashbackConfig = null,
+  onConfirm,
+  onClose,
+}) {
   const [paymentMethod, setPaymentMethod] = useState(null);
   const [receivedAmount, setReceivedAmount] = useState("");
   const [selectedBrand, setSelectedBrand] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [walletBalance, setWalletBalance] = useState(0);
+  const [isLoadingCashback, setIsLoadingCashback] = useState(false);
+  const [useCashback, setUseCashback] = useState(false);
   const inputRef = useRef(null);
 
+  const cleanPhone = String(customerPhone || "").replace(/\D/g, "");
+  const isCashbackActive = Boolean(cashbackConfig?.enabled && cleanPhone.length >= 10 && tenantId);
+  const cashbackRate = Number(cashbackConfig?.rate ?? 5);
+  const maxDiscountPct = Number(cashbackConfig?.maxDiscountPct ?? 50);
+  const hasNoLimit = maxDiscountPct <= 0 || maxDiscountPct >= 100;
+  const maxCashbackAllowed = hasNoLimit
+    ? total
+    : Number(((total * maxDiscountPct) / 100).toFixed(2));
+  const effectiveCashbackDiscount = isCashbackActive && useCashback && walletBalance > 0
+    ? Math.min(walletBalance, maxCashbackAllowed)
+    : 0;
+  const payableTotal = Math.max(0, total - effectiveCashbackDiscount);
+  const estimatedEarned = isCashbackActive && payableTotal > 0 && cashbackRate > 0
+    ? Number(((payableTotal * cashbackRate) / 100).toFixed(2))
+    : 0;
+
   const received = parseBRLToNumber(receivedAmount);
-  const change = received - total;
-  const isMoneyValid = paymentMethod === "dinheiro" ? received >= total : true;
+  const change = received - payableTotal;
+  const isMoneyValid = paymentMethod === "dinheiro" ? received >= payableTotal : true;
   const canConfirm = paymentMethod && isMoneyValid;
+
+  useEffect(() => {
+    let cancelled = false;
+    const loadBalance = async () => {
+      if (!isCashbackActive || !isSupabaseConfigured() || !supabase) {
+        setWalletBalance(0);
+        setUseCashback(false);
+        return;
+      }
+      setIsLoadingCashback(true);
+      try {
+        const { data, error } = await supabase.rpc("get_customer_cashback_balance", {
+          p_tenant_id: tenantId,
+          p_phone: cleanPhone,
+        });
+        if (!cancelled && !error) {
+          setWalletBalance(Number(data?.balance || 0));
+        }
+      } catch {
+        if (!cancelled) setWalletBalance(0);
+      } finally {
+        if (!cancelled) setIsLoadingCashback(false);
+      }
+    };
+    loadBalance();
+    return () => {
+      cancelled = true;
+    };
+  }, [isCashbackActive, tenantId, cleanPhone]);
 
   // Foco no input de dinheiro ao selecionar
   useEffect(() => {
@@ -65,7 +122,10 @@ export default function PDVPaymentModal({ total, customerName, customerPhone, on
   const handleConfirm = async () => {
     if (!canConfirm || isSubmitting) return;
     setIsSubmitting(true);
-    await onConfirm(paymentMethod, selectedBrand || null);
+    await onConfirm(paymentMethod, selectedBrand || null, {
+      useCashback: Boolean(isCashbackActive && useCashback && effectiveCashbackDiscount > 0),
+      cashbackDiscount: effectiveCashbackDiscount,
+    });
     setIsSubmitting(false);
   };
 
@@ -87,10 +147,58 @@ export default function PDVPaymentModal({ total, customerName, customerPhone, on
               </div>
             )}
             <p className="text-sm text-gray-400 mb-1">Valor a pagar</p>
+            {effectiveCashbackDiscount > 0 && (
+              <p className="text-xs text-gray-400 line-through mb-0.5">
+                R$ {total.toFixed(2).replace(".", ",")}
+              </p>
+            )}
             <p className="text-4xl font-bold text-white">
-              R$ {total.toFixed(2).replace(".", ",")}
+              R$ {payableTotal.toFixed(2).replace(".", ",")}
             </p>
           </div>
+
+          {/* Cashback no PDV Balcão (quando habilitado na loja e telefone informado) */}
+          {isCashbackActive && (
+            <div className="bg-emerald-50/80 border border-emerald-200 rounded-2xl p-3 space-y-2 text-xs">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 font-bold text-emerald-900">
+                  <Coins className="w-4 h-4 text-emerald-600 shrink-0" />
+                  <span>Cashback do Cliente</span>
+                </div>
+                {isLoadingCashback ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin text-emerald-600" />
+                ) : walletBalance > 0 ? (
+                  <span className="font-black text-emerald-800">
+                    Saldo: R$ {walletBalance.toFixed(2).replace(".", ",")}
+                  </span>
+                ) : (
+                  <span className="text-[11px] font-semibold text-emerald-700">
+                    Sem saldo ainda
+                  </span>
+                )}
+              </div>
+
+              {walletBalance > 0 && (
+                <label className="flex items-center justify-between gap-2 bg-white border border-emerald-200 rounded-xl px-3 py-2 cursor-pointer select-none">
+                  <span className="font-semibold text-stone-700">
+                    Abater saldo (- R$ {Math.min(walletBalance, maxCashbackAllowed).toFixed(2).replace(".", ",")})
+                  </span>
+                  <input
+                    type="checkbox"
+                    checked={useCashback}
+                    onChange={(e) => setUseCashback(e.target.checked)}
+                    className="h-4 w-4 rounded border-emerald-400 text-emerald-600 cursor-pointer"
+                  />
+                </label>
+              )}
+
+              {estimatedEarned > 0 && (
+                <p className="text-[11px] text-emerald-800 font-medium">
+                  Acumulará <strong>R$ {estimatedEarned.toFixed(2).replace(".", ",")}</strong> ({cashbackRate}%) nesta venda.
+                </p>
+              )}
+            </div>
+          )}
 
           {/* Botões de pagamento */}
           <div className="grid grid-cols-3 gap-3">

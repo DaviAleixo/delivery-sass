@@ -126,6 +126,7 @@ export default function SettingsPage() {
     kds_show_dine_in: true,
     kds_show_pos: true,
     cashback_enabled: false,
+    cashback_pdv_enabled: false,
     cashback_rate: 5,
     cashback_validity_days: 15,
     cashback_max_discount_percentage: 50
@@ -259,6 +260,7 @@ export default function SettingsPage() {
             kds_show_dine_in: tenantData.kds_show_dine_in !== undefined ? tenantData.kds_show_dine_in !== false : tenantData.payment_methods?.kds_show_dine_in !== false,
             kds_show_pos: tenantData.kds_show_pos !== undefined ? tenantData.kds_show_pos !== false : tenantData.payment_methods?.kds_show_pos !== false,
             cashback_enabled: tenantData.cashback_enabled === true,
+            cashback_pdv_enabled: tenantData.cashback_pdv_enabled === true || tenantData.payment_methods?.cashback_pdv_enabled === true,
             cashback_rate: Number(tenantData.cashback_rate ?? 5),
             cashback_validity_days: Number(tenantData.cashback_validity_days ?? 15),
             cashback_max_discount_percentage: Number(tenantData.cashback_max_discount_percentage ?? 50),
@@ -375,13 +377,29 @@ export default function SettingsPage() {
     const currentTenantId = localStorage.getItem("current_tenant_id") || tenantDetails?.id || settingsId;
     if (isSupabaseConfigured() && supabase && currentTenantId) {
       try {
+        const payload = field === "cashback_pdv_enabled"
+          ? {
+              cashback_pdv_enabled: value,
+              payment_methods: {
+                ...(tenantDetails?.payment_methods || {}),
+                cashback_pdv_enabled: Boolean(value),
+              },
+            }
+          : { [field]: value };
         const { error: rpcErr } = await supabase.rpc("update_tenant_settings", {
           p_tenant_id: currentTenantId,
-          p_data: { [field]: value }
+          p_data: payload
         });
         if (rpcErr) {
           console.warn("Falha no salvamento instantâneo via RPC:", rpcErr);
-          await supabase.from("tenants").update({ [field]: value, updated_date: new Date().toISOString() }).eq("id", currentTenantId);
+          await supabase.from("tenants").update({ ...payload, updated_date: new Date().toISOString() }).eq("id", currentTenantId);
+        }
+        if (field === "cashback_pdv_enabled") {
+          setTenantDetails((prev) => prev ? {
+            ...prev,
+            cashback_pdv_enabled: Boolean(value),
+            payment_methods: { ...(prev.payment_methods || {}), cashback_pdv_enabled: Boolean(value) },
+          } : prev);
         }
         toast.success("Configuração atualizada com sucesso!");
       } catch (err) {
@@ -1033,6 +1051,7 @@ export default function SettingsPage() {
           kds_show_dine_in: settings.kds_show_dine_in !== false,
           kds_show_pos: settings.kds_show_pos !== false,
           cashback_enabled: settings.cashback_enabled === true,
+          cashback_pdv_enabled: settings.cashback_pdv_enabled === true,
           cashback_rate: Number(settings.cashback_rate ?? 5),
           cashback_validity_days: Number(settings.cashback_validity_days ?? 15),
           cashback_max_discount_percentage: Number(settings.cashback_max_discount_percentage ?? 50),
@@ -1042,6 +1061,7 @@ export default function SettingsPage() {
             kanban_show_pos: settings.kanban_show_pos === true,
             kds_show_dine_in: settings.kds_show_dine_in !== false,
             kds_show_pos: settings.kds_show_pos !== false,
+            cashback_pdv_enabled: settings.cashback_pdv_enabled === true,
           },
         };
 
