@@ -439,8 +439,8 @@ export default function UserProfileSheet({ dark = false, trigger, open, onOpenCh
       });
       setAvailableCoupons(validCoupons);
 
-      // Carrega saldo de cashback do cliente nesta loja
-      if (cleanPhone) {
+      // Carrega saldo de cashback do cliente nesta loja apenas se o programa estiver ativo
+      if (cleanPhone && tenant?.cashback_enabled === true) {
         try {
           const tenantIdForCashback = activeTenantId;
           if (isSupabaseConfigured() && supabase && tenantIdForCashback) {
@@ -455,6 +455,8 @@ export default function UserProfileSheet({ dark = false, trigger, open, onOpenCh
         } catch (cbErr) {
           console.warn("Erro ao buscar cashback no perfil:", cbErr);
         }
+      } else {
+        setCashbackData(null);
       }
 
     } catch (_error) {
@@ -895,7 +897,9 @@ export default function UserProfileSheet({ dark = false, trigger, open, onOpenCh
                 </div>
               </div>
 
-              {/* Card de Cashback da Loja */}
+              {/* Card de Cashback da Loja (somente se ativo na loja) */}
+              {tenant?.cashback_enabled === true && Number(cashbackData?.rate ?? tenant?.cashback_rate ?? 0) > 0 && (
+                <>
               <div className={`rounded-3xl p-4 sm:p-5 text-white relative overflow-hidden shadow-sm transition-all ${
                 dark 
                   ? "bg-gradient-to-br from-[#0c2f21] via-[#082218] to-[#0a2c1e] border border-emerald-900/50" 
@@ -919,7 +923,7 @@ export default function UserProfileSheet({ dark = false, trigger, open, onOpenCh
                 <div className="flex items-center justify-between gap-3 mt-3 relative z-10">
                   <div className="flex-1 min-w-0 pr-1">
                     <h2 className="text-2xl sm:text-3xl font-black text-white tracking-tight leading-tight">
-                      {Number(cashbackData?.rate || 5)}% de volta
+                      {Number(cashbackData?.rate ?? tenant?.cashback_rate ?? 5)}% de volta
                     </h2>
                     <p className="text-xs text-emerald-100/80 leading-relaxed mt-1 font-normal">
                       Acumule saldo em cada pedido para usar nas próximas compras.
@@ -961,6 +965,8 @@ export default function UserProfileSheet({ dark = false, trigger, open, onOpenCh
               </div>
 
               <Separator className={dark ? "bg-stone-800" : "bg-stone-100"} />
+                </>
+              )}
 
               {/* Seção de Endereços */}
               <div>
