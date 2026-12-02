@@ -2129,8 +2129,8 @@ export default function OrderModal({
                   })()}
                 </div>
 
-                {/* Programa de Fidelidade (Cashback da Loja) */}
-                {isCashbackActive && !isDineIn && (
+                {/* Programa de Fidelidade (Cashback da Loja - somente cliente logado) */}
+                {isCashbackActive && !isDineIn && isCustomerLoggedIn && (
                   <div className="bg-white p-4 sm:p-5 rounded-2xl border border-stone-200/90 shadow-2xs space-y-3">
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-2">
@@ -2139,11 +2139,7 @@ export default function OrderModal({
                           Cashback da Loja
                         </span>
                       </div>
-                      {!isCustomerLoggedIn ? (
-                        <span className="text-[10px] font-semibold text-stone-500 bg-stone-100 border border-stone-200/90 px-2 py-0.5 rounded-full">
-                          Clientes Cadastrados
-                        </span>
-                      ) : availableCashbackBalance > 0 ? (
+                      {availableCashbackBalance > 0 ? (
                         <span className="text-[10px] font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
                           Saldo Disponível
                         </span>
@@ -2154,33 +2150,7 @@ export default function OrderModal({
                       )}
                     </div>
 
-                    {!isCustomerLoggedIn ? (
-                      <div className="rounded-xl bg-emerald-50/70 border border-emerald-200/80 p-3.5 space-y-2.5">
-                        <div className="flex items-start gap-2 text-xs text-emerald-950">
-                          <Sparkles className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-                          <span className="leading-relaxed">
-                            O cashback é exclusivo para clientes com conta. Entre ou crie sua conta pelo WhatsApp para ganhar{" "}
-                            <strong>
-                              R$ {((Math.max(0, subtotal - discountAmount) * cashbackRate) / 100).toFixed(2).replace('.', ',')} ({cashbackRate}%)
-                            </strong>{" "}
-                            nesta compra e usar seu saldo!
-                          </span>
-                        </div>
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          onClick={() => {
-                            setAuthModalTitle("Liberar Cashback da Loja");
-                            setShowAuthModal(true);
-                          }}
-                          className="w-full h-9 rounded-xl border-emerald-300 bg-white hover:bg-emerald-50 text-[#047857] font-bold text-xs cursor-pointer flex items-center justify-center gap-1.5"
-                        >
-                          <PhoneCall className="w-3.5 h-3.5" />
-                          <span>Entrar ou Criar Conta com WhatsApp</span>
-                        </Button>
-                      </div>
-                    ) : isLoadingCashback ? (
+                    {isLoadingCashback ? (
                       <div className="flex items-center gap-2 text-xs text-stone-500 py-2">
                         <Loader2 className="w-3.5 h-3.5 animate-spin text-emerald-600" />
                         <span>Verificando saldo de cashback...</span>
@@ -2257,14 +2227,9 @@ export default function OrderModal({
                         )}
                       </div>
                     ) : (
-                      <div className="text-xs text-stone-600 bg-stone-50 border border-stone-200/80 rounded-xl p-3 flex items-center gap-2">
-                        <Sparkles className="w-4 h-4 text-emerald-600 shrink-0" />
+                      <div className="text-xs text-stone-600 bg-stone-50 border border-stone-200/80 rounded-xl p-3">
                         <span>
-                          {customerData.customer_phone ? (
-                            `Você não possui saldo acumulado no momento, mas ganhará ${cashbackRate}% de volta neste pedido!`
-                          ) : (
-                            `Informe seu telefone para resgatar seu saldo e acumular ${cashbackRate}% de volta nesta compra!`
-                          )}
+                          Você não possui saldo acumulado no momento, mas ganhará {cashbackRate}% de volta neste pedido!
                         </span>
                       </div>
                     )}
@@ -2394,8 +2359,7 @@ export default function OrderModal({
                     {isCashbackActive && !isDineIn && finalTotal > 0 && (
                       <div className="pt-2">
                         {isCustomerLoggedIn ? (
-                          <div className="flex items-center gap-1.5 text-[11px] text-emerald-800 bg-emerald-50/80 border border-emerald-200/70 rounded-xl px-2.5 py-1.5 font-medium">
-                            <Sparkles className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                          <div className="text-[11px] text-emerald-800 bg-emerald-50/80 border border-emerald-200/70 rounded-xl px-3 py-2 font-medium">
                             <span>Você acumulará <strong>R$ {((Math.max(0, subtotal - discountAmount - effectiveCashbackDiscount) * cashbackRate) / 100).toFixed(2).replace('.', ',')}</strong> ({cashbackRate}%) nesta compra!</span>
                           </div>
                         ) : (
@@ -2405,14 +2369,14 @@ export default function OrderModal({
                               setAuthModalTitle("Liberar Cashback da Loja");
                               setShowAuthModal(true);
                             }}
-                            className="w-full text-left flex items-center justify-between gap-2 text-[11px] text-amber-900 bg-amber-50/80 border border-amber-200/80 hover:bg-amber-100/70 rounded-xl px-2.5 py-2 font-medium transition-colors cursor-pointer"
+                            className="w-full text-left flex items-center justify-between gap-2 text-[11px] text-emerald-900 bg-emerald-50/80 border border-emerald-200/80 hover:bg-emerald-100/70 rounded-xl px-3 py-2 font-medium transition-colors cursor-pointer"
                           >
-                            <span className="flex items-center gap-1.5">
-                              <Sparkles className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-                              <span>
-                                Entre na sua conta para acumular{" "}
-                                <strong>R$ {((Math.max(0, subtotal - discountAmount) * cashbackRate) / 100).toFixed(2).replace('.', ',')} ({cashbackRate}%)</strong> nesta compra
-                              </span>
+                            <span>
+                              Você ganhará{" "}
+                              <strong>
+                                R$ {((Math.max(0, subtotal - discountAmount) * cashbackRate) / 100).toFixed(2).replace('.', ',')} ({cashbackRate}%)
+                              </strong>{" "}
+                              de cashback nesta compra se entrar com seu número.
                             </span>
                             <span className="font-bold text-[#047857] shrink-0 underline">Entrar</span>
                           </button>
