@@ -2892,7 +2892,6 @@ export default function TablesPage() {
                     {currentTable.ordersByCustomer?.length === 1 && (
                       <div className="p-3 rounded-xl bg-amber-50/70 border border-amber-200/70 text-amber-900 text-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2">
                         <div className="flex items-center gap-2">
-                          <Sparkles className="w-4 h-4 text-amber-600 shrink-0" />
                           <span>
                             <strong>Dica:</strong> Separe o consumo criando <strong>Comanda 2</strong>, <strong>Comanda 3</strong> etc. para cobrar cada amigo individualmente!
                           </span>
