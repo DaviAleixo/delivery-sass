@@ -6,6 +6,10 @@
 
 ## 🚀 Em Andamento / Foco Atual
 
+- [x] 🔔 **Pedidos de QR Code da Mesa em `Pendente` com Alarme quando Kanban de Mesa estiver Ativo (`20261202_dine_in_qr_kanban_pending.sql`, `OperationsTab.jsx`)**:
+  - [x] Atualizada `create_public_order` em produção ([20261202_dine_in_qr_kanban_pending.sql](file:///c:/Users/Davi/Projetos/PedeMuleke/supabase/migrations/20261202_dine_in_qr_kanban_pending.sql)): quando `kanban_show_dine_in` estiver ligado, pedidos feitos pelo cliente no QR Code da mesa chegam como `pendente` no Kanban tocando o alarme para aceite; quando desligado, vão direto como `confirmado` para Impressora/KDS/Mesa.
+  - [x] Atualizada a descrição explicativa da opção em [[01 - 🗺️ Roadmap & Backlog|OperationsTab.jsx]].
+
 - [x] 🪙 **Cashback Opcional no PDV Balcão (`20261201_pdv_cashback_support.sql`, `OperationsTab.jsx`, `Settings.jsx`, `PDVPaymentModal.jsx`, `PDV.jsx`)**:
   - [x] Adicionada opção `Permitir Cashback no PDV Balcão (Clientes com Telefone)` em *Configurações > Operação & Salão* ([[01 - 🗺️ Roadmap & Backlog|OperationsTab.jsx]] / [[01 - 🗺️ Roadmap & Backlog|Settings.jsx]]).
   - [x] Criada a RPC atômica `process_pdv_order_cashback` ([20261201_pdv_cashback_support.sql](file:///c:/Users/Davi/Projetos/PedeMuleke/supabase/migrations/20261201_pdv_cashback_support.sql)) no banco de produção e integrado o abatimento/acúmulo no [[01 - 🗺️ Roadmap & Backlog|PDVPaymentModal.jsx]] e [[01 - 🗺️ Roadmap & Backlog|PDV.jsx]] para vendas no balcão com telefone informado.
