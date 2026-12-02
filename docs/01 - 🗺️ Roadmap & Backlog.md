@@ -6,6 +6,11 @@
 
 ## 🚀 Em Andamento / Foco Atual
 
+- [x] 👀 **Modo Somente Visual vs Autoatendimento para QR Code das Mesas (`OperationsTab.jsx`, `Settings.jsx`, `Menu.jsx`, `Tables.jsx`)**:
+  - [x] Adicionada a opção `QR Code das Mesas apenas para consulta (Somente Visual)` em *Configurações > Operação & Salão* ([[01 - 🗺️ Roadmap & Backlog|OperationsTab.jsx]] / [[01 - 🗺️ Roadmap & Backlog|Settings.jsx]]), salva em `tenants.payment_methods.table_qr_visual_only`.
+  - [x] No cardápio com `?mesa=X` ([[01 - 🗺️ Roadmap & Backlog|Menu.jsx]]), quando o modo visual estiver ativo, oculta carrinho e botões de compra mantendo o banner da mesa com orientação para pedir ao garçom, sem afetar Delivery/Retirada.
+  - [x] Na impressão dos QR Codes das mesas ([[01 - 🗺️ Roadmap & Backlog|Tables.jsx]]), quando ativo, troca a frase *"Faça seu pedido diretamente da mesa sem esperar garçom!"* por *"Consulte nosso cardápio digital atualizado"*.
+
 - [x] 🔔 **Pedidos de QR Code da Mesa em `Pendente` com Alarme quando Kanban de Mesa estiver Ativo (`20261202_dine_in_qr_kanban_pending.sql`, `OperationsTab.jsx`)**:
   - [x] Atualizada `create_public_order` em produção ([20261202_dine_in_qr_kanban_pending.sql](file:///c:/Users/Davi/Projetos/PedeMuleke/supabase/migrations/20261202_dine_in_qr_kanban_pending.sql)): quando `kanban_show_dine_in` estiver ligado, pedidos feitos pelo cliente no QR Code da mesa chegam como `pendente` no Kanban tocando o alarme para aceite; quando desligado, vão direto como `confirmado` para Impressora/KDS/Mesa.
   - [x] Atualizada a descrição explicativa da opção em [[01 - 🗺️ Roadmap & Backlog|OperationsTab.jsx]].

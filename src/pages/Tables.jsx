@@ -4303,7 +4303,9 @@ export default function TablesPage() {
                       Aponte a câmera do celular
                     </p>
                     <p className="text-[11px] text-gray-500 mt-0.5">
-                      Faça seu pedido diretamente da mesa sem esperar garçom!
+                      {(settings?.table_qr_visual_only === true || settings?.payment_methods?.table_qr_visual_only === true)
+                        ? "Consulte nosso cardápio digital atualizado"
+                        : "Faça seu pedido diretamente da mesa sem esperar garçom!"}
                     </p>
                   </div>
                 );

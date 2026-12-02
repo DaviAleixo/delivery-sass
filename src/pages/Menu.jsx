@@ -66,7 +66,8 @@ export default function MenuPage() {
   const urlMesa = acceptsDineIn ? rawUrlMesa : null;
 
   const salonMode = tenant?.salon_mode || (tenant?.plan === 'showcase' ? 'showcase' : (tenant?.plan === 'table' ? 'table_only' : 'full'));
-  const isVisualOnly = salonMode === 'showcase';
+  const isTableQrVisualOnly = Boolean(urlMesa && (tenant?.table_qr_visual_only === true || tenant?.payment_methods?.table_qr_visual_only === true));
+  const isVisualOnly = salonMode === 'showcase' || isTableQrVisualOnly;
   const isTableOnly = salonMode === 'table_only';
   const hasTopNotice = Boolean(urlMesa || (isTableOnly && !urlMesa));
 
@@ -1329,7 +1330,7 @@ export default function MenuPage() {
       </header>
 
       {/* Banner de Mesa Conectada via QR Code */}
-      {!isVisualOnly && urlMesa && (
+      {salonMode !== 'showcase' && urlMesa && (
         <div className="mt-3 container mx-auto px-4 max-w-6xl">
           <div className="bg-emerald-50 border border-emerald-200 text-emerald-900 rounded-2xl p-3.5 flex items-center justify-between shadow-xs">
             <div className="flex items-center gap-2.5">
@@ -1338,11 +1339,15 @@ export default function MenuPage() {
               </div>
               <div>
                 <p className="text-[11px] font-black uppercase text-emerald-700">Atendimento no Salão</p>
-                <p className="text-sm font-bold text-stone-900">Você está na Mesa {urlMesa}</p>
+                <p className="text-sm font-bold text-stone-900">
+                  {isTableQrVisualOnly
+                    ? `Mesa ${urlMesa} • Cardápio para Consulta • Peça ao garçom`
+                    : `Você está na Mesa ${urlMesa}`}
+                </p>
               </div>
             </div>
             <span className="text-[11px] bg-emerald-100 border border-emerald-200 text-emerald-800 px-3 py-1 rounded-xl font-bold">
-              QR Code Ativo
+              {isTableQrVisualOnly ? "Somente Visual" : "QR Code Ativo"}
             </span>
           </div>
         </div>
