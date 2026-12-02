@@ -4278,10 +4278,6 @@ export default function TablesPage() {
                     key={table.id}
                     className="rounded-3xl border-2 border-dashed border-gray-300 p-6 flex flex-col items-center text-center bg-white shadow-2xs print:border-solid print:border-gray-900"
                   >
-                    <div className="w-8 h-8 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-center text-[#047857] mb-2">
-                      <UtensilsCrossed className="w-4 h-4" />
-                    </div>
-
                     <p className="text-xs font-black uppercase tracking-wider text-gray-500">
                       {settings?.restaurant_name || "PedeMuleke"}
                     </p>
