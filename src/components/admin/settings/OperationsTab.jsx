@@ -376,6 +376,41 @@ export default function OperationsTab({
             </div>
           )}
 
+          {!isVisualOnly && settings.table_service_fee_enabled && (
+            <div className="px-5 py-4 pl-8 bg-stone-50/50 flex flex-col md:flex-row md:items-center justify-between gap-4">
+              <div className="space-y-1 max-w-xl">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="text-xs font-bold text-stone-800">
+                    Sugerir taxa já marcada ao abrir a conta da mesa
+                  </span>
+                  <Badge
+                    variant="outline"
+                    className={`text-[10px] font-semibold ${
+                      settings.table_service_fee_default_included
+                        ? "bg-blue-50 text-blue-800 border-blue-200"
+                        : "bg-emerald-50 text-emerald-800 border-emerald-200"
+                    }`}
+                  >
+                    {settings.table_service_fee_default_included
+                      ? "Marcada por padrão (pode tirar)"
+                      : "Desmarcada por padrão (opcional incluir)"}
+                  </Badge>
+                </div>
+                <p className="text-[11px] text-stone-500 leading-relaxed">
+                  Define se a taxa opcional de {settings.table_service_fee_rate ?? 10}% já começa marcada ou desmarcada na comanda. Em ambos os casos, o atendente pode ligar ou desligar na conta da mesa e no fechamento.
+                </p>
+              </div>
+
+              <div className="shrink-0 flex items-center">
+                <Switch
+                  checked={Boolean(settings.table_service_fee_default_included)}
+                  onCheckedChange={(val) => onToggle("table_service_fee_default_included", val)}
+                  className="data-[state=checked]:bg-emerald-700 cursor-pointer"
+                />
+              </div>
+            </div>
+          )}
+
           {/* Regra de Cobrança de Pizzas Fracionadas */}
           <div className="p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div className="space-y-1 max-w-xl">

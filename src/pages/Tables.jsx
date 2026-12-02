@@ -195,8 +195,39 @@ export default function TablesPage() {
 
   // Configuração da taxa de serviço da mesa
   const isServiceFeeEnabled = settings?.table_service_fee_enabled === true;
+  const isServiceFeeDefaultIncluded =
+    settings?.table_service_fee_default_included === true ||
+    settings?.payment_methods?.table_service_fee_default_included === true;
   const serviceFeeRate = Number(settings?.table_service_fee_rate ?? 10);
   const serviceFeeMultiplier = serviceFeeRate / 100;
+
+  // Preferência em tempo real da taxa de serviço por mesa/sessão aberta
+  const [tableServiceFeePrefs, setTableServiceFeePrefs] = useState(() => {
+    try {
+      const saved = localStorage.getItem("pedemuleke_table_fee_prefs");
+      return saved ? JSON.parse(saved) : {};
+    } catch {
+      return {};
+    }
+  });
+
+  const setTableServiceFeePref = (tableObj, included) => {
+    if (!tableObj) return;
+    const key = tableObj.activeSession?.id || tableObj.id;
+    if (!key) return;
+    setTableServiceFeePrefs((prev) => {
+      const next = { ...prev, [key]: Boolean(included) };
+      try {
+        localStorage.setItem("pedemuleke_table_fee_prefs", JSON.stringify(next));
+      } catch {
+        // Ignore storage errors
+      }
+      return next;
+    });
+    if (selectedTable && (selectedTable.id === tableObj.id || selectedTable.activeSession?.id === tableObj.activeSession?.id)) {
+      setIncludeServiceFee(Boolean(included));
+    }
+  };
 
   // Timer para atualizar cronômetros das mesas a cada 30 segundos em tempo real
   const [nowTick, setNowTick] = useState(Date.now());
@@ -526,13 +557,22 @@ export default function TablesPage() {
 
       const sFeeMultiplierCalc = Number(settings?.table_service_fee_rate ?? 10) / 100;
       const sFeeEnabledCalc = settings?.table_service_fee_enabled === true;
+      const sFeeDefaultIncluded =
+        settings?.table_service_fee_default_included === true ||
+        settings?.payment_methods?.table_service_fee_default_included === true;
+      const tableSessionKey = resolvedSession?.id || table.id;
+      const tableFeeActive = sFeeEnabledCalc && (
+        tableServiceFeePrefs[tableSessionKey] !== undefined
+          ? Boolean(tableServiceFeePrefs[tableSessionKey])
+          : sFeeDefaultIncluded
+      );
 
       // 3. Enriquece cada comanda com status de pagamento individual e saldo devedor
       const ordersByCustomer = Array.from(customerMap.values()).map(person => {
         const norm = (person.name || "").trim().toLowerCase();
         const pPayments = sessionPayments.filter(p => (p.customer_name || "").trim().toLowerCase() === norm);
         const pPaid = pPayments.reduce((s, p) => s + (Number(p.amount) || 0), 0);
-        const pFee = sFeeEnabledCalc ? (person.totalAmount * sFeeMultiplierCalc) : 0;
+        const pFee = tableFeeActive ? (person.totalAmount * sFeeMultiplierCalc) : 0;
         const pTotalWithFee = person.totalAmount + pFee;
         const pRemaining = Math.max(0, pTotalWithFee - pPaid);
         const isPaid = (pPaid >= (pTotalWithFee - 0.01)) && (pTotalWithFee > 0);
@@ -628,8 +668,7 @@ export default function TablesPage() {
 
       const paidAmount = sessionPayments.reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
       const sFeeMultiplier = Number(settings?.table_service_fee_rate ?? 10) / 100;
-      const feeEnabled = settings?.table_service_fee_enabled === true;
-      const serviceFeeVal = feeEnabled ? (totalConsumed * sFeeMultiplier) : 0;
+      const serviceFeeVal = tableFeeActive ? (totalConsumed * sFeeMultiplier) : 0;
       const totalWithService = totalConsumed + serviceFeeVal;
       const remainingBalance = Math.max(0, totalWithService - paidAmount);
       const hasPartialPayments = paidAmount > 0;
@@ -651,6 +690,7 @@ export default function TablesPage() {
         lastOrderBadge,
         sessionPayments,
         paidAmount,
+        includeServiceFeeActive: tableFeeActive,
         totalWithService,
         remainingBalance,
         hasPartialPayments,
@@ -919,7 +959,7 @@ export default function TablesPage() {
     const tableNum = String(table?.table_number || "");
     const session = table?.activeSession;
     const ordersByCustomer = table?.ordersByCustomer || [];
-    const isFeeEnabled = storeSettings?.table_service_fee_enabled === true;
+    const isFeeEnabled = Boolean(table?.includeServiceFeeActive);
     const feeRate = Number(storeSettings?.table_service_fee_rate ?? 10);
     const feeMultiplier = feeRate / 100;
 
@@ -1036,6 +1076,7 @@ export default function TablesPage() {
         lines.push(pad(`TAXA SERVICO (${feeRate}% OPC.):`, `R$ ${serviceFee.toFixed(2).replace(".", ",")}`));
         lines.push("-".repeat(width));
         lines.push(pad(`TOTAL GERAL C/ ${feeRate}%:`, `R$ ${totalWithService.toFixed(2).replace(".", ",")}`));
+        lines.push(pad(`TOTAL S/ TAXA (OPC.):`, `R$ ${subtotal.toFixed(2).replace(".", ",")}`));
       } else {
         lines.push("-".repeat(width));
         lines.push(pad("TOTAL GERAL:", `R$ ${subtotal.toFixed(2).replace(".", ",")}`));
@@ -1137,7 +1178,7 @@ export default function TablesPage() {
     if (!tbl) return;
 
     const personFilter = filterPerson || preBillFilterPerson || null;
-    const isFeeEnabled = settings?.table_service_fee_enabled === true;
+    const isFeeEnabled = Boolean(tbl?.includeServiceFeeActive);
     const feeRate = Number(settings?.table_service_fee_rate ?? 10);
     const feeMultiplier = feeRate / 100;
     const ordersByCustomer = tbl.ordersByCustomer || [];
@@ -1212,6 +1253,7 @@ export default function TablesPage() {
       if (isFeeEnabled) {
         text += `*Taxa de Serviço (${feeRate}%):* R$ ${serviceFee.toFixed(2).replace(".", ",")}\n`;
         text += `*TOTAL GERAL (c/ ${feeRate}%):* R$ ${totalWithService.toFixed(2).replace(".", ",")}\n`;
+        text += `_Total sem taxa (opcional): R$ ${subtotal.toFixed(2).replace(".", ",")}_\n`;
       } else {
         text += `*TOTAL GERAL:* R$ ${subtotal.toFixed(2).replace(".", ",")}\n`;
       }
@@ -1386,13 +1428,14 @@ export default function TablesPage() {
   const initializeSettlementModal = (current) => {
     setSelectedTable(current);
     setSelectedSession(current.activeSession || null);
-    setIncludeServiceFee(isServiceFeeEnabled);
+    const shouldIncludeFee = Boolean(current.includeServiceFeeActive);
+    setIncludeServiceFee(shouldIncludeFee);
     setDiscountAmount(0);
     setShowDiscountField(false);
 
     const subtotal = current.totalConsumed || 0;
     const feeMultiplier = serviceFeeRate / 100;
-    const feeVal = isServiceFeeEnabled ? (subtotal * feeMultiplier) : 0;
+    const feeVal = shouldIncludeFee ? (subtotal * feeMultiplier) : 0;
     const tot = subtotal + feeVal;
     const sessionPayments = getSessionPaymentsList(current.activeSession);
     const paid = sessionPayments.reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
@@ -1439,7 +1482,7 @@ export default function TablesPage() {
     }
 
     setSettlingComanda(person);
-    setIncludeServiceFee(isServiceFeeEnabled);
+    setIncludeServiceFee(Boolean(current.includeServiceFeeActive));
     setDiscountAmount(0);
     setShowDiscountField(false);
 
@@ -2753,7 +2796,7 @@ export default function TablesPage() {
                               <p className={cn("text-base sm:text-lg font-black", person.isPaid ? "text-emerald-700" : "text-stone-900")}>
                                 R$ {person.totalAmount.toFixed(2).replace(".", ",")}
                               </p>
-                              {isServiceFeeEnabled && (
+                              {currentTable.includeServiceFeeActive && (
                                 <p className="text-[10px] text-gray-400 font-medium">
                                   com {serviceFeeRate}%: R$ {(person.totalWithFee).toFixed(2).replace(".", ",")}
                                 </p>
@@ -2984,18 +3027,36 @@ export default function TablesPage() {
                   </div>
 
                   {isServiceFeeEnabled && (
-                    <div className="flex items-center justify-between text-xs font-medium text-gray-600">
-                      <span>Taxa de Serviço Opcional ({serviceFeeRate}%):</span>
-                      <span className="font-bold text-gray-900 font-mono">
-                        R$ {(currentTable.totalConsumed * serviceFeeMultiplier).toFixed(2).replace(".", ",")}
+                    <div className="flex items-center justify-between text-xs font-medium text-gray-700 pt-1">
+                      <label className="flex items-center gap-2 cursor-pointer select-none">
+                        <input
+                          type="checkbox"
+                          checked={Boolean(currentTable.includeServiceFeeActive)}
+                          onChange={(e) => setTableServiceFeePref(currentTable, e.target.checked)}
+                          className="rounded border-gray-300 text-[#047857] focus:ring-[#047857] cursor-pointer"
+                        />
+                        <span className={cn(
+                          "font-semibold",
+                          currentTable.includeServiceFeeActive ? "text-gray-800" : "text-gray-400 line-through"
+                        )}>
+                          Taxa de Serviço Opcional ({serviceFeeRate}%)
+                        </span>
+                      </label>
+                      <span className={cn(
+                        "font-bold font-mono",
+                        currentTable.includeServiceFeeActive ? "text-gray-900" : "text-gray-400"
+                      )}>
+                        {currentTable.includeServiceFeeActive
+                          ? `R$ ${(currentTable.totalConsumed * serviceFeeMultiplier).toFixed(2).replace(".", ",")}`
+                          : "Dispensada"}
                       </span>
                     </div>
                   )}
 
                   <div className="pt-2 border-t border-gray-200 flex items-center justify-between text-sm font-black text-gray-950">
-                    <span>Total {isServiceFeeEnabled ? `com ${serviceFeeRate}%:` : "Final:"}</span>
+                    <span>Total {currentTable.includeServiceFeeActive ? `com ${serviceFeeRate}%:` : "Final:"}</span>
                     <span className="text-base text-emerald-700 font-mono">
-                      R$ {(currentTable.totalConsumed * (isServiceFeeEnabled ? (1 + serviceFeeMultiplier) : 1)).toFixed(2).replace(".", ",")}
+                      R$ {Number(currentTable.totalWithService ?? currentTable.totalConsumed).toFixed(2).replace(".", ",")}
                     </span>
                   </div>
 
@@ -3979,7 +4040,7 @@ export default function TablesPage() {
             if (!preBillTable) return null;
 
             const ordersByCustomer = preBillTable.ordersByCustomer || [];
-            const isFeeEnabled = settings?.table_service_fee_enabled === true;
+            const isFeeEnabled = Boolean(preBillTable?.includeServiceFeeActive);
             const feeRate = Number(settings?.table_service_fee_rate ?? 10);
             const feeMultiplier = feeRate / 100;
             const session = preBillTable.activeSession;
@@ -4146,6 +4207,12 @@ export default function TablesPage() {
                     <span>{isIndividual ? `TOTAL (${filteredPersonData.name}):` : "TOTAL GERAL:"}</span>
                     <span>R$ {displayTotalWithService.toFixed(2).replace(".", ",")}</span>
                   </div>
+                  {isFeeEnabled && (
+                    <div className="flex justify-between text-[11px] text-gray-500">
+                      <span>Total s/ taxa (opcional):</span>
+                      <span>R$ {displaySubtotal.toFixed(2).replace(".", ",")}</span>
+                    </div>
+                  )}
 
                   {/* Pagamentos parciais recebidos */}
                   {relevantPayments.length > 0 && (

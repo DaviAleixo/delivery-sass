@@ -6,6 +6,11 @@
 
 ## 🚀 Em Andamento / Foco Atual
 
+- [x] 🧾 **Controle Opcional dos 10% do Garçom por Mesa (`OperationsTab.jsx`, `Settings.jsx`, `Tables.jsx`)**:
+  - [x] Adicionado comportamento padrão em *Configurações > Operação & Salão* (`table_service_fee_default_included`: desmarcada por padrão para o cliente escolher incluir, ou sugerida/marcada podendo tirar).
+  - [x] Adicionado seletor em tempo real direto no resumo da conta da mesa em [[01 - 🗺️ Roadmap & Backlog|Tables.jsx]], recalculando na hora o total, saldo restante e divisão por pessoa.
+  - [x] Conferência impressa, pré-conta na tela, WhatsApp e fechamento de conta herdam a escolha da mesa, exibindo o total sem taxa de forma transparente quando a taxa estiver ativa e omitindo quando dispensada.
+
 - [x] 👀 **Modo Somente Visual vs Autoatendimento para QR Code das Mesas (`OperationsTab.jsx`, `Settings.jsx`, `Menu.jsx`, `Tables.jsx`)**:
   - [x] Adicionada a opção `QR Code das Mesas apenas para consulta (Somente Visual)` na última posição de *Configurações > Operação & Salão > Fluxo de Pedidos & Esteira de Expedição* ([[01 - 🗺️ Roadmap & Backlog|OperationsTab.jsx]] / [[01 - 🗺️ Roadmap & Backlog|Settings.jsx]]), salva em `tenants.payment_methods.table_qr_visual_only`.
   - [x] No cardápio com `?mesa=X` ([[01 - 🗺️ Roadmap & Backlog|Menu.jsx]]), removido o card *Atendimento no Salão*; quando o modo visual estiver ativo, oculta carrinho, botões de compra e bloqueia o modal ao clicar no produto, sem afetar Delivery/Retirada.

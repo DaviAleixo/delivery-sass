@@ -120,6 +120,7 @@ export default function SettingsPage() {
     pizza_pricing_rule: "highest_price",
     table_service_fee_enabled: false,
     table_service_fee_rate: 10,
+    table_service_fee_default_included: false,
     business_day_cutoff_time: "04:00",
     kanban_show_dine_in: false,
     table_qr_visual_only: false,
@@ -255,6 +256,7 @@ export default function SettingsPage() {
             pizza_pricing_rule: tenantData.pizza_pricing_rule || "highest_price",
             table_service_fee_enabled: tenantData.table_service_fee_enabled === true,
             table_service_fee_rate: Number(tenantData.table_service_fee_rate ?? 10),
+            table_service_fee_default_included: tenantData.table_service_fee_default_included === true || tenantData.payment_methods?.table_service_fee_default_included === true,
             business_day_cutoff_time: tenantData.business_day_cutoff_time || "04:00",
             kanban_show_dine_in: tenantData.kanban_show_dine_in !== undefined ? tenantData.kanban_show_dine_in === true : tenantData.payment_methods?.kanban_show_dine_in === true,
             table_qr_visual_only: tenantData.table_qr_visual_only === true || tenantData.payment_methods?.table_qr_visual_only === true,
@@ -379,7 +381,8 @@ export default function SettingsPage() {
     const currentTenantId = localStorage.getItem("current_tenant_id") || tenantDetails?.id || settingsId;
     if (isSupabaseConfigured() && supabase && currentTenantId) {
       try {
-        const payload = (field === "cashback_pdv_enabled" || field === "table_qr_visual_only")
+        const isPaymentMethodsOnlyField = field === "cashback_pdv_enabled" || field === "table_qr_visual_only" || field === "table_service_fee_default_included";
+        const payload = isPaymentMethodsOnlyField
           ? {
               ...(field === "cashback_pdv_enabled" ? { cashback_pdv_enabled: value } : {}),
               payment_methods: {
@@ -396,7 +399,7 @@ export default function SettingsPage() {
           console.warn("Falha no salvamento instantâneo via RPC:", rpcErr);
           await supabase.from("tenants").update({ ...payload, updated_date: new Date().toISOString() }).eq("id", currentTenantId);
         }
-        if (field === "cashback_pdv_enabled" || field === "table_qr_visual_only") {
+        if (isPaymentMethodsOnlyField) {
           setTenantDetails((prev) => prev ? {
             ...prev,
             ...(field === "cashback_pdv_enabled" ? { cashback_pdv_enabled: Boolean(value) } : {}),
@@ -1065,6 +1068,7 @@ export default function SettingsPage() {
             kds_show_pos: settings.kds_show_pos !== false,
             cashback_pdv_enabled: settings.cashback_pdv_enabled === true,
             table_qr_visual_only: settings.table_qr_visual_only === true,
+            table_service_fee_default_included: settings.table_service_fee_default_included === true,
           },
         };
 
