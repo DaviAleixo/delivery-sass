@@ -7,8 +7,8 @@
 ## 🚀 Em Andamento / Foco Atual
 
 - [x] 👀 **Modo Somente Visual vs Autoatendimento para QR Code das Mesas (`OperationsTab.jsx`, `Settings.jsx`, `Menu.jsx`, `Tables.jsx`)**:
-  - [x] Adicionada a opção `QR Code das Mesas apenas para consulta (Somente Visual)` em *Configurações > Operação & Salão* ([[01 - 🗺️ Roadmap & Backlog|OperationsTab.jsx]] / [[01 - 🗺️ Roadmap & Backlog|Settings.jsx]]), salva em `tenants.payment_methods.table_qr_visual_only`.
-  - [x] No cardápio com `?mesa=X` ([[01 - 🗺️ Roadmap & Backlog|Menu.jsx]]), quando o modo visual estiver ativo, oculta carrinho e botões de compra mantendo o banner da mesa com orientação para pedir ao garçom, sem afetar Delivery/Retirada.
+  - [x] Adicionada a opção `QR Code das Mesas apenas para consulta (Somente Visual)` na última posição de *Configurações > Operação & Salão > Fluxo de Pedidos & Esteira de Expedição* ([[01 - 🗺️ Roadmap & Backlog|OperationsTab.jsx]] / [[01 - 🗺️ Roadmap & Backlog|Settings.jsx]]), salva em `tenants.payment_methods.table_qr_visual_only`.
+  - [x] No cardápio com `?mesa=X` ([[01 - 🗺️ Roadmap & Backlog|Menu.jsx]]), removido o card *Atendimento no Salão*; quando o modo visual estiver ativo, oculta carrinho, botões de compra e bloqueia o modal ao clicar no produto, sem afetar Delivery/Retirada.
   - [x] Na impressão dos QR Codes das mesas ([[01 - 🗺️ Roadmap & Backlog|Tables.jsx]]), quando ativo, troca a frase *"Faça seu pedido diretamente da mesa sem esperar garçom!"* por *"Consulte nosso cardápio digital atualizado"*.
 
 - [x] 🔔 **Pedidos de QR Code da Mesa em `Pendente` com Alarme quando Kanban de Mesa estiver Ativo (`20261202_dine_in_qr_kanban_pending.sql`, `OperationsTab.jsx`)**:

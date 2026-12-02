@@ -569,6 +569,7 @@ export default function MenuPage() {
   };
 
   const handleProductClick = (product) => {
+    if (isVisualOnly) return;
     const matchedCat = findMatchingCategory(product, categories);
 
     if (matchedCat?.type === 'pizza') {
@@ -1329,30 +1330,6 @@ export default function MenuPage() {
           </div>
       </header>
 
-      {/* Banner de Mesa Conectada via QR Code */}
-      {salonMode !== 'showcase' && urlMesa && (
-        <div className="mt-3 container mx-auto px-4 max-w-6xl">
-          <div className="bg-emerald-50 border border-emerald-200 text-emerald-900 rounded-2xl p-3.5 flex items-center justify-between shadow-xs">
-            <div className="flex items-center gap-2.5">
-              <div className="w-9 h-9 rounded-xl bg-emerald-100 flex items-center justify-center shrink-0">
-                <Utensils className="w-5 h-5 text-emerald-800" />
-              </div>
-              <div>
-                <p className="text-[11px] font-black uppercase text-emerald-700">Atendimento no Salão</p>
-                <p className="text-sm font-bold text-stone-900">
-                  {isTableQrVisualOnly
-                    ? `Mesa ${urlMesa} • Cardápio para Consulta • Peça ao garçom`
-                    : `Você está na Mesa ${urlMesa}`}
-                </p>
-              </div>
-            </div>
-            <span className="text-[11px] bg-emerald-100 border border-emerald-200 text-emerald-800 px-3 py-1 rounded-xl font-bold">
-              {isTableQrVisualOnly ? "Somente Visual" : "QR Code Ativo"}
-            </span>
-          </div>
-        </div>
-      )}
-
       {/* Banner de Salão quando loja é mesa-only mas cliente abriu sem QR Code da mesa */}
       {!isVisualOnly && isTableOnly && !urlMesa && (
         <div className="mt-3 container mx-auto px-4 max-w-6xl">
@@ -1874,7 +1851,7 @@ export default function MenuPage() {
       {/* Modal de Confirmação Direta do Pedido na Mesa (Sem WhatsApp, Sem Stepper de Rastreio) */}
       {renderTableOrderConfirmedModal()}
       
-      {selectedProduct && (
+      {!isVisualOnly && selectedProduct && (
         <ProductDetailModal
           product={selectedProduct}
           complementGroups={(() => {
@@ -1908,7 +1885,7 @@ export default function MenuPage() {
         />
       )}
 
-      {selectedPizzaProduct && (() => {
+      {!isVisualOnly && selectedPizzaProduct && (() => {
         const matchedPizzaCategory = findMatchingCategory(selectedPizzaProduct, categories);
 
         const categoryFlavors = products.filter(p => {

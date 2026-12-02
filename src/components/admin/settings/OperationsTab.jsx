@@ -167,38 +167,6 @@ export default function OperationsTab({
               </div>
             </div>
 
-            {/* 1b. Modo do QR Code da Mesa (Autoatendimento vs Somente Visual) */}
-            <div className="p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
-              <div className="space-y-1 max-w-xl">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <span className="text-xs font-bold text-stone-900">
-                    QR Code das Mesas apenas para consulta (Somente Visual)
-                  </span>
-                  <Badge
-                    variant="outline"
-                    className={`text-[10px] font-semibold ${
-                      settings.table_qr_visual_only
-                        ? "bg-amber-50 text-amber-800 border-amber-200"
-                        : "bg-emerald-50 text-emerald-800 border-emerald-200"
-                    }`}
-                  >
-                    {settings.table_qr_visual_only ? "Somente Visual (Consulta)" : "Autoatendimento (Cliente Pede)"}
-                  </Badge>
-                </div>
-                <p className="text-[11px] text-stone-500 leading-relaxed">
-                  Quando ativado, quem lê o QR Code da mesa vê apenas os produtos e preços sem poder enviar pedido pelo celular, e os displays impressos não exibem a mensagem de fazer pedido pela mesa.
-                </p>
-              </div>
-
-              <div className="shrink-0 flex items-center">
-                <Switch
-                  checked={Boolean(settings.table_qr_visual_only)}
-                  onCheckedChange={(val) => onToggle("table_qr_visual_only", val)}
-                  className="data-[state=checked]:bg-emerald-700 cursor-pointer"
-                />
-              </div>
-            </div>
-
             {/* 2. Vendas do PDV Balcão no Kanban */}
             <div className="p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
               <div className="space-y-1 max-w-xl">
@@ -290,6 +258,38 @@ export default function OperationsTab({
                 <Switch
                   checked={settings.kds_show_pos !== false}
                   onCheckedChange={(val) => onToggle("kds_show_pos", val)}
+                  className="data-[state=checked]:bg-emerald-700 cursor-pointer"
+                />
+              </div>
+            </div>
+
+            {/* 5. Modo do QR Code da Mesa (Autoatendimento vs Somente Visual) */}
+            <div className="p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
+              <div className="space-y-1 max-w-xl">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="text-xs font-bold text-stone-900">
+                    QR Code das Mesas apenas para consulta (Somente Visual)
+                  </span>
+                  <Badge
+                    variant="outline"
+                    className={`text-[10px] font-semibold ${
+                      settings.table_qr_visual_only
+                        ? "bg-amber-50 text-amber-800 border-amber-200"
+                        : "bg-emerald-50 text-emerald-800 border-emerald-200"
+                    }`}
+                  >
+                    {settings.table_qr_visual_only ? "Somente Visual (Consulta)" : "Autoatendimento (Cliente Pede)"}
+                  </Badge>
+                </div>
+                <p className="text-[11px] text-stone-500 leading-relaxed">
+                  Quando ativado, quem lê o QR Code da mesa vê apenas os produtos e preços sem poder enviar pedido pelo celular, e os displays impressos não exibem a mensagem de fazer pedido pela mesa.
+                </p>
+              </div>
+
+              <div className="shrink-0 flex items-center">
+                <Switch
+                  checked={Boolean(settings.table_qr_visual_only)}
+                  onCheckedChange={(val) => onToggle("table_qr_visual_only", val)}
                   className="data-[state=checked]:bg-emerald-700 cursor-pointer"
                 />
               </div>
