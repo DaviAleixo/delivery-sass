@@ -1613,19 +1613,6 @@ export default function MenuPage() {
                   </p>
                 )}
               </div>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setActiveCategory(section.id);
-                  const el = document.getElementById("menu-categories-row");
-                  if (el) el.scrollIntoView({ behavior: "smooth" });
-                }}
-                className="text-xs font-bold text-[#046c4e] hover:underline flex items-center gap-0.5 cursor-pointer"
-              >
-                <span>Ver todos</span>
-                <ChevronRight className="w-3.5 h-3.5" />
-              </button>
             </div>
 
             {/* Componente Grande Card Branco Englobando os Produtos */}
