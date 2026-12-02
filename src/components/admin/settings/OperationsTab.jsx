@@ -154,7 +154,7 @@ export default function OperationsTab({
                   </Badge>
                 </div>
                 <p className="text-[11px] text-stone-500 leading-relaxed">
-                  Quando ativado, pedidos feitos pelo cliente no QR Code da mesa chegam em <strong>Pendente</strong> na tela de Pedidos tocando o alarme para você aceitar. Quando desativado, vão direto como <strong>Confirmado</strong> para a impressora do setor (Bar/Cozinha), KDS e comanda da mesa, sem misturar com o Delivery.
+                  Quando ativado, pedidos feitos pelo cliente no QR Code da mesa chegam em <strong>Pendente</strong> na tela de Pedidos tocando o alarme para você aceitar (pedidos lançados pela sua equipe no Painel/PDV já entram como <strong>Confirmado</strong>). Quando desativado, vão direto para a impressora do setor (Bar/Cozinha), KDS e comanda da mesa, sem misturar com o Delivery.
                 </p>
               </div>
 
