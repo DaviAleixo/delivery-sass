@@ -6,6 +6,10 @@
 
 ## 🚀 Em Andamento / Foco Atual
 
+- [x] 🔐 **Cashback Exclusivo para Clientes Cadastrados no Checkout e no Banco (`OrderModal.jsx`, `Menu.jsx`, `20261201_cashback_require_account.sql`)**:
+  - [x] Atualizado [[01 - 🗺️ Roadmap & Backlog|OrderModal.jsx]] para exibir a tag `Clientes Cadastrados`, explicar que o cashback exige conta e oferecer botão direto **"Entrar ou Criar Conta com WhatsApp"** (no card de Cashback e no resumo de valores) sem perder o carrinho.
+  - [x] Atualizada a RPC `create_public_order` ([20261201_cashback_require_account.sql](file:///c:/Users/Davi/Projetos/PedeMuleke/supabase/migrations/20261201_cashback_require_account.sql)) diretamente no banco de produção (`jqwtnzdsaivbjudvjhld`) para exigir `p_customer_authenticated = true` (ou `auth.uid() IS NOT NULL`) antes de debitar ou creditar cashback.
+
 - [x] 🗺️ **Catálogo de Bairros por Cidade no Supabase & Limpeza de Duplicatas (`20261201_city_neighborhoods_catalog.sql`, `cityNeighborhoods.js`)**:
   - [x] Criada tabela `public.city_neighborhoods` e RPCs `get_city_neighborhoods` / `save_city_neighborhoods` com seed curado de Conselheiro Lafaiete, Congonhas e Ouro Branco (removidos registros inexistentes `"Amigo"`, `"Buena Vista"` e duplicatas `"Residencial ..."`).
   - [x] Atualizado [[01 - 🗺️ Roadmap & Backlog|cityNeighborhoods.js]] para consultar primeiro o Supabase, filtrar Overpass por UF (`ISO3166-2`) e município (`admin_level=8`), validar cidade no fallback Nominatim, aplicar deduplicação normalizada (sem acento/case/prefixo `"Bairro "`), limpar ruídos e salvar automaticamente novas cidades no banco.

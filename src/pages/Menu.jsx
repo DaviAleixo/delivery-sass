@@ -794,6 +794,7 @@ export default function MenuPage() {
           p_change_for: orderData.change_for ? String(orderData.change_for) : null,
           p_customer_email: orderData.customer_email || orderData.user_email || null,
           p_order_id: deterministicOrderId || null,
+          p_customer_authenticated: Boolean(orderData.customer_authenticated),
         });
 
         if (rpcOrderErr || !rpcOrder?.success) {

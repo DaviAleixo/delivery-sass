@@ -561,6 +561,7 @@ export default function OrderModal({
 
   const isDineIn = orderType === 'dine_in';
   const isTakeaway = orderType === 'takeaway';
+  const isCustomerLoggedIn = Boolean(user && user.id);
 
   const freeThreshold = deliveryRules?.free_delivery_threshold ? Number(deliveryRules.free_delivery_threshold) : null;
   const isFreeDeliveryEligible = freeThreshold && subtotal >= freeThreshold && !isDeliveryBlocked;
@@ -587,6 +588,11 @@ export default function OrderModal({
   const missingForMinOrder = Math.max(0, numericMinOrder - subtotal);
 
   useEffect(() => {
+    if (!isCustomerLoggedIn) {
+      setCashbackWallet(null);
+      setUseCashback(false);
+      return;
+    }
     const rawPhone = customerData.customer_phone || user?.phone;
     if (rawPhone && isCashbackActive && isOpen) {
       const clean = String(rawPhone).replace(/\D/g, "");
@@ -597,7 +603,7 @@ export default function OrderModal({
       setCashbackWallet(null);
       setUseCashback(false);
     }
-  }, [customerData.customer_phone, user?.phone, isCashbackActive, isOpen]);
+  }, [isCustomerLoggedIn, customerData.customer_phone, user?.phone, isCashbackActive, isOpen]);
 
   useEffect(() => {
     const loadUser = async () => {
@@ -952,8 +958,9 @@ export default function OrderModal({
       order_type: isTakeaway ? 'pickup' : (isDineIn ? 'dine_in' : 'delivery'),
       table_number: isTakeaway ? 'Balcão' : (isDineIn ? formattedTable : null),
       delivery_neighborhood: orderType === 'delivery' ? getCustomerNeighborhood() : null,
-      use_cashback: !isDineIn && useCashback && effectiveCashbackDiscount > 0,
-      cashback_discount: !isDineIn && useCashback ? effectiveCashbackDiscount : 0,
+      use_cashback: isCustomerLoggedIn && !isDineIn && useCashback && effectiveCashbackDiscount > 0,
+      cashback_discount: isCustomerLoggedIn && !isDineIn && useCashback ? effectiveCashbackDiscount : 0,
+      customer_authenticated: isCustomerLoggedIn,
     };
 
     // Validação com Schema Zod
@@ -2132,7 +2139,11 @@ export default function OrderModal({
                           Cashback da Loja
                         </span>
                       </div>
-                      {availableCashbackBalance > 0 ? (
+                      {!isCustomerLoggedIn ? (
+                        <span className="text-[10px] font-semibold text-stone-500 bg-stone-100 border border-stone-200/90 px-2 py-0.5 rounded-full">
+                          Clientes Cadastrados
+                        </span>
+                      ) : availableCashbackBalance > 0 ? (
                         <span className="text-[10px] font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
                           Saldo Disponível
                         </span>
@@ -2143,7 +2154,33 @@ export default function OrderModal({
                       )}
                     </div>
 
-                    {isLoadingCashback ? (
+                    {!isCustomerLoggedIn ? (
+                      <div className="rounded-xl bg-emerald-50/70 border border-emerald-200/80 p-3.5 space-y-2.5">
+                        <div className="flex items-start gap-2 text-xs text-emerald-950">
+                          <Sparkles className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                          <span className="leading-relaxed">
+                            O cashback é exclusivo para clientes com conta. Entre ou crie sua conta pelo WhatsApp para ganhar{" "}
+                            <strong>
+                              R$ {((Math.max(0, subtotal - discountAmount) * cashbackRate) / 100).toFixed(2).replace('.', ',')} ({cashbackRate}%)
+                            </strong>{" "}
+                            nesta compra e usar seu saldo!
+                          </span>
+                        </div>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => {
+                            setAuthModalTitle("Liberar Cashback da Loja");
+                            setShowAuthModal(true);
+                          }}
+                          className="w-full h-9 rounded-xl border-emerald-300 bg-white hover:bg-emerald-50 text-[#047857] font-bold text-xs cursor-pointer flex items-center justify-center gap-1.5"
+                        >
+                          <PhoneCall className="w-3.5 h-3.5" />
+                          <span>Entrar ou Criar Conta com WhatsApp</span>
+                        </Button>
+                      </div>
+                    ) : isLoadingCashback ? (
                       <div className="flex items-center gap-2 text-xs text-stone-500 py-2">
                         <Loader2 className="w-3.5 h-3.5 animate-spin text-emerald-600" />
                         <span>Verificando saldo de cashback...</span>
@@ -2356,10 +2393,30 @@ export default function OrderModal({
 
                     {isCashbackActive && !isDineIn && finalTotal > 0 && (
                       <div className="pt-2">
-                        <div className="flex items-center gap-1.5 text-[11px] text-emerald-800 bg-emerald-50/80 border border-emerald-200/70 rounded-xl px-2.5 py-1.5 font-medium">
-                          <Sparkles className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                          <span>Você acumulará <strong>R$ {((Math.max(0, subtotal - discountAmount - effectiveCashbackDiscount) * cashbackRate) / 100).toFixed(2).replace('.', ',')}</strong> ({cashbackRate}%) nesta compra!</span>
-                        </div>
+                        {isCustomerLoggedIn ? (
+                          <div className="flex items-center gap-1.5 text-[11px] text-emerald-800 bg-emerald-50/80 border border-emerald-200/70 rounded-xl px-2.5 py-1.5 font-medium">
+                            <Sparkles className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                            <span>Você acumulará <strong>R$ {((Math.max(0, subtotal - discountAmount - effectiveCashbackDiscount) * cashbackRate) / 100).toFixed(2).replace('.', ',')}</strong> ({cashbackRate}%) nesta compra!</span>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setAuthModalTitle("Liberar Cashback da Loja");
+                              setShowAuthModal(true);
+                            }}
+                            className="w-full text-left flex items-center justify-between gap-2 text-[11px] text-amber-900 bg-amber-50/80 border border-amber-200/80 hover:bg-amber-100/70 rounded-xl px-2.5 py-2 font-medium transition-colors cursor-pointer"
+                          >
+                            <span className="flex items-center gap-1.5">
+                              <Sparkles className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                              <span>
+                                Entre na sua conta para acumular{" "}
+                                <strong>R$ {((Math.max(0, subtotal - discountAmount) * cashbackRate) / 100).toFixed(2).replace('.', ',')} ({cashbackRate}%)</strong> nesta compra
+                              </span>
+                            </span>
+                            <span className="font-bold text-[#047857] shrink-0 underline">Entrar</span>
+                          </button>
+                        )}
                       </div>
                     )}
                   </div>
