@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { CurrencyInput } from "@/components/ui/CurrencyInput";
 import { parseBRLToNumber } from "@/utils/moneyMask";
-import { Plus, Trash2, Check, Layers, Loader2, Sparkles } from "lucide-react";
+import { Plus, Trash2, Check, Layers, Loader2, Sparkles, Pizza } from "lucide-react";
 
 /**
  * QuickComplementModal
@@ -20,6 +20,7 @@ export default function QuickComplementModal({ open, onOpenChange, onSuccess, ex
     name: "",
     description: "",
     is_size_selector: true, // Escolha Única por padrão (o caso mais comum para sabores, tamanhos e tipos)
+    is_pizza_crust: false,
     min_quantity: 1,
     max_quantity: 1,
     required: true,
@@ -35,6 +36,7 @@ export default function QuickComplementModal({ open, onOpenChange, onSuccess, ex
       name: "",
       description: "",
       is_size_selector: true,
+      is_pizza_crust: false,
       min_quantity: 1,
       max_quantity: 1,
       required: true,
@@ -101,7 +103,7 @@ export default function QuickComplementModal({ open, onOpenChange, onSuccess, ex
         free_quantity: 0,
         required: isSize ? true : Boolean(parseInt(groupData.min_quantity) > 0 || groupData.required),
         active: true,
-        is_pizza_crust: false,
+        is_pizza_crust: isSize ? false : Boolean(groupData.is_pizza_crust),
         order_index: existingGroupsCount + 1,
       };
 
@@ -203,7 +205,7 @@ export default function QuickComplementModal({ open, onOpenChange, onSuccess, ex
               <Label className="text-xs font-semibold text-stone-700 block">
                 Como o cliente escolhe? *
               </Label>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                 {/* Tipo 1: Escolha Única */}
                 <button
                   type="button"
@@ -211,13 +213,14 @@ export default function QuickComplementModal({ open, onOpenChange, onSuccess, ex
                     setGroupData((prev) => ({
                       ...prev,
                       is_size_selector: true,
+                      is_pizza_crust: false,
                       min_quantity: 1,
                       max_quantity: 1,
                       required: true,
                     }))
                   }
                   className={`p-3 rounded-xl border text-left transition-all cursor-pointer flex flex-col justify-between ${
-                    groupData.is_size_selector
+                    groupData.is_size_selector && !groupData.is_pizza_crust
                       ? "border-[#047857] bg-emerald-50/30 ring-1 ring-[#047857] shadow-2xs"
                       : "border-stone-200 bg-white hover:border-stone-300"
                   }`}
@@ -226,7 +229,7 @@ export default function QuickComplementModal({ open, onOpenChange, onSuccess, ex
                     <span className="font-bold text-xs text-stone-900 flex items-center gap-1.5">
                       <span className="text-xs">🔘</span> Escolha Única
                     </span>
-                    {groupData.is_size_selector && <Check className="w-3.5 h-3.5 text-[#047857]" />}
+                    {groupData.is_size_selector && !groupData.is_pizza_crust && <Check className="w-3.5 h-3.5 text-[#047857]" />}
                   </div>
                   <p className="text-[11px] text-stone-500 leading-snug">
                     O cliente é obrigado a escolher exatamente 1 opção (ex: Sabor, Ponto da Carne, Coca Normal ou Zero).
@@ -240,13 +243,14 @@ export default function QuickComplementModal({ open, onOpenChange, onSuccess, ex
                     setGroupData((prev) => ({
                       ...prev,
                       is_size_selector: false,
+                      is_pizza_crust: false,
                       min_quantity: 0,
                       max_quantity: 5,
                       required: false,
                     }))
                   }
                   className={`p-3 rounded-xl border text-left transition-all cursor-pointer flex flex-col justify-between ${
-                    !groupData.is_size_selector
+                    !groupData.is_size_selector && !groupData.is_pizza_crust
                       ? "border-[#047857] bg-emerald-50/30 ring-1 ring-[#047857] shadow-2xs"
                       : "border-stone-200 bg-white hover:border-stone-300"
                   }`}
@@ -255,10 +259,41 @@ export default function QuickComplementModal({ open, onOpenChange, onSuccess, ex
                     <span className="font-bold text-xs text-stone-900 flex items-center gap-1.5">
                       <span className="text-xs">➕</span> Múltipla Escolha
                     </span>
-                    {!groupData.is_size_selector && <Check className="w-3.5 h-3.5 text-[#047857]" />}
+                    {!groupData.is_size_selector && !groupData.is_pizza_crust && <Check className="w-3.5 h-3.5 text-[#047857]" />}
                   </div>
                   <p className="text-[11px] text-stone-500 leading-snug">
                     O cliente pode escolher vários itens adicionais ou nenhum (ex: Bacon extra, Queijo, Molho especial).
+                  </p>
+                </button>
+
+                {/* Tipo 3: Pizza Inteira */}
+                <button
+                  type="button"
+                  onClick={() =>
+                    setGroupData((prev) => ({
+                      ...prev,
+                      is_size_selector: false,
+                      is_pizza_crust: true,
+                      min_quantity: 0,
+                      max_quantity: 1,
+                      required: false,
+                    }))
+                  }
+                  className={`p-3 rounded-xl border text-left transition-all cursor-pointer flex flex-col justify-between ${
+                    groupData.is_pizza_crust
+                      ? "border-[#047857] bg-emerald-50/30 ring-1 ring-[#047857] shadow-2xs"
+                      : "border-stone-200 bg-white hover:border-stone-300"
+                  }`}
+                >
+                  <div className="flex items-center justify-between w-full mb-1">
+                    <span className="font-bold text-xs text-stone-900 flex items-center gap-1.5">
+                      <Pizza className={`w-3.5 h-3.5 ${groupData.is_pizza_crust ? "text-[#047857]" : "text-stone-400"}`} />
+                      Pizza Inteira
+                    </span>
+                    {groupData.is_pizza_crust && <Check className="w-3.5 h-3.5 text-[#047857]" />}
+                  </div>
+                  <p className="text-[11px] text-stone-500 leading-snug">
+                    Bordas recheadas e tipos de massa para o disco todo.
                   </p>
                 </button>
               </div>
