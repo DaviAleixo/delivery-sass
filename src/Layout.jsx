@@ -1,12 +1,16 @@
 import React from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { createPageUrl } from "@/utils";
-import { LayoutDashboard, Package, ShoppingBag, Settings, LogOut, Image as ImageIcon, Tag, BarChart, Folder, Users, Monitor, Layers, Flame, Lock, CreditCard, ExternalLink, RefreshCw, Bike, ChevronRight, ChevronDown, UtensilsCrossed, Wallet, CircleDollarSign } from "lucide-react";
+import { LayoutDashboard, Package, ShoppingBag, Settings, LogOut, Image as ImageIcon, Tag, BarChart, Folder, Users, Monitor, Layers, Flame, Lock, CreditCard, ExternalLink, RefreshCw, Bike, ChevronRight, ChevronDown, UtensilsCrossed, Wallet, CircleDollarSign, Sparkles, Loader2 } from "lucide-react";
 import { Settings as SettingsEntity } from "@/entities/Settings";
 import { supabase, isSupabaseConfigured } from "@/lib/supabase";
 import { isRealtimeChannelActive } from "@/lib/realtimeHub";
 import { useAuth } from "@/lib/AuthContext";
 import { getStoreStatusInfo } from "@/utils/storeStatus";
+import { createSelfAsaasSubscription } from "@/services/asaasService";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
 import PrinterNavbarControl from "@/components/admin/PrinterNavbarControl";
 import FirstLoginContractModal from "@/components/admin/FirstLoginContractModal";
 import {
@@ -146,6 +150,11 @@ export default function Layout({ children, currentPageName }) {
   const [settings, setSettings] = React.useState(null);
   const [isCheckingAuth, setIsCheckingAuth] = React.useState(true);
   const [pendingOrdersCount, setPendingOrdersCount] = React.useState(0);
+  const [showBillingModal, setShowBillingModal] = React.useState(false);
+  const [billingCpfCnpj, setBillingCpfCnpj] = React.useState("");
+  const [isGeneratingBilling, setIsGeneratingBilling] = React.useState(false);
+  const [billingError, setBillingError] = React.useState("");
+  const [generatedPayLink, setGeneratedPayLink] = React.useState("");
   
   const knownPendingIds = React.useRef(new Set());
   const isFirstLoad = React.useRef(true);
@@ -511,7 +520,11 @@ export default function Layout({ children, currentPageName }) {
       if (isSupabaseConfigured() && supabase) {
         const { data: { session } } = await supabase.auth.getSession();
         const tenantTable = session?.user ? "tenants" : "tenants_public";
-        let query = supabase.from(tenantTable).select("id, name, slug, plan, salon_mode, logo_url, banner_url, opening_time, closing_time, open_days, phone, address, whatsapp, instagram, delivery_fee, min_order_value, delivery_fee_type, delivery_neighborhoods, delivery_unlisted_policy, delivery_fallback_fee, free_delivery_threshold, address_city, address_state, address_neighborhood, cep, manual_store_open, manual_override_date, accepts_dine_in, accepts_delivery, accepts_takeaway");
+        const baseFields = "id, name, slug, plan, salon_mode, logo_url, banner_url, opening_time, closing_time, open_days, phone, address, whatsapp, instagram, delivery_fee, min_order_value, delivery_fee_type, delivery_neighborhoods, delivery_unlisted_policy, delivery_fallback_fee, free_delivery_threshold, address_city, address_state, address_neighborhood, cep, manual_store_open, manual_override_date, accepts_dine_in, accepts_delivery, accepts_takeaway";
+        const selectFields = tenantTable === "tenants"
+          ? `${baseFields}, is_active, subscription_status, next_due_date, payment_link, monthly_price, cpf_cnpj, asaas_subscription_id`
+          : baseFields;
+        let query = supabase.from(tenantTable).select(selectFields);
         if (targetSlug) {
           const isNumeric = /^\d+$/.test(targetSlug);
           if (isNumeric) {
@@ -660,11 +673,77 @@ export default function Layout({ children, currentPageName }) {
     }
   }
 
+  const existingPayLink = generatedPayLink || (
+    /^https?:\/\//i.test(String(settings?.payment_link || "").trim())
+      ? String(settings.payment_link).trim()
+      : ""
+  );
+
+  const isTrialPending = Boolean(
+    settings &&
+    user?.role !== "super_admin" &&
+    settings.next_due_date &&
+    settings.subscription_status !== "ACTIVE" &&
+    settings.subscription_status !== "active"
+  );
+
+  let trialDaysLeft = null;
+  if (isTrialPending && settings?.next_due_date) {
+    try {
+      const dueEnd = new Date(settings.next_due_date + "T23:59:59").getTime();
+      trialDaysLeft = Math.max(0, Math.ceil((dueEnd - Date.now()) / (1000 * 60 * 60 * 24)));
+    } catch (_e) {}
+  }
+
+  const resolvedMonthlyPrice = Number(settings?.monthly_price) > 0 ? Number(settings.monthly_price) : 199.90;
+
+  const handleSelfSubscribe = async (e) => {
+    if (e?.preventDefault) e.preventDefault();
+    setBillingError("");
+
+    if (existingPayLink) {
+      window.open(existingPayLink, "_blank", "noopener,noreferrer");
+      return;
+    }
+
+    const cleanDoc = String(billingCpfCnpj || settings?.cpf_cnpj || "").replace(/\D/g, "");
+    if (cleanDoc.length !== 11 && cleanDoc.length !== 14) {
+      setBillingError("Informe um CPF (11 dígitos) ou CNPJ (14 dígitos) válido para emitir a cobrança.");
+      return;
+    }
+
+    setIsGeneratingBilling(true);
+    try {
+      const res = await createSelfAsaasSubscription({
+        tenantId: settings?.id || user?.tenant_id,
+        cpfCnpj: cleanDoc,
+      });
+
+      if (!res.success || !res.paymentLink) {
+        setBillingError(res.error || "Não foi possível gerar o link de pagamento agora.");
+        return;
+      }
+
+      setGeneratedPayLink(res.paymentLink);
+      setSettings((prev) => prev ? {
+        ...prev,
+        cpf_cnpj: cleanDoc,
+        payment_link: res.paymentLink,
+        asaas_subscription_id: res.subscriptionId,
+        asaas_customer_id: res.customerId,
+      } : prev);
+
+      sonnerToast.success("Link de pagamento gerado! Abrindo checkout do Asaas...");
+      window.open(res.paymentLink, "_blank", "noopener,noreferrer");
+    } catch (_err) {
+      setBillingError("Erro ao conectar com o Asaas. Tente novamente.");
+    } finally {
+      setIsGeneratingBilling(false);
+    }
+  };
+
   if (isTenantSuspended) {
-    const rawPayLink = settings?.payment_link || "";
-    const paymentLink = /^https?:\/\//i.test(String(rawPayLink).trim())
-      ? String(rawPayLink).trim()
-      : "";
+    const paymentLink = existingPayLink;
     return (
       <div className="min-h-screen bg-slate-950 text-slate-100 flex items-center justify-center p-4">
         <div className="max-w-md w-full bg-slate-900 border border-rose-900/60 rounded-3xl p-8 text-center shadow-2xl space-y-5">
@@ -678,29 +757,79 @@ export default function Layout({ children, currentPageName }) {
             </p>
           </div>
           <p className="text-sm text-slate-300 leading-relaxed">
-            O acesso a este painel e o cardápio público foram pausados temporariamente. Para reativar seu sistema instantaneamente, realize o pagamento da sua fatura no Asaas.
+            Seu período gratuito encerrou ou há uma fatura pendente. Realize o pagamento de{" "}
+            <strong className="text-white">R$ {resolvedMonthlyPrice.toFixed(2).replace(".", ",")}/mês</strong>{" "}
+            no Asaas para liberar o painel e o cardápio na hora.
           </p>
-          <div className="space-y-2.5 pt-2">
-            <a
-              href={paymentLink}
-              target="_blank"
-              rel="noreferrer"
-              className="w-full flex items-center justify-center gap-2 bg-gradient-to-r from-rose-600 to-amber-600 hover:from-rose-500 hover:to-amber-500 text-white font-extrabold text-sm py-3.5 px-6 rounded-2xl shadow-lg transition-all"
-            >
-              <CreditCard className="w-4 h-4" />
-              Pagar Fatura no Asaas (PIX / Cartão)
-              <ExternalLink className="w-4 h-4 ml-1" />
-            </a>
 
-            <button
-              type="button"
-              onClick={() => window.location.reload()}
-              className="w-full flex items-center justify-center gap-2 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold py-3 px-4 rounded-xl border border-slate-700 transition-colors cursor-pointer"
-            >
-              <RefreshCw className="w-3.5 h-3.5" />
-              Já realizei o pagamento (Reativar Agora)
-            </button>
-          </div>
+          {paymentLink ? (
+            <div className="space-y-2.5 pt-2">
+              <a
+                href={paymentLink}
+                target="_blank"
+                rel="noreferrer"
+                className="w-full flex items-center justify-center gap-2 bg-gradient-to-r from-rose-600 to-amber-600 hover:from-rose-500 hover:to-amber-500 text-white font-extrabold text-sm py-3.5 px-6 rounded-2xl shadow-lg transition-all"
+              >
+                <CreditCard className="w-4 h-4" />
+                Pagar Fatura no Asaas (PIX / Cartão)
+                <ExternalLink className="w-4 h-4 ml-1" />
+              </a>
+
+              <button
+                type="button"
+                onClick={() => window.location.reload()}
+                className="w-full flex items-center justify-center gap-2 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold py-3 px-4 rounded-xl border border-slate-700 transition-colors cursor-pointer"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                Já realizei o pagamento (Reativar Agora)
+              </button>
+            </div>
+          ) : (
+            <form onSubmit={handleSelfSubscribe} className="space-y-3 pt-1 text-left">
+              {billingError && (
+                <p className="text-xs text-rose-300 bg-rose-950/70 border border-rose-800/70 rounded-xl px-3 py-2">
+                  {billingError}
+                </p>
+              )}
+              <div>
+                <label className="text-[11px] font-bold text-slate-300 block mb-1">
+                  CPF ou CNPJ do responsável (para emissão no Asaas)
+                </label>
+                <Input
+                  type="text"
+                  placeholder="Somente números (11 ou 14 dígitos)"
+                  value={billingCpfCnpj}
+                  onChange={(e) => setBillingCpfCnpj(e.target.value)}
+                  className="bg-slate-950 border-slate-700 text-white placeholder:text-slate-500 h-11 rounded-xl text-sm"
+                  required
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={isGeneratingBilling}
+                className="w-full flex items-center justify-center gap-2 bg-gradient-to-r from-emerald-600 to-emerald-500 hover:from-emerald-500 hover:to-emerald-400 text-white font-extrabold text-sm py-3.5 px-6 rounded-2xl shadow-lg transition-all cursor-pointer disabled:opacity-60"
+              >
+                {isGeneratingBilling ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <CreditCard className="w-4 h-4" />
+                )}
+                <span>
+                  {isGeneratingBilling
+                    ? "Gerando pagamento no Asaas..."
+                    : `Ativar Plano Agora (R$ ${resolvedMonthlyPrice.toFixed(2).replace(".", ",")}/mês)`}
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => window.location.reload()}
+                className="w-full flex items-center justify-center gap-2 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold py-2.5 px-4 rounded-xl border border-slate-700 transition-colors cursor-pointer"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                Já realizei o pagamento (Reativar Agora)
+              </button>
+            </form>
+          )}
 
           <div className="pt-4 border-t border-slate-800">
             <button
@@ -972,11 +1101,108 @@ export default function Layout({ children, currentPageName }) {
               </div>
             </header>
 
+            {isTrialPending && (
+              <div className="bg-gradient-to-r from-emerald-700 via-emerald-600 to-teal-600 text-white px-4 py-2 flex flex-wrap items-center justify-between gap-2 text-xs shadow-xs shrink-0">
+                <div className="flex items-center gap-2 font-medium">
+                  <Sparkles className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                  <span>
+                    <strong>Período de teste grátis:</strong>{" "}
+                    {trialDaysLeft === 0
+                      ? "encerra hoje"
+                      : `restam ${trialDaysLeft} ${trialDaysLeft === 1 ? "dia" : "dias"}`}{" "}
+                    • Plano Mensal <strong>R$ {resolvedMonthlyPrice.toFixed(2).replace(".", ",")}/mês</strong>
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (existingPayLink) {
+                      window.open(existingPayLink, "_blank", "noopener,noreferrer");
+                    } else {
+                      setBillingError("");
+                      setBillingCpfCnpj(settings?.cpf_cnpj || "");
+                      setShowBillingModal(true);
+                    }
+                  }}
+                  className="bg-white text-emerald-800 hover:bg-emerald-50 font-bold px-3 py-1 rounded-lg text-[11px] flex items-center gap-1.5 shadow-2xs transition-colors cursor-pointer"
+                >
+                  <CreditCard className="w-3.5 h-3.5" />
+                  <span>{existingPayLink ? "Pagar Fatura (PIX / Cartão)" : "Ativar Plano Agora"}</span>
+                </button>
+              </div>
+            )}
+
             <div className={cn("flex-1 min-w-0", isAppLikePage ? "min-h-0 overflow-hidden flex flex-col" : "")}>
               {children}
             </div>
           </main>
         </div>
+
+        <Dialog open={showBillingModal} onOpenChange={setShowBillingModal}>
+          <DialogContent className="sm:max-w-md rounded-2xl bg-white p-6">
+            <DialogHeader>
+              <DialogTitle className="text-lg font-black text-stone-900 flex items-center gap-2">
+                <CreditCard className="w-5 h-5 text-emerald-700" />
+                Ativar Assinatura Mensal
+              </DialogTitle>
+              <DialogDescription className="text-xs text-stone-500">
+                Plano completo por <strong>R$ {resolvedMonthlyPrice.toFixed(2).replace(".", ",")}/mês</strong> (PIX, Cartão ou Boleto via Asaas). Assim que o pagamento for confirmado, sua loja continua ativa sem interrupção.
+              </DialogDescription>
+            </DialogHeader>
+
+            {existingPayLink ? (
+              <div className="space-y-3 pt-2">
+                <a
+                  href={existingPayLink}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="w-full flex items-center justify-center gap-2 bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-sm py-3 px-4 rounded-xl transition-colors"
+                >
+                  <span>Abrir Checkout do Asaas</span>
+                  <ExternalLink className="w-4 h-4" />
+                </a>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => window.location.reload()}
+                  className="w-full rounded-xl text-xs font-semibold cursor-pointer"
+                >
+                  <RefreshCw className="w-3.5 h-3.5 mr-1.5" />
+                  Já paguei (Atualizar Status)
+                </Button>
+              </div>
+            ) : (
+              <form onSubmit={handleSelfSubscribe} className="space-y-3 pt-2">
+                {billingError && (
+                  <p className="text-xs text-rose-700 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2 font-medium">
+                    {billingError}
+                  </p>
+                )}
+                <div className="space-y-1.5">
+                  <label className="text-xs font-bold text-stone-700 block">
+                    CPF ou CNPJ do responsável *
+                  </label>
+                  <Input
+                    type="text"
+                    placeholder="Somente números (11 ou 14 dígitos)"
+                    value={billingCpfCnpj}
+                    onChange={(e) => setBillingCpfCnpj(e.target.value)}
+                    className="h-10 rounded-xl text-sm"
+                    required
+                  />
+                </div>
+                <Button
+                  type="submit"
+                  disabled={isGeneratingBilling}
+                  className="w-full h-11 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-sm cursor-pointer"
+                >
+                  {isGeneratingBilling ? "Gerando link no Asaas..." : "Gerar Link de Pagamento (PIX / Cartão)"}
+                </Button>
+              </form>
+            )}
+          </DialogContent>
+        </Dialog>
+
         <FirstLoginContractModal
           user={user}
           tenantId={settings?.tenant_id || user?.tenant_id}

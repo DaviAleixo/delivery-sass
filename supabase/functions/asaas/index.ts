@@ -353,6 +353,154 @@ serve(async (req: Request) => {
       });
     }
 
+    // 2B. AUTO-ASSINATURA PELO PRÓPRIO LOJISTA (Trial / Tela de Bloqueio)
+    if (action === "self_subscribe") {
+      const member = await requireSuperAdminOrTenantAdmin(req, supabase, false);
+      const targetTenantId = member.role === "super_admin" ? (body.tenantId || member.tenant_id) : member.tenant_id;
+      if (!targetTenantId) {
+        return new Response(JSON.stringify({ error: "Loja não identificada para assinatura." }), {
+          status: 400,
+          headers: { ...corsHeaders, "Content-Type": "application/json" }
+        });
+      }
+
+      const cleanCpfCnpj = String(body.cpfCnpj || "").replace(/\D/g, "");
+      if (cleanCpfCnpj.length !== 11 && cleanCpfCnpj.length !== 14) {
+        return new Response(JSON.stringify({ error: "Informe um CPF (11 dígitos) ou CNPJ (14 dígitos) válido." }), {
+          status: 400,
+          headers: { ...corsHeaders, "Content-Type": "application/json" }
+        });
+      }
+
+      if (!asaasApiKey) {
+        return new Response(JSON.stringify({ error: "Chave ASAAS_API_KEY não configurada no Supabase" }), {
+          status: 500,
+          headers: { ...corsHeaders, "Content-Type": "application/json" }
+        });
+      }
+
+      const { data: tenantRow, error: tenantErr } = await supabase
+        .from("tenants")
+        .select("id, name, email, phone, whatsapp, monthly_price, asaas_customer_id, asaas_subscription_id, payment_link, next_due_date")
+        .eq("id", targetTenantId)
+        .maybeSingle();
+
+      if (tenantErr || !tenantRow) {
+        return new Response(JSON.stringify({ error: "Estabelecimento não encontrado." }), {
+          status: 404,
+          headers: { ...corsHeaders, "Content-Type": "application/json" }
+        });
+      }
+
+      // Se já existe assinatura e link válido, apenas retorna o link existente
+      if (tenantRow.asaas_subscription_id && tenantRow.payment_link && /^https?:\/\//i.test(tenantRow.payment_link)) {
+        return new Response(JSON.stringify({
+          success: true,
+          customerId: tenantRow.asaas_customer_id,
+          subscriptionId: tenantRow.asaas_subscription_id,
+          paymentLink: tenantRow.payment_link,
+          nextDueDate: tenantRow.next_due_date,
+          value: Number(tenantRow.monthly_price) > 0 ? Number(tenantRow.monthly_price) : 199.90
+        }), {
+          headers: { ...corsHeaders, "Content-Type": "application/json" }
+        });
+      }
+
+      const val = Number(tenantRow.monthly_price) > 0 ? Number(tenantRow.monthly_price) : 199.90;
+      const cleanPhone = String(tenantRow.whatsapp || tenantRow.phone || "").replace(/\D/g, "");
+      const cleanEmail = String(tenantRow.email || "").trim().toLowerCase();
+
+      let customerId = tenantRow.asaas_customer_id || "";
+      if (!customerId) {
+        const customerPayload: any = {
+          name: tenantRow.name || "Restaurante Parceiro",
+          email: cleanEmail || "financeiro@restaurante.com",
+          cpfCnpj: cleanCpfCnpj,
+          notificationDisabled: false
+        };
+        if (cleanPhone) {
+          customerPayload.phone = cleanPhone;
+          customerPayload.mobilePhone = cleanPhone;
+        }
+
+        const custRes = await fetch(`${asaasBaseUrl}/customers`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "access_token": asaasApiKey },
+          body: JSON.stringify(customerPayload)
+        });
+        const custData = await custRes.json();
+        if (!custRes.ok) {
+          return new Response(JSON.stringify({
+            error: custData.errors?.[0]?.description || custData.message || "Erro ao cadastrar cliente no Asaas"
+          }), {
+            status: 400,
+            headers: { ...corsHeaders, "Content-Type": "application/json" }
+          });
+        }
+        customerId = custData.id;
+      }
+
+      const todayStr = new Date().toISOString().split("T")[0];
+      const subRes = await fetch(`${asaasBaseUrl}/subscriptions`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "access_token": asaasApiKey },
+        body: JSON.stringify({
+          customer: customerId,
+          billingType: "UNDEFINED",
+          value: val,
+          nextDueDate: todayStr,
+          cycle: "MONTHLY",
+          description: `Mensalidade PedeMuleke - ${tenantRow.name || "Restaurante"}`
+        })
+      });
+
+      const subData = await subRes.json();
+      if (!subRes.ok) {
+        return new Response(JSON.stringify({
+          error: subData.errors?.[0]?.description || subData.message || "Erro ao criar assinatura no Asaas"
+        }), {
+          status: 400,
+          headers: { ...corsHeaders, "Content-Type": "application/json" }
+        });
+      }
+
+      const subscriptionId = subData.id;
+      let paymentLink = "";
+      try {
+        const payRes = await fetch(`${asaasBaseUrl}/subscriptions/${subscriptionId}/payments`, {
+          headers: { "access_token": asaasApiKey }
+        });
+        const payData = await payRes.json();
+        if (payData?.data && payData.data.length > 0) {
+          paymentLink = payData.data[0].invoiceUrl || payData.data[0].bankSlipUrl || "";
+        }
+      } catch (_e) {}
+
+      await supabase
+        .from("tenants")
+        .update({
+          cpf_cnpj: cleanCpfCnpj,
+          asaas_customer_id: customerId,
+          asaas_subscription_id: subscriptionId,
+          payment_link: paymentLink || null,
+          monthly_price: val,
+          subscription_status: "pending",
+          updated_date: new Date().toISOString()
+        })
+        .eq("id", targetTenantId);
+
+      return new Response(JSON.stringify({
+        success: true,
+        customerId,
+        subscriptionId,
+        paymentLink,
+        nextDueDate: todayStr,
+        value: val
+      }), {
+        headers: { ...corsHeaders, "Content-Type": "application/json" }
+      });
+    }
+
     // 3. ATUALIZAÇÃO DOS DADOS FISCAIS DO CLIENTE (Admin da própria loja ou SuperAdmin)
     if (action === "update_customer") {
       const member = await requireSuperAdminOrTenantAdmin(req, supabase, false);

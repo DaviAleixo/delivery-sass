@@ -167,3 +167,36 @@ export async function getAsaasSubscription(subscriptionId) {
     return null;
   }
 }
+
+/**
+ * Permite que o próprio lojista ative sua assinatura mensal no Asaas informando CPF/CNPJ
+ */
+export async function createSelfAsaasSubscription({ tenantId, cpfCnpj }) {
+  try {
+    const res = await fetchAsaasEndpoint({
+      action: 'self_subscribe',
+      tenantId,
+      cpfCnpj,
+    });
+    const data = await res.json();
+    if (!res.ok || data.error) {
+      return {
+        success: false,
+        error: data.error || 'Não foi possível gerar o link de pagamento no Asaas.',
+      };
+    }
+    return {
+      success: true,
+      customerId: data.customerId,
+      subscriptionId: data.subscriptionId,
+      paymentLink: data.paymentLink,
+      nextDueDate: data.nextDueDate,
+      value: data.value,
+    };
+  } catch (err) {
+    return {
+      success: false,
+      error: err.message || 'Erro de comunicação com o servidor de pagamentos.',
+    };
+  }
+}

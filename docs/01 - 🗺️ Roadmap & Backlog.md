@@ -6,9 +6,10 @@
 
 ## 🚀 Em Andamento / Foco Atual
 
-- [x] 🚀 **Auto-Cadastro de Lojas ("Crie sua Conta") com Confirmação por E-mail & 7 Dias Grátis (`AdminLogin.jsx`, `admin-login/index.ts`)**:
+- [x] 🚀 **Auto-Cadastro de Lojas ("Crie sua Conta") com Confirmação por E-mail, 7 Dias Grátis & Auto-Checkout Asaas (`AdminLogin.jsx`, `Layout.jsx`, `admin-login/index.ts`, `asaas/index.ts`)**:
   - [x] Adicionado fluxo em 2 passos na tela de login ([[01 - 🗺️ Roadmap & Backlog|AdminLogin.jsx]]) para o empreendedor criar sua própria loja com código/link personalizado, WhatsApp, cidade, e-mail, senha e aceite dos Termos/Privacidade.
-  - [x] Implementadas as ações `signup` e `resend_confirmation` na Edge Function `admin-login` (`supabase/functions/admin-login/index.ts`): dispara confirmação por e-mail via Resend/Supabase Auth, cria a loja com **7 dias grátis** (`next_due_date` + trava automática em `Layout.jsx`) e registra o aceite em `tenant_legal_acceptances`.
+  - [x] Implementadas as ações `signup` e `resend_confirmation` na Edge Function `admin-login` (`supabase/functions/admin-login/index.ts`): dispara confirmação por e-mail via Resend/Supabase Auth, cria a loja com **7 dias grátis** (`next_due_date`, `monthly_price: 199.90`) e registra o aceite em `tenant_legal_acceptances`.
+  - [x] Adicionada barra do período grátis e auto-pagamento Asaas (CPF/CNPJ + `self_subscribe` em `asaas/index.ts` e [Layout.jsx](file:///c:/Users/Davi/Projetos/PedeMuleke/src/Layout.jsx)) direto no painel e na tela de bloqueio.
 
 - [x] 🧾 **Controle Opcional dos 10% do Garçom por Mesa (`OperationsTab.jsx`, `Settings.jsx`, `Tables.jsx`)**:
   - [x] Adicionado comportamento padrão em *Configurações > Operação & Salão* (`table_service_fee_default_included`: desmarcada por padrão para o cliente escolher incluir, ou sugerida/marcada podendo tirar).
