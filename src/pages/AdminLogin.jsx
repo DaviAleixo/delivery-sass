@@ -21,6 +21,16 @@ function normalizeStoreSlug(raw = "") {
     .slice(0, 48);
 }
 
+async function extractFunctionPayload(fnData, fnErr) {
+  if (fnData && typeof fnData === "object") return fnData;
+  if (fnErr?.context && typeof fnErr.context.json === "function") {
+    try {
+      return await fnErr.context.json();
+    } catch (_e) {}
+  }
+  return null;
+}
+
 function maskEmail(email = "") {
   const [local, domain] = String(email).split("@");
   if (!local || !domain) return email;
@@ -237,11 +247,12 @@ export default function AdminLoginPage() {
           redirectTo: redirectUrl,
         },
       });
-      if (fnErr || fnData?.success === false) {
-        setError(fnData?.error || "Não foi possível reenviar o e-mail de confirmação.");
+      const payload = await extractFunctionPayload(fnData, fnErr);
+      if (fnErr || payload?.success === false) {
+        setError(payload?.error || "Não foi possível reenviar o e-mail de confirmação.");
         return;
       }
-      setSuccessMessage(fnData?.message || "E-mail de confirmação reenviado! Verifique sua caixa de entrada e spam.");
+      setSuccessMessage(payload?.message || "E-mail de confirmação reenviado! Verifique sua caixa de entrada e spam.");
     } catch (_err) {
       setError("Erro ao reenviar confirmação. Tente novamente.");
     } finally {
@@ -317,17 +328,18 @@ export default function AdminLoginPage() {
         },
       });
 
-      if (fnErr || fnData?.success === false) {
-        setError(fnData?.error || "Não foi possível criar a conta. Verifique os dados e tente novamente.");
+      const payload = await extractFunctionPayload(fnData, fnErr);
+      if (fnErr || payload?.success === false) {
+        setError(payload?.error || "Não foi possível criar a conta. Verifique os dados e tente novamente.");
         return;
       }
 
-      setStoreSlug(fnData?.storeSlug || cleanSlug);
-      setCreatedStoreSlug(fnData?.storeSlug || cleanSlug);
+      setStoreSlug(payload?.storeSlug || cleanSlug);
+      setCreatedStoreSlug(payload?.storeSlug || cleanSlug);
       setUsername(cleanEmail);
       setPendingConfirmEmail(cleanEmail);
 
-      if (fnData?.requiresEmailConfirmation === false) {
+      if (payload?.requiresEmailConfirmation === false) {
         setSuccessMessage("Loja criada com 7 dias grátis! Faça login abaixo para acessar seu painel.");
         setAuthMode("login");
       } else {
@@ -502,19 +514,20 @@ export default function AdminLoginPage() {
                 },
               });
 
-              if (!fnError && fnData?.success && fnData?.session && fnData?.profile) {
+              const fnPayload = await extractFunctionPayload(fnData, fnError);
+              if (!fnError && fnPayload?.success && fnPayload?.session && fnPayload?.profile) {
                 const { error: sessionErr } = await supabase.auth.setSession({
-                  access_token: fnData.session.access_token,
-                  refresh_token: fnData.session.refresh_token,
+                  access_token: fnPayload.session.access_token,
+                  refresh_token: fnPayload.session.refresh_token,
                 });
 
                 if (!sessionErr) {
-                  prof = fnData.profile;
+                  prof = fnPayload.profile;
                 }
-              } else if (fnData?.needsEmailConfirmation) {
-                unconfirmedMessage = fnData.error || "Confirme seu e-mail antes de entrar.";
-                if (fnData.email || cleanUser.includes("@")) {
-                  setPendingConfirmEmail(fnData.email || cleanUser);
+              } else if (fnPayload?.needsEmailConfirmation) {
+                unconfirmedMessage = fnPayload.error || "Confirme seu e-mail antes de entrar.";
+                if (fnPayload.email || cleanUser.includes("@")) {
+                  setPendingConfirmEmail(fnPayload.email || cleanUser);
                 }
               }
             } catch (_fnEx) {
