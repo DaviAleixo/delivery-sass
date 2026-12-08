@@ -300,7 +300,7 @@ serve(async (req: Request) => {
           email: cleanEmail,
           phone: whatsapp || null,
           whatsapp: whatsapp || null,
-          city: city || null,
+          address_city: city || null,
           subscription_status: "pending",
           next_due_date: trialEndDate,
           monthly_price: 199.90,
