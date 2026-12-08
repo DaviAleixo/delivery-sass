@@ -665,7 +665,7 @@ export default function AdminLoginPage() {
                       : authMode === "recovery"
                       ? "Defina uma nova senha para acessar seu painel"
                       : authMode === "signup"
-                      ? `Passo ${signupStep} de 2 • Teste grátis por 7 dias`
+                      ? `Passo ${signupStep} de 2 • 7 dias grátis (depois R$ 199,90/mês)`
                       : authMode === "signup_done"
                       ? "Falta só confirmar seu e-mail para liberar sua loja"
                       : "Portal de Gestão e Painel Administrativo"}
@@ -867,6 +867,9 @@ export default function AdminLoginPage() {
                     <p className="text-sm font-bold text-stone-900">
                       Sua loja foi criada com 7 dias grátis!
                     </p>
+                    <p className="text-[11px] font-semibold text-[#15803d]">
+                      Após o período de teste: R$ 199,90/mês (sem fidelidade)
+                    </p>
                     <p className="text-xs text-stone-600 leading-relaxed">
                       Enviamos um link de confirmação para{" "}
                       <strong className="text-stone-900">{pendingConfirmEmail}</strong>.
@@ -976,6 +979,10 @@ export default function AdminLoginPage() {
                           className="bg-white border-stone-300 text-stone-900 placeholder:text-stone-400 focus-visible:ring-emerald-500/40 focus-visible:border-emerald-500 rounded-xl h-11 text-sm"
                         />
                       </div>
+                    </div>
+
+                    <div className="rounded-xl bg-emerald-50/70 border border-emerald-200/80 px-3 py-2 text-[11px] text-emerald-900 leading-relaxed">
+                      <strong>7 dias grátis</strong> para testar o sistema completo. Após o teste, mensalidade de <strong>R$ 199,90/mês</strong> (cancele quando quiser).
                     </div>
 
                     <Button
@@ -1090,6 +1097,10 @@ export default function AdminLoginPage() {
                         .
                       </span>
                     </label>
+
+                    <div className="rounded-xl bg-emerald-50/70 border border-emerald-200/80 px-3 py-2 text-[11px] text-emerald-900 leading-relaxed">
+                      <strong>7 dias grátis</strong> para testar o sistema completo. Após o teste, mensalidade de <strong>R$ 199,90/mês</strong> (cancele quando quiser).
+                    </div>
 
                     <Button
                       type="submit"
@@ -1221,7 +1232,7 @@ export default function AdminLoginPage() {
                         className="w-full py-2.5 px-3 rounded-xl border border-emerald-200 bg-emerald-50/70 hover:bg-emerald-50 text-xs font-bold text-[#15803d] transition-colors cursor-pointer flex items-center justify-center gap-1.5"
                       >
                         <Store className="w-3.5 h-3.5" />
-                        <span>Ainda não tem loja? Criar conta grátis (7 dias)</span>
+                        <span>Criar conta • 7 dias grátis (depois R$ 199,90/mês)</span>
                       </button>
                     </div>
                     <p className="text-[11px] leading-relaxed text-stone-500">

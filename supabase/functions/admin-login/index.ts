@@ -303,6 +303,7 @@ serve(async (req: Request) => {
           city: city || null,
           subscription_status: "pending",
           next_due_date: trialEndDate,
+          monthly_price: 199.90,
           theme_config: {
             primary_color: "#047857",
             secondary_color: "#111827",
