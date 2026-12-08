@@ -4,11 +4,22 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Eye, EyeOff, ArrowRight, ArrowLeft, Mail, CheckCircle2 } from "lucide-react";
+import { Eye, EyeOff, ArrowRight, ArrowLeft, Mail, CheckCircle2, Store } from "lucide-react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { createPageUrl } from "@/utils";
 import { supabase, isSupabaseConfigured } from "@/lib/supabase";
 import { useAuth } from "@/lib/AuthContext";
+import { TERMS_VERSION, PRIVACY_VERSION } from "@/components/legal/LegalPageShell";
+
+function normalizeStoreSlug(raw = "") {
+  return String(raw)
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9-]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 48);
+}
 
 function maskEmail(email = "") {
   const [local, domain] = String(email).split("@");
@@ -39,12 +50,28 @@ export default function AdminLoginPage() {
     );
   };
 
-  // Modos: "login" | "forgot" | "recovery"
+  // Modos: "login" | "forgot" | "recovery" | "signup" | "signup_done"
   const [authMode, setAuthMode] = useState(() => (isRecoveryIntent() ? "recovery" : "login"));
   const [forgotEmail, setForgotEmail] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmNewPassword, setConfirmNewPassword] = useState("");
   const [showNewPassword, setShowNewPassword] = useState(false);
+
+  // Estados de Auto-Cadastro ("Crie sua conta")
+  const [signupStep, setSignupStep] = useState(1);
+  const [signupStoreName, setSignupStoreName] = useState("");
+  const [signupStoreSlug, setSignupStoreSlug] = useState("");
+  const [slugEditedManually, setSlugEditedManually] = useState(false);
+  const [signupWhatsapp, setSignupWhatsapp] = useState("");
+  const [signupCity, setSignupCity] = useState("");
+  const [signupOwnerName, setSignupOwnerName] = useState("");
+  const [signupEmail, setSignupEmail] = useState("");
+  const [signupPassword, setSignupPassword] = useState("");
+  const [signupConfirmPassword, setSignupConfirmPassword] = useState("");
+  const [showSignupPassword, setShowSignupPassword] = useState(false);
+  const [signupAcceptTerms, setSignupAcceptTerms] = useState(false);
+  const [pendingConfirmEmail, setPendingConfirmEmail] = useState("");
+  const [createdStoreSlug, setCreatedStoreSlug] = useState("");
   const [recoveryInfo, setRecoveryInfo] = useState({
     storeCode: "",
     storeName: "",
@@ -71,6 +98,17 @@ export default function AdminLoginPage() {
       setStoreSlug(detectedSlug);
     }
   }, [location.state]);
+
+  // Detecta confirmação de e-mail bem-sucedida ao retornar do link do Resend
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const search = window.location.search || "";
+    const hash = window.location.hash || "";
+    if (search.includes("confirmed=1") || hash.includes("type=signup")) {
+      setSuccessMessage("E-mail confirmado com sucesso! Agora você já pode entrar no sistema.");
+      setAuthMode("login");
+    }
+  }, []);
 
   // Detecta retorno de recuperação de senha pela URL ou AuthContext
   useEffect(() => {
@@ -179,6 +217,124 @@ export default function AdminLoginPage() {
       );
     } catch (_err) {
       setError("Erro ao solicitar recuperação de senha. Tente novamente.");
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleResendConfirmation = async (emailOverride) => {
+    const targetEmail = (emailOverride || pendingConfirmEmail || signupEmail || "").trim().toLowerCase();
+    if (!targetEmail) return;
+    setError("");
+    setSuccessMessage("");
+    setIsLoading(true);
+    try {
+      const redirectUrl = `${window.location.origin}/login?confirmed=1`;
+      const { data: fnData, error: fnErr } = await supabase.functions.invoke("admin-login", {
+        body: {
+          action: "resend_confirmation",
+          email: targetEmail,
+          redirectTo: redirectUrl,
+        },
+      });
+      if (fnErr || fnData?.success === false) {
+        setError(fnData?.error || "Não foi possível reenviar o e-mail de confirmação.");
+        return;
+      }
+      setSuccessMessage(fnData?.message || "E-mail de confirmação reenviado! Verifique sua caixa de entrada e spam.");
+    } catch (_err) {
+      setError("Erro ao reenviar confirmação. Tente novamente.");
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleSignupNextStep = (e) => {
+    e.preventDefault();
+    setError("");
+    if (signupStoreName.trim().length < 2) {
+      setError("Informe o nome do seu estabelecimento.");
+      return;
+    }
+    const cleanSlug = normalizeStoreSlug(signupStoreSlug || signupStoreName);
+    if (cleanSlug.length < 3) {
+      setError("O código/link da loja deve ter pelo menos 3 letras ou números.");
+      return;
+    }
+    setSignupStoreSlug(cleanSlug);
+    setSignupStep(2);
+  };
+
+  const handleSignupSubmit = async (e) => {
+    e.preventDefault();
+    setError("");
+    setSuccessMessage("");
+
+    const cleanOwner = signupOwnerName.trim();
+    const cleanEmail = signupEmail.trim().toLowerCase();
+    const cleanPassword = signupPassword.trim();
+    const cleanConfirm = signupConfirmPassword.trim();
+    const cleanSlug = normalizeStoreSlug(signupStoreSlug || signupStoreName);
+
+    if (cleanOwner.length < 2) {
+      setError("Informe o nome do responsável.");
+      return;
+    }
+    if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      setError("Informe um e-mail válido.");
+      return;
+    }
+    if (cleanPassword.length < 6) {
+      setError("A senha deve ter no mínimo 6 caracteres.");
+      return;
+    }
+    if (cleanPassword !== cleanConfirm) {
+      setError("As senhas não conferem.");
+      return;
+    }
+    if (!signupAcceptTerms) {
+      setError("Você precisa aceitar os Termos de Uso e a Política de Privacidade.");
+      return;
+    }
+
+    setIsLoading(true);
+    try {
+      const redirectUrl = `${window.location.origin}/login?confirmed=1`;
+      const { data: fnData, error: fnErr } = await supabase.functions.invoke("admin-login", {
+        body: {
+          action: "signup",
+          storeName: signupStoreName.trim(),
+          storeSlug: cleanSlug,
+          whatsapp: signupWhatsapp.trim(),
+          city: signupCity.trim(),
+          ownerName: cleanOwner,
+          email: cleanEmail,
+          password: cleanPassword,
+          acceptTerms: true,
+          termsVersion: TERMS_VERSION,
+          privacyVersion: PRIVACY_VERSION,
+          redirectTo: redirectUrl,
+        },
+      });
+
+      if (fnErr || fnData?.success === false) {
+        setError(fnData?.error || "Não foi possível criar a conta. Verifique os dados e tente novamente.");
+        return;
+      }
+
+      setStoreSlug(fnData?.storeSlug || cleanSlug);
+      setCreatedStoreSlug(fnData?.storeSlug || cleanSlug);
+      setUsername(cleanEmail);
+      setPendingConfirmEmail(cleanEmail);
+
+      if (fnData?.requiresEmailConfirmation === false) {
+        setSuccessMessage("Loja criada com 7 dias grátis! Faça login abaixo para acessar seu painel.");
+        setAuthMode("login");
+      } else {
+        setAuthMode("signup_done");
+      }
+    } catch (_err) {
+      setError("Erro ao criar conta. Tente novamente em instantes.");
     } finally {
       setIsLoading(false);
     }
@@ -334,6 +490,7 @@ export default function AdminLoginPage() {
           }
 
           // 2. Se a autenticação direta não resolveu e não for superadmin, tenta Edge Function (se implantada)
+          let unconfirmedMessage = "";
           if (!prof && cleanStore !== "superadmin" && cleanStore !== "master") {
             try {
               const { data: fnData, error: fnError } = await supabase.functions.invoke("admin-login", {
@@ -354,6 +511,11 @@ export default function AdminLoginPage() {
                 if (!sessionErr) {
                   prof = fnData.profile;
                 }
+              } else if (fnData?.needsEmailConfirmation) {
+                unconfirmedMessage = fnData.error || "Confirme seu e-mail antes de entrar.";
+                if (fnData.email || cleanUser.includes("@")) {
+                  setPendingConfirmEmail(fnData.email || cleanUser);
+                }
               }
             } catch (_fnEx) {
               // Edge function indisponível
@@ -361,7 +523,7 @@ export default function AdminLoginPage() {
           }
 
           if (!prof) {
-            setError("Identificador da loja, usuário ou senha incorretos.");
+            setError(unconfirmedMessage || "Identificador da loja, usuário ou senha incorretos.");
             setIsLoading(false);
             return;
           }
@@ -491,6 +653,10 @@ export default function AdminLoginPage() {
                       ? "Recuperar Senha"
                       : authMode === "recovery"
                       ? "Nova Senha"
+                      : authMode === "signup"
+                      ? "Criar sua Conta"
+                      : authMode === "signup_done"
+                      ? "Confirme seu E-mail"
                       : "Acesso ao Sistema"}
                   </CardTitle>
                   <p className="text-xs text-stone-500 mt-1 font-medium">
@@ -498,6 +664,10 @@ export default function AdminLoginPage() {
                       ? "Receba o link de redefinição no e-mail cadastrado"
                       : authMode === "recovery"
                       ? "Defina uma nova senha para acessar seu painel"
+                      : authMode === "signup"
+                      ? `Passo ${signupStep} de 2 • Teste grátis por 7 dias`
+                      : authMode === "signup_done"
+                      ? "Falta só confirmar seu e-mail para liberar sua loja"
                       : "Portal de Gestão e Painel Administrativo"}
                   </p>
                 </div>
@@ -507,7 +677,19 @@ export default function AdminLoginPage() {
             <CardContent className="px-6 sm:px-8 pb-7">
               {error && (
                 <Alert variant="destructive" className="bg-red-50 border-red-200 text-red-700 py-2.5 mb-4">
-                  <AlertDescription className="text-xs font-medium">{error}</AlertDescription>
+                  <AlertDescription className="text-xs font-medium space-y-2">
+                    <p>{error}</p>
+                    {authMode === "login" && pendingConfirmEmail && (
+                      <button
+                        type="button"
+                        onClick={() => handleResendConfirmation(pendingConfirmEmail)}
+                        disabled={isLoading}
+                        className="font-bold text-red-800 underline hover:text-red-900 cursor-pointer block"
+                      >
+                        Reenviar e-mail de confirmação para {maskEmail(pendingConfirmEmail)}
+                      </button>
+                    )}
+                  </AlertDescription>
                 </Alert>
               )}
 
@@ -676,6 +858,267 @@ export default function AdminLoginPage() {
                     <span>Voltar para o login</span>
                   </button>
                 </form>
+              ) : authMode === "signup_done" ? (
+                <div className="space-y-4 text-center py-2">
+                  <div className="w-14 h-14 rounded-2xl bg-emerald-50 border border-emerald-200 flex items-center justify-center mx-auto text-[#16a34a]">
+                    <Mail className="w-7 h-7" />
+                  </div>
+                  <div className="space-y-1.5">
+                    <p className="text-sm font-bold text-stone-900">
+                      Sua loja foi criada com 7 dias grátis!
+                    </p>
+                    <p className="text-xs text-stone-600 leading-relaxed">
+                      Enviamos um link de confirmação para{" "}
+                      <strong className="text-stone-900">{pendingConfirmEmail}</strong>.
+                      Clique no link do e-mail para ativar seu acesso.
+                    </p>
+                  </div>
+                  {createdStoreSlug && (
+                    <div className="rounded-xl bg-stone-50 border border-stone-200 px-3 py-2.5 text-xs text-stone-600">
+                      Código da sua loja:{" "}
+                      <strong className="font-mono text-stone-900">{createdStoreSlug}</strong>
+                    </div>
+                  )}
+                  <div className="space-y-2 pt-1">
+                    <Button
+                      type="button"
+                      onClick={() => {
+                        setError("");
+                        setSuccessMessage("");
+                        setAuthMode("login");
+                      }}
+                      className="w-full bg-gradient-to-r from-[#22c55e] via-[#16a34a] to-[#0f8a34] hover:from-[#16a34a] hover:to-[#0c742b] text-white font-bold h-11 text-sm rounded-xl cursor-pointer"
+                    >
+                      Ir para o Login
+                    </Button>
+                    <button
+                      type="button"
+                      onClick={() => handleResendConfirmation(pendingConfirmEmail)}
+                      disabled={isLoading}
+                      className="w-full text-xs font-semibold text-[#16a34a] hover:underline py-1.5 cursor-pointer"
+                    >
+                      {isLoading ? "Reenviando..." : "Não recebeu? Reenviar e-mail de confirmação"}
+                    </button>
+                  </div>
+                </div>
+              ) : authMode === "signup" ? (
+                signupStep === 1 ? (
+                  <form onSubmit={handleSignupNextStep} className="space-y-3.5">
+                    <div className="space-y-1.5">
+                      <Label htmlFor="signupStoreName" className="text-xs font-bold text-stone-800 block">
+                        Nome do Estabelecimento *
+                      </Label>
+                      <Input
+                        id="signupStoreName"
+                        type="text"
+                        placeholder="Ex: Burger do João"
+                        value={signupStoreName}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setSignupStoreName(val);
+                          if (!slugEditedManually) {
+                            setSignupStoreSlug(normalizeStoreSlug(val));
+                          }
+                        }}
+                        className="bg-white border-stone-300 text-stone-900 placeholder:text-stone-400 focus-visible:ring-emerald-500/40 focus-visible:border-emerald-500 rounded-xl h-11 text-sm"
+                        required
+                      />
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <Label htmlFor="signupStoreSlug" className="text-xs font-bold text-stone-800 block">
+                        Código / Link da Loja *
+                      </Label>
+                      <Input
+                        id="signupStoreSlug"
+                        type="text"
+                        placeholder="ex: burger-do-joao"
+                        value={signupStoreSlug}
+                        onChange={(e) => {
+                          setSlugEditedManually(true);
+                          setSignupStoreSlug(normalizeStoreSlug(e.target.value));
+                        }}
+                        className="bg-white border-stone-300 text-stone-900 placeholder:text-stone-400 focus-visible:ring-emerald-500/40 focus-visible:border-emerald-500 rounded-xl h-11 text-sm font-mono"
+                        required
+                      />
+                      <p className="text-[11px] text-stone-500">
+                        Link do cardápio:{" "}
+                        <span className="font-semibold text-stone-700">
+                          /{signupStoreSlug || "sua-loja"}
+                        </span>
+                      </p>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div className="space-y-1.5">
+                        <Label htmlFor="signupWhatsapp" className="text-xs font-bold text-stone-800 block">
+                          WhatsApp
+                        </Label>
+                        <Input
+                          id="signupWhatsapp"
+                          type="tel"
+                          placeholder="(31) 99999-9999"
+                          value={signupWhatsapp}
+                          onChange={(e) => setSignupWhatsapp(e.target.value)}
+                          className="bg-white border-stone-300 text-stone-900 placeholder:text-stone-400 focus-visible:ring-emerald-500/40 focus-visible:border-emerald-500 rounded-xl h-11 text-sm"
+                        />
+                      </div>
+                      <div className="space-y-1.5">
+                        <Label htmlFor="signupCity" className="text-xs font-bold text-stone-800 block">
+                          Cidade
+                        </Label>
+                        <Input
+                          id="signupCity"
+                          type="text"
+                          placeholder="Sua cidade"
+                          value={signupCity}
+                          onChange={(e) => setSignupCity(e.target.value)}
+                          className="bg-white border-stone-300 text-stone-900 placeholder:text-stone-400 focus-visible:ring-emerald-500/40 focus-visible:border-emerald-500 rounded-xl h-11 text-sm"
+                        />
+                      </div>
+                    </div>
+
+                    <Button
+                      type="submit"
+                      className="w-full bg-gradient-to-r from-[#22c55e] via-[#16a34a] to-[#0f8a34] hover:from-[#16a34a] hover:to-[#0c742b] text-white font-bold h-12 text-sm rounded-xl shadow-[0_10px_24px_-6px_rgba(22,163,74,0.5)] transition-all flex items-center justify-center gap-2 cursor-pointer mt-2"
+                    >
+                      <span>Continuar</span>
+                      <ArrowRight className="w-4 h-4" />
+                    </Button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setError("");
+                        setSuccessMessage("");
+                        setAuthMode("login");
+                      }}
+                      className="w-full flex items-center justify-center gap-1.5 text-xs font-semibold text-stone-500 hover:text-stone-800 py-1.5 cursor-pointer"
+                    >
+                      <ArrowLeft className="w-3.5 h-3.5" />
+                      <span>Já tenho conta (Fazer login)</span>
+                    </button>
+                  </form>
+                ) : (
+                  <form onSubmit={handleSignupSubmit} className="space-y-3.5">
+                    <div className="space-y-1.5">
+                      <Label htmlFor="signupOwnerName" className="text-xs font-bold text-stone-800 block">
+                        Seu Nome Completo *
+                      </Label>
+                      <Input
+                        id="signupOwnerName"
+                        type="text"
+                        placeholder="Nome do responsável"
+                        value={signupOwnerName}
+                        onChange={(e) => setSignupOwnerName(e.target.value)}
+                        className="bg-white border-stone-300 text-stone-900 placeholder:text-stone-400 focus-visible:ring-emerald-500/40 focus-visible:border-emerald-500 rounded-xl h-11 text-sm"
+                        required
+                      />
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <Label htmlFor="signupEmail" className="text-xs font-bold text-stone-800 block">
+                        E-mail de Acesso *
+                      </Label>
+                      <Input
+                        id="signupEmail"
+                        type="email"
+                        placeholder="seu@email.com"
+                        value={signupEmail}
+                        onChange={(e) => setSignupEmail(e.target.value)}
+                        className="bg-white border-stone-300 text-stone-900 placeholder:text-stone-400 focus-visible:ring-emerald-500/40 focus-visible:border-emerald-500 rounded-xl h-11 text-sm"
+                        required
+                      />
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <Label htmlFor="signupPassword" className="text-xs font-bold text-stone-800 block">
+                        Senha (mín. 6 caracteres) *
+                      </Label>
+                      <div className="relative">
+                        <Input
+                          id="signupPassword"
+                          type={showSignupPassword ? "text" : "password"}
+                          placeholder="••••••••"
+                          value={signupPassword}
+                          onChange={(e) => setSignupPassword(e.target.value)}
+                          className="bg-white border-stone-300 text-stone-900 placeholder:text-stone-400 focus-visible:ring-emerald-500/40 focus-visible:border-emerald-500 rounded-xl h-11 text-sm pr-10"
+                          required
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowSignupPassword(!showSignupPassword)}
+                          className="absolute right-3 top-1/2 -translate-y-1/2 text-stone-500 hover:text-stone-700 p-0.5 cursor-pointer"
+                          tabIndex={-1}
+                        >
+                          {showSignupPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <Label htmlFor="signupConfirmPassword" className="text-xs font-bold text-stone-800 block">
+                        Confirmar Senha *
+                      </Label>
+                      <Input
+                        id="signupConfirmPassword"
+                        type={showSignupPassword ? "text" : "password"}
+                        placeholder="••••••••"
+                        value={signupConfirmPassword}
+                        onChange={(e) => setSignupConfirmPassword(e.target.value)}
+                        className="bg-white border-stone-300 text-stone-900 placeholder:text-stone-400 focus-visible:ring-emerald-500/40 focus-visible:border-emerald-500 rounded-xl h-11 text-sm"
+                        required
+                      />
+                    </div>
+
+                    <label className="flex items-start gap-2.5 text-xs text-stone-600 cursor-pointer select-none pt-1">
+                      <input
+                        type="checkbox"
+                        checked={signupAcceptTerms}
+                        onChange={(e) => setSignupAcceptTerms(e.target.checked)}
+                        className="mt-0.5 rounded border-stone-300 text-[#16a34a] focus:ring-[#16a34a] cursor-pointer"
+                      />
+                      <span className="leading-relaxed">
+                        Li e aceito os{" "}
+                        <a href="/termos" target="_blank" rel="noopener noreferrer" className="font-bold text-[#16a34a] hover:underline">
+                          Termos de Uso
+                        </a>{" "}
+                        e a{" "}
+                        <a href="/privacidade" target="_blank" rel="noopener noreferrer" className="font-bold text-[#16a34a] hover:underline">
+                          Política de Privacidade
+                        </a>
+                        .
+                      </span>
+                    </label>
+
+                    <Button
+                      type="submit"
+                      className="w-full bg-gradient-to-r from-[#22c55e] via-[#16a34a] to-[#0f8a34] hover:from-[#16a34a] hover:to-[#0c742b] text-white font-bold h-12 text-sm rounded-xl shadow-[0_10px_24px_-6px_rgba(22,163,74,0.5)] transition-all flex items-center justify-center gap-2 cursor-pointer"
+                      disabled={isLoading}
+                    >
+                      {isLoading ? (
+                        <span>Criando sua loja...</span>
+                      ) : (
+                        <>
+                          <Store className="w-4 h-4" />
+                          <span>Criar Loja Grátis (7 dias)</span>
+                        </>
+                      )}
+                    </Button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setError("");
+                        setSignupStep(1);
+                      }}
+                      className="w-full flex items-center justify-center gap-1.5 text-xs font-semibold text-stone-500 hover:text-stone-800 py-1.5 cursor-pointer"
+                    >
+                      <ArrowLeft className="w-3.5 h-3.5" />
+                      <span>Voltar para dados da loja</span>
+                    </button>
+                  </form>
+                )
               ) : (
                 <form onSubmit={handleLogin} className="space-y-4">
                   {/* Campo do Código da Loja */}
@@ -765,7 +1208,22 @@ export default function AdminLoginPage() {
                     )}
                   </Button>
 
-                  <div className="text-center pt-2 space-y-2">
+                  <div className="text-center pt-2 space-y-2.5">
+                    <div className="pb-2 border-b border-stone-100">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setError("");
+                          setSuccessMessage("");
+                          setSignupStep(1);
+                          setAuthMode("signup");
+                        }}
+                        className="w-full py-2.5 px-3 rounded-xl border border-emerald-200 bg-emerald-50/70 hover:bg-emerald-50 text-xs font-bold text-[#15803d] transition-colors cursor-pointer flex items-center justify-center gap-1.5"
+                      >
+                        <Store className="w-3.5 h-3.5" />
+                        <span>Ainda não tem loja? Criar conta grátis (7 dias)</span>
+                      </button>
+                    </div>
                     <p className="text-[11px] leading-relaxed text-stone-500">
                       O código da loja pode ser consultado na aba{" "}
                       <span className="block font-bold text-stone-700">
