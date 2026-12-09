@@ -7,6 +7,7 @@ import { ProductionSector } from "@/entities/ProductionSector";
 import { Product } from "@/entities/Product";
 import { Category } from "@/entities/Category";
 import { analyzeOrderPrintJobs, filterOrderItemsForSector } from "@/utils/sectorUtils";
+import { cacheDetectedPrinters } from "@/utils/printerUtils";
 import { useOrdersRealtime } from "@/hooks/useOrdersRealtime";
 import { toast } from "sonner";
 
@@ -141,12 +142,15 @@ function useFifoPrintQueueInternal({
     return () => clearInterval(interval);
   }, [isQueueActive, isSpoolerOnline, checkSpooler]);
 
-  const testSpoolerPrint = useCallback(async () => {
+  const testSpoolerPrint = useCallback(async (options = {}) => {
     try {
+      const payload = {};
+      if (options?.printerName) payload.printerName = options.printerName;
+      if (options?.paperWidth) payload.paperWidth = options.paperWidth;
       const res = await fetch(`${SPOOLER_URL}/test`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: "{}",
+        body: JSON.stringify(payload),
       });
       const data = await res.json();
       if (data.success) {
@@ -167,6 +171,7 @@ function useFifoPrintQueueInternal({
       const res = await fetch(`${SPOOLER_URL}/printers`);
       if (res.ok) {
         const data = await res.json();
+        cacheDetectedPrinters(getActiveTenantId(), data);
         return data;
       }
     } catch (_e) {}

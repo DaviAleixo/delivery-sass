@@ -225,9 +225,15 @@ export function analyzeOrderPrintJobs(
     }
 
     const isFullTicket = sector.content_mode === "full_ticket" || sector.content_mode === "short_receipt";
-    const targetItems = isFullTicket
+    let targetItems = isFullTicket
       ? allItems
       : filterOrderItemsForSector(order, sector, lookup);
+
+    // Se houver apenas 1 setor de impressão ativo e nenhum item estiver vinculado manualmente
+    // a ele, imprime tudo automaticamente para nunca perder pedidos em lojas de 1 impressora.
+    if ((!targetItems || targetItems.length === 0) && activePrintSectors.length === 1) {
+      targetItems = allItems;
+    }
 
     if (!targetItems || targetItems.length === 0) {
       continue;

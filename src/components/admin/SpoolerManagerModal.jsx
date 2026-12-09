@@ -27,6 +27,7 @@ import { createPageUrl } from "@/utils";
 import { supabase, isSupabaseConfigured } from "@/lib/supabase";
 import { getActiveTenantId } from "@/entities/storage";
 import { useFifoPrintQueue } from "@/hooks/useFifoPrintQueue";
+import { isLikelyNonThermalPrinter, normalizePrinterListResponse } from "@/utils/printerUtils";
 
 export default function SpoolerManagerModal({
   open: propOpen,
@@ -59,6 +60,7 @@ export default function SpoolerManagerModal({
   const open = isControlled ? propOpen : internalOpen;
   const setOpen = isControlled ? propOnOpenChange : setInternalOpen;
   const [printersList, setPrintersList] = useState([]);
+  const [windowsDefaultPrinter, setWindowsDefaultPrinter] = useState("");
   const [selectedPrinter, setSelectedPrinter] = useState("");
   const [paperWidth, setPaperWidth] = useState("80mm");
   const [isLoadingPrinters, setIsLoadingPrinters] = useState(false);
@@ -91,14 +93,14 @@ export default function SpoolerManagerModal({
     setIsLoadingPrinters(true);
     try {
       const data = await fetchSpoolerPrinters();
-      if (data && Array.isArray(data.printers)) {
-        setPrintersList(data.printers);
-        if (!selectedPrinter) {
-          setSelectedPrinter(data.selectedPrinter || data.defaultPrinter || "");
-        }
-        if (data.paperWidth) {
-          setPaperWidth(data.paperWidth);
-        }
+      const normalized = normalizePrinterListResponse(data);
+      setPrintersList(normalized.printers);
+      setWindowsDefaultPrinter(normalized.defaultPrinter || "");
+      if (normalized.selectedPrinter !== undefined) {
+        setSelectedPrinter(normalized.selectedPrinter || "");
+      }
+      if (normalized.paperWidth) {
+        setPaperWidth(normalized.paperWidth);
       }
     } catch (_err) {
       console.error("Erro ao carregar impressoras:", _err);
@@ -259,15 +261,26 @@ export default function SpoolerManagerModal({
                 onChange={(e) => setSelectedPrinter(e.target.value)}
                 className="w-full bg-gray-50 border border-gray-200 text-gray-900 text-xs rounded-xl p-2.5 focus:bg-white focus:border-[#047857] outline-none font-medium cursor-pointer"
               >
-                {printersList.length === 0 && (
-                  <option value="">Impressora Padrão do Windows</option>
-                )}
+                <option value="">
+                  Seguir Padrão do Windows{windowsDefaultPrinter ? ` (${windowsDefaultPrinter})` : ""}
+                </option>
                 {printersList.map((p) => (
                   <option key={p.name} value={p.name}>
-                    {p.name} {p.isDefault ? "(Padrão)" : ""}
+                    {p.name} {p.isDefault ? "(Padrão Windows)" : ""}
                   </option>
                 ))}
               </select>
+
+              {isLikelyNonThermalPrinter(selectedPrinter || windowsDefaultPrinter) && (
+                <div className="bg-amber-50 border border-amber-200 rounded-xl p-2.5 flex items-start gap-2 text-[11px] text-amber-900 mt-1.5">
+                  <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                  <span>
+                    <strong>Atenção:</strong>{" "}
+                    <span className="font-semibold">{selectedPrinter || windowsDefaultPrinter}</span>{" "}
+                    parece ser uma impressora A4 ou virtual (PDF). Para comandas térmicas, selecione sua impressora térmica (ex: Elgin, Bematech, Epson, Tanca) acima e clique em <strong>Salvar Configuração</strong>.
+                  </span>
+                </div>
+              )}
             </div>
 
             {/* Largura da Bobina */}

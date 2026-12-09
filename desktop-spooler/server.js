@@ -208,13 +208,8 @@ async function pollCloudJobsOnce() {
   }
 }
 
-// Inicializa detectando impressora padrão caso não esteja configurada ainda
-listWindowsPrinters().then(({ defaultPrinter }) => {
-  if (!currentConfig.selectedPrinter && defaultPrinter) {
-    currentConfig.selectedPrinter = defaultPrinter;
-    saveConfig(currentConfig);
-  }
-}).catch(() => {});
+// Quando currentConfig.selectedPrinter está vazio (""), o Spooler segue dinamicamente
+// a impressora padrão atual do Windows em cada impressão (sem congelar no JSON).
 
 function isAllowedOrigin(origin) {
   if (!origin) return true;
@@ -309,7 +304,8 @@ const server = http.createServer(async (req, res) => {
       status: "online",
       service: "PedeMuleke Spooler",
       version: "2.0.0",
-      selectedPrinter: currentConfig.selectedPrinter || "Padrao do Windows",
+      selectedPrinter: currentConfig.selectedPrinter || "",
+      effectivePrinter: currentConfig.selectedPrinter || "Padrão do Windows",
       paperWidth: currentConfig.paperWidth || "80mm",
       cloudConnected: Boolean(currentConfig.stationToken),
       tenantName: currentConfig.tenantName || null,
@@ -383,7 +379,8 @@ const server = http.createServer(async (req, res) => {
       return reply(200, {
         printers,
         defaultPrinter,
-        selectedPrinter: currentConfig.selectedPrinter || defaultPrinter,
+        selectedPrinter: currentConfig.selectedPrinter || "",
+        effectivePrinter: currentConfig.selectedPrinter || defaultPrinter,
         paperWidth: currentConfig.paperWidth || "80mm",
       });
     } catch (err) {
@@ -480,37 +477,50 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
-  // 5. Rota de Teste de Impressão
+  // 5. Rota de Teste de Impressão (aceita printerName e paperWidth opcionais para testar por setor)
   if (req.method === "POST" && pathname === "/test") {
-    const targetPrinter = currentConfig.selectedPrinter || undefined;
-    const is58 = currentConfig.paperWidth === "58mm";
-    const width = is58 ? 32 : 42;
-    const divider = "=".repeat(width);
+    let body = "";
+    req.on("data", chunk => body += chunk);
+    req.on("end", async () => {
+      let payload = {};
+      try {
+        payload = body ? JSON.parse(body) : {};
+      } catch (_e) {
+        payload = {};
+      }
 
-    const testText = [
-      divider,
-      is58 ? "  TESTE IMPRESSAO SILENCIOSA" : "     TESTE DE IMPRESSAO SILENCIOSA    ",
-      is58 ? "      PEDEMULEKE SPOOLER    " : "           PEDEMULEKE SPOOLER         ",
-      divider,
-      "",
-      `Data/Hora: ${new Date().toLocaleString("pt-BR")}`,
-      `Impressora: ${targetPrinter || "Padrao do Windows"}`,
-      `Largura: ${currentConfig.paperWidth}`,
-      `Status: Comunicacao 100% OK!`,
-      "",
-      "Se voce esta lendo esta comanda,",
-      "sua impressao automatica silenciosa",
-      "esta configurada com sucesso!",
-      "",
-      divider,
-      "",
-      "",
-      "",
-      "", // Espaço para avanço além da faca de corte
-    ].join("\r\n");
+      const targetPrinter = payload.printerName || currentConfig.selectedPrinter || undefined;
+      const effectivePaperWidth = payload.paperWidth || currentConfig.paperWidth || "80mm";
+      const is58 = effectivePaperWidth === "58mm";
+      const width = is58 ? 32 : 42;
+      const divider = "=".repeat(width);
 
-    const result = await sendTextToPrinter(testText, targetPrinter);
-    return reply(result.success ? 200 : 500, result);
+      const testText = [
+        divider,
+        is58 ? "  TESTE IMPRESSAO SILENCIOSA" : "     TESTE DE IMPRESSAO SILENCIOSA    ",
+        is58 ? "      PEDEMULEKE SPOOLER    " : "           PEDEMULEKE SPOOLER         ",
+        divider,
+        "",
+        `Data/Hora: ${new Date().toLocaleString("pt-BR")}`,
+        `Impressora: ${targetPrinter || "Padrao do Windows"}`,
+        `Largura: ${effectivePaperWidth}`,
+        `Status: Comunicacao 100% OK!`,
+        "",
+        "Se voce esta lendo esta comanda,",
+        "sua impressao automatica silenciosa",
+        "esta configurada com sucesso!",
+        "",
+        divider,
+        "",
+        "",
+        "",
+        "", // Espaço para avanço além da faca de corte
+      ].join("\r\n");
+
+      const result = await sendTextToPrinter(testText, targetPrinter);
+      return reply(result.success ? 200 : 500, result);
+    });
+    return;
   }
 
   // Rota desconhecida
