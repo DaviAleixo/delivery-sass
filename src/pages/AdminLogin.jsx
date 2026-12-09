@@ -295,7 +295,7 @@ export default function AdminLoginPage() {
     }
   };
 
-  const handleSignupNextStep = (e) => {
+  const handleSignupNextStep = async (e) => {
     e.preventDefault();
     setError("");
     if (signupStoreName.trim().length < 2) {
@@ -307,6 +307,27 @@ export default function AdminLoginPage() {
       setError("O código/link da loja deve ter pelo menos 3 letras ou números.");
       return;
     }
+
+    if (isSupabaseConfigured() && supabase) {
+      setIsLoading(true);
+      try {
+        const { data: existing } = await supabase
+          .from("tenants_public")
+          .select("id")
+          .eq("slug", cleanSlug)
+          .maybeSingle();
+
+        if (existing) {
+          setError(`O código/link "${cleanSlug}" já está em uso. Escolha outro para sua loja.`);
+          return;
+        }
+      } catch (_err) {
+        // Se falhar a checagem prévia, a Edge Function valida novamente no envio
+      } finally {
+        setIsLoading(false);
+      }
+    }
+
     setSignupStoreSlug(cleanSlug);
     setSignupStep(2);
   };
