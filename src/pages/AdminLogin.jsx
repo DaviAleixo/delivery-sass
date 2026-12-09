@@ -10,6 +10,8 @@ import { createPageUrl } from "@/utils";
 import { supabase, isSupabaseConfigured } from "@/lib/supabase";
 import { useAuth } from "@/lib/AuthContext";
 import { TERMS_VERSION, PRIVACY_VERSION } from "@/components/legal/LegalPageShell";
+import { formatPhone } from "@/components/admin/settings/settingsConstants";
+import { fetchBrazilianCities } from "@/services/cityNeighborhoods";
 
 function normalizeStoreSlug(raw = "") {
   return String(raw)
@@ -82,6 +84,8 @@ export default function AdminLoginPage() {
   const [signupAcceptTerms, setSignupAcceptTerms] = useState(false);
   const [pendingConfirmEmail, setPendingConfirmEmail] = useState("");
   const [createdStoreSlug, setCreatedStoreSlug] = useState("");
+  const [brazilCities, setBrazilCities] = useState([]);
+  const [showCityDropdown, setShowCityDropdown] = useState(false);
   const [recoveryInfo, setRecoveryInfo] = useState({
     storeCode: "",
     storeName: "",
@@ -108,6 +112,37 @@ export default function AdminLoginPage() {
       setStoreSlug(detectedSlug);
     }
   }, [location.state]);
+
+  // Carrega lista oficial de cidades do Brasil (IBGE) ao abrir o auto-cadastro
+  useEffect(() => {
+    if (authMode !== "signup" || brazilCities.length > 0) return;
+    let cancelled = false;
+    fetchBrazilianCities().then((list) => {
+      if (!cancelled && Array.isArray(list) && list.length > 0) {
+        setBrazilCities(list);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [authMode, brazilCities.length]);
+
+  const filteredCities = React.useMemo(() => {
+    const q = String(signupCity || "")
+      .trim()
+      .toLowerCase()
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "");
+    if (!q || q.length < 2 || brazilCities.length === 0) return [];
+    const starts = [];
+    const contains = [];
+    for (const c of brazilCities) {
+      if (c.norm.startsWith(q)) starts.push(c);
+      else if (c.norm.includes(q)) contains.push(c);
+      if (starts.length >= 10) break;
+    }
+    return [...starts, ...contains].slice(0, 10);
+  }, [signupCity, brazilCities]);
 
   // Detecta confirmação de e-mail bem-sucedida ao retornar do link do Resend
   useEffect(() => {
@@ -975,22 +1010,52 @@ export default function AdminLoginPage() {
                           type="tel"
                           placeholder="(31) 99999-9999"
                           value={signupWhatsapp}
-                          onChange={(e) => setSignupWhatsapp(e.target.value)}
+                          onChange={(e) => setSignupWhatsapp(formatPhone(e.target.value))}
+                          maxLength={15}
                           className="bg-white border-stone-300 text-stone-900 placeholder:text-stone-400 focus-visible:ring-emerald-500/40 focus-visible:border-emerald-500 rounded-xl h-11 text-sm"
                         />
                       </div>
-                      <div className="space-y-1.5">
+                      <div className="space-y-1.5 relative">
                         <Label htmlFor="signupCity" className="text-xs font-bold text-stone-800 block">
                           Cidade
                         </Label>
                         <Input
                           id="signupCity"
                           type="text"
-                          placeholder="Sua cidade"
+                          placeholder="Digite sua cidade..."
                           value={signupCity}
-                          onChange={(e) => setSignupCity(e.target.value)}
+                          autoComplete="off"
+                          onFocus={() => setShowCityDropdown(true)}
+                          onBlur={() => setTimeout(() => setShowCityDropdown(false), 150)}
+                          onChange={(e) => {
+                            setSignupCity(e.target.value);
+                            setShowCityDropdown(true);
+                          }}
                           className="bg-white border-stone-300 text-stone-900 placeholder:text-stone-400 focus-visible:ring-emerald-500/40 focus-visible:border-emerald-500 rounded-xl h-11 text-sm"
                         />
+                        {showCityDropdown && filteredCities.length > 0 && (
+                          <div className="absolute z-50 left-0 right-0 top-full mt-1 bg-white border border-stone-200 rounded-xl shadow-lg max-h-48 overflow-y-auto py-1">
+                            {filteredCities.map((city) => (
+                              <button
+                                key={`${city.name}-${city.uf}`}
+                                type="button"
+                                onMouseDown={(e) => {
+                                  e.preventDefault();
+                                  setSignupCity(city.label);
+                                  setShowCityDropdown(false);
+                                }}
+                                className="w-full text-left px-3 py-2 text-xs text-stone-800 hover:bg-emerald-50 hover:text-emerald-900 flex items-center justify-between cursor-pointer"
+                              >
+                                <span className="font-medium truncate">{city.name}</span>
+                                {city.uf && (
+                                  <span className="text-[10px] font-bold text-stone-400 ml-2 shrink-0">
+                                    {city.uf}
+                                  </span>
+                                )}
+                              </button>
+                            ))}
+                          </div>
+                        )}
                       </div>
                     </div>
 

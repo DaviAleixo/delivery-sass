@@ -261,3 +261,63 @@ export async function fetchCityNeighborhoods(cityName, stateUf = "MG") {
     error: `Nenhum bairro encontrado automaticamente para "${cleanCity} - ${cleanUf}". Você pode adicionar manualmente os bairros atendidos.`,
   };
 }
+
+const CITIES_CACHE_KEY = "pedemuleke_br_cities_v1";
+const CITIES_CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
+/**
+ * Busca todos os municípios do Brasil pela API oficial do IBGE com cache local.
+ */
+export async function fetchBrazilianCities() {
+  try {
+    if (typeof localStorage !== "undefined") {
+      const raw = localStorage.getItem(CITIES_CACHE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (
+          parsed &&
+          Array.isArray(parsed.cities) &&
+          parsed.cities.length > 1000 &&
+          Date.now() - Number(parsed.savedAt || 0) < CITIES_CACHE_TTL_MS
+        ) {
+          return parsed.cities;
+        }
+      }
+    }
+  } catch (_e) {}
+
+  try {
+    const res = await fetch("https://servicodados.ibge.gov.br/api/v1/localidades/municipios?orderBy=nome");
+    if (!res.ok) return [];
+    const data = await res.json();
+    if (!Array.isArray(data)) return [];
+
+    const cities = data
+      .map((m) => {
+        const name = String(m?.nome || "").trim();
+        const uf = String(
+          m?.microrregiao?.mesorregiao?.UF?.sigla ||
+          m?.["regiao-imediata"]?.["regiao-intermediaria"]?.UF?.sigla ||
+          ""
+        ).trim();
+        if (!name) return null;
+        return {
+          name,
+          uf,
+          label: uf ? `${name} - ${uf}` : name,
+          norm: normalizeText(`${name} ${uf}`),
+        };
+      })
+      .filter(Boolean);
+
+    try {
+      if (typeof localStorage !== "undefined" && cities.length > 1000) {
+        localStorage.setItem(CITIES_CACHE_KEY, JSON.stringify({ savedAt: Date.now(), cities }));
+      }
+    } catch (_e) {}
+
+    return cities;
+  } catch (_err) {
+    return [];
+  }
+}
