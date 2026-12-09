@@ -8,6 +8,7 @@ const TenantContext = createContext({
   tenantId: null,
   tenantSlug: null,
   isLoadingTenant: true,
+  tenantNotFound: false,
   themeConfig: null,
 });
 
@@ -40,6 +41,7 @@ export function TenantProvider({ children }) {
   const location = useLocation();
   const [tenant, setTenant] = useState(null);
   const [isLoadingTenant, setIsLoadingTenant] = useState(true);
+  const [tenantNotFound, setTenantNotFound] = useState(false);
 
   // Extrai o possível slug do primeiro segmento da URL
   const extractSlugFromPath = () => {
@@ -70,11 +72,13 @@ export function TenantProvider({ children }) {
   const loadTenantData = async (slugToSearch) => {
     if (!slugToSearch) {
       setTenant(null);
+      setTenantNotFound(false);
       setIsLoadingTenant(false);
       return;
     }
 
     setIsLoadingTenant(true);
+    setTenantNotFound(false);
     try {
       if (isSupabaseConfigured() && supabase) {
         const { data: { session } } = await supabase.auth.getSession();
@@ -91,6 +95,7 @@ export function TenantProvider({ children }) {
 
         if (!error && data) {
           setTenant(data);
+          setTenantNotFound(false);
 
           // 🔒 Se um operador/admin de restaurante (não super_admin) estiver logado,
           // não sobrescreve os identificadores oficiais do restaurante dele no localStorage caso acesse outra URL
@@ -151,9 +156,14 @@ export function TenantProvider({ children }) {
           is_active: true,
         };
         setTenant(fallbackTenant);
+        setTenantNotFound(false);
         localStorage.setItem("current_tenant_id", fallbackTenant.id);
         localStorage.setItem("current_tenant_slug", fallbackTenant.slug);
         localStorage.setItem("current_tenant_name", fallbackTenant.name);
+      } else if (isSupabaseConfigured() && supabase) {
+        // Slug inexistente no banco: nunca inventar cardápio ou vazar dados de outra loja
+        setTenant(null);
+        setTenantNotFound(true);
       } else {
         // Se for uma nova loja, NUNCA herda dados da Vruum Burguer: tudo 100% limpo!
         const cleanName = slugToSearch.split("-").map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(" ");
@@ -205,6 +215,7 @@ export function TenantProvider({ children }) {
     tenantId: resolvedTenantId,
     tenantSlug: tenant?.slug || currentSlug || null,
     isLoadingTenant,
+    tenantNotFound,
     themeConfig: tenant?.theme_config || null,
   };
 

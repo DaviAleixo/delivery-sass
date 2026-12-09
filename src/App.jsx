@@ -7,7 +7,7 @@ import { pagesConfig } from './pages.config'
 import { BrowserRouter as Router, Route, Routes, Navigate, useParams, useLocation } from 'react-router-dom';
 import PageNotFound from './lib/PageNotFound';
 import { AuthProvider, useAuth } from '@/lib/AuthContext';
-import { TenantProvider } from '@/lib/TenantContext';
+import { TenantProvider, useTenant } from '@/lib/TenantContext';
 import UserNotRegisteredError from '@/components/UserNotRegisteredError';
 import DynamicHead from '@/components/DynamicHead';
 import ErrorBoundary from '@/components/ErrorBoundary';
@@ -44,20 +44,42 @@ const LayoutWrapper = ({ children, currentPageName }) => {
 // Redireciona a raiz da loja (/:slug) para o cardápio da loja (/:slug/menu)
 const StoreRootRedirect = () => {
   const { slug } = useParams();
+  const { isLoadingTenant, tenantNotFound, tenant } = useTenant();
   const cleanSlug = (slug || "").toLowerCase();
   if (cleanSlug === "login" || cleanSlug === "adminlogin" || cleanSlug === "admin") {
     return <Navigate to="/login" replace />;
+  }
+  if (isLoadingTenant) {
+    return (
+      <div className="fixed inset-0 flex items-center justify-center bg-white">
+        <div className="w-8 h-8 border-4 border-slate-200 border-t-emerald-600 rounded-full animate-spin"></div>
+      </div>
+    );
+  }
+  if (tenantNotFound || !tenant) {
+    return <PageNotFound />;
   }
   const targetSlug = slug || (typeof window !== "undefined" ? localStorage.getItem("current_tenant_slug") : null) || "vrumm";
   return <Navigate to={`/${targetSlug}/menu`} replace />;
 };
 
-// Renderiza o cardápio da loja garantindo que slugs reservados nunca abram cardápio falso
+// Renderiza o cardápio da loja garantindo que slugs reservados ou inexistentes nunca abram cardápio falso
 const StoreMenuRoute = () => {
   const { slug } = useParams();
+  const { isLoadingTenant, tenantNotFound, tenant } = useTenant();
   const cleanSlug = (slug || "").toLowerCase();
   if (cleanSlug === "login" || cleanSlug === "adminlogin" || cleanSlug === "admin") {
     return <Navigate to="/login" replace />;
+  }
+  if (isLoadingTenant) {
+    return (
+      <div className="fixed inset-0 flex items-center justify-center bg-white">
+        <div className="w-8 h-8 border-4 border-slate-200 border-t-emerald-600 rounded-full animate-spin"></div>
+      </div>
+    );
+  }
+  if (tenantNotFound || !tenant) {
+    return <PageNotFound />;
   }
   return (
     <LayoutWrapper currentPageName="Menu">
