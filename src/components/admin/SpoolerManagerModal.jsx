@@ -469,7 +469,7 @@ export default function SpoolerManagerModal({
                       Baixe o pacote para este computador do caixa ou acesse a pasta <code className="bg-white px-1.5 py-0.5 rounded border border-gray-200 text-gray-800 font-mono text-[10px]">desktop-spooler</code>.
                     </p>
                     <a
-                      href="https://pub-90fee729d11445a3b3a6aa0958f66fc8.r2.dev/downloads/pedemuleke-spooler.zip"
+                      href="https://pub-90fee729d11445a3b3a6aa0958f66fc8.r2.dev/downloads/pedemuleke-spooler.zip?v=20261209"
                       download="pedemuleke-spooler.zip"
                       target="_blank"
                       rel="noopener noreferrer"
