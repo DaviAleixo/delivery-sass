@@ -268,7 +268,7 @@ export default function CashManagement() {
   }, [activeTenantId, serverOrphanOrders, orders, lastClosedAtRef]);
 
   const isBlindActive = Boolean(
-    (tenantBlindClosing || cashDrawerInfo.blindClosing) && isCashDrawerOpen
+    (tenantBlindClosing || (cashDrawerInfo.blindClosing && isCashDrawerOpen)) && !closingSaved
   );
 
   // Sincroniza a query string com a aba ativa
@@ -1178,7 +1178,7 @@ export default function CashManagement() {
                 Ticket Médio
               </span>
               <p className="text-2xl font-bold font-mono text-stone-900 mt-1">
-                {formatMoney(summary.averageTicket)}
+                {isBlindActive ? "•••••" : formatMoney(summary.averageTicket)}
               </p>
               <span className="text-[11px] text-stone-500 mt-0.5 block">
                 Média por pedido
