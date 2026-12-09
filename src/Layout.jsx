@@ -690,8 +690,10 @@ export default function Layout({ children, currentPageName }) {
   let trialDaysLeft = null;
   if (isTrialPending && settings?.next_due_date) {
     try {
-      const dueEnd = new Date(settings.next_due_date + "T23:59:59").getTime();
-      trialDaysLeft = Math.max(0, Math.ceil((dueEnd - Date.now()) / (1000 * 60 * 60 * 24)));
+      const todayStart = new Date();
+      todayStart.setHours(0, 0, 0, 0);
+      const dueStart = new Date(settings.next_due_date + "T00:00:00");
+      trialDaysLeft = Math.max(0, Math.round((dueStart.getTime() - todayStart.getTime()) / (1000 * 60 * 60 * 24)));
     } catch (_e) {}
   }
 

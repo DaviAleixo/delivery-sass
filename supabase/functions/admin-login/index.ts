@@ -284,10 +284,12 @@ serve(async (req: Request) => {
 
       const authUserId = signUpData.user.id;
       const newTenantId = crypto.randomUUID();
-      const trialEndDate = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+      const brtTrialDate = new Date(Date.now() - 3 * 60 * 60 * 1000);
+      brtTrialDate.setUTCDate(brtTrialDate.getUTCDate() + 7);
+      const trialEndDate = brtTrialDate.toISOString().slice(0, 10);
 
       try {
-        // 4. Cria a loja em trial de 7 dias
+        // 4. Cria a loja em trial de 7 dias (iniciando fechada para o lojista configurar antes de abrir)
         const { error: tenantErr } = await supabaseAdmin.from("tenants").insert({
           id: newTenantId,
           slug: cleanSlug,
@@ -297,6 +299,7 @@ serve(async (req: Request) => {
           accepts_delivery: true,
           accepts_takeaway: true,
           is_active: true,
+          manual_store_open: false,
           email: cleanEmail,
           phone: whatsapp || null,
           whatsapp: whatsapp || null,
