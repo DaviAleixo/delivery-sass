@@ -708,7 +708,8 @@ export default function MenuPage() {
       // Usa ID persistido por carrinho/sessão de checkout (ou gera fallback determinístico único)
       const deterministicOrderId = orderData.id || getOrCreateCheckoutOrderId(activeTenantId, cart);
 
-      const isTableOrder = orderData.order_type === 'dine_in' || Boolean(urlMesa) || Boolean(orderData.table_number);
+      const isPickupOrder = orderData.order_type === 'pickup' || orderData.order_type === 'balcao';
+      const isTableOrder = !isPickupOrder && (orderData.order_type === 'dine_in' || Boolean(urlMesa) || Boolean(orderData.table_number));
       const effectiveTableNumber = orderData.table_number || urlMesa || null;
       let tableSessionId = orderData.table_session_id || null;
 
