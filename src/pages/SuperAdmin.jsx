@@ -777,6 +777,9 @@ export default function SuperAdminPage() {
           }
         }
 
+        const resolvedEditPrice = !isNaN(parsedEditPrice) ? parsedEditPrice : 89.00;
+        const isFreeEditPlan = resolvedEditPrice === 0;
+
         await supabase
           .from("tenants")
           .update({
@@ -786,12 +789,15 @@ export default function SuperAdminPage() {
             accepts_takeaway: computedTakeaway,
             accepts_dine_in: computedDineIn,
             business_day_cutoff_time: editForm.business_day_cutoff_time || "04:00",
-            monthly_price: !isNaN(parsedEditPrice) ? parsedEditPrice : 89.00,
+            monthly_price: resolvedEditPrice,
             email: editForm.email.trim() || null,
             phone: editForm.phone.trim() || null,
             whatsapp: editForm.phone.trim() || null,
             cpf_cnpj: editForm.cpf_cnpj.trim() || null,
-            subscription_status: asaasUpdates.subscription_status || editForm.subscription_status || "pending",
+            subscription_status: isFreeEditPlan
+              ? "ACTIVE"
+              : (asaasUpdates.subscription_status || editForm.subscription_status || "pending"),
+            ...(isFreeEditPlan ? { is_active: true, next_due_date: null, payment_link: null } : {}),
             ...asaasUpdates,
           })
           .eq("id", editingTenant.id);

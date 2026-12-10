@@ -657,11 +657,17 @@ export default function Layout({ children, currentPageName }) {
   }
 
   // Se a loja estiver pausada / suspensa por inadimplência ou vencimento da fatura
+  const isFreePlan =
+    settings?.monthly_price !== null &&
+    settings?.monthly_price !== undefined &&
+    settings?.monthly_price !== "" &&
+    Number(settings.monthly_price) === 0;
+
   let isTenantSuspended = false;
   if (settings && user?.role !== "super_admin") {
     if (settings.is_active === false) {
       isTenantSuspended = true;
-    } else if (settings.next_due_date && settings.subscription_status !== "ACTIVE" && settings.subscription_status !== "active") {
+    } else if (!isFreePlan && settings.next_due_date && settings.subscription_status !== "ACTIVE" && settings.subscription_status !== "active") {
       try {
         const dueDate = new Date(settings.next_due_date + "T23:59:59");
         const now = new Date();
@@ -681,6 +687,7 @@ export default function Layout({ children, currentPageName }) {
 
   const isTrialPending = Boolean(
     settings &&
+    !isFreePlan &&
     user?.role !== "super_admin" &&
     settings.next_due_date &&
     settings.subscription_status !== "ACTIVE" &&
