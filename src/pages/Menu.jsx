@@ -1799,6 +1799,14 @@ export default function MenuPage() {
         <PixOnlineModal
           isOpen={Boolean(pixOnlineOrder)}
           onClose={() => {
+            clearCheckoutIdempotencyKey(
+              cart?.[0]?.tenant_id ||
+              products?.[0]?.tenant_id ||
+              tenantId ||
+              tenant?.id ||
+              (typeof window !== "undefined" ? localStorage.getItem("current_tenant_id") : null) ||
+              "5489690b-a8dd-4f5e-bd75-de339521ac47"
+            );
             setPixOnlineOrder(null);
             setShowOrderModal(true);
           }}
