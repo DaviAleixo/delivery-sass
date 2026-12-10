@@ -45,6 +45,7 @@ import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/components/ui/use-toast";
 import { createAsaasCustomerAndSubscription } from "@/services/asaasService";
 import IssuesCenter from "@/components/superadmin/IssuesCenter";
+import TenantBackupSection from "@/components/superadmin/TenantBackupSection";
 import { listAvailableTemplates } from "@/custom-menus/registry";
 import { TERMS_VERSION } from "@/components/legal/LegalPageShell";
 
@@ -1671,6 +1672,9 @@ export default function SuperAdminPage() {
                     </Button>
                   )}
                 </div>
+
+                {/* Bloco 3: Backup & Restauração por Empresa */}
+                <TenantBackupSection key={selectedTenantDrawer.id} tenant={selectedTenantDrawer} />
               </div>
 
               {/* Rodapé com Ações da Loja */}

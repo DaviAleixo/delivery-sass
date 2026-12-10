@@ -6,27 +6,37 @@
 
 ## 🚀 Em Andamento / Foco Atual
 
+- [x] 🛟 **Backup & Restauração por Empresa no Painel SuperAdmin (`tenant-backup`, `TenantBackupSection.jsx`, `SuperAdmin.jsx`, `restore-company.js`)**:
+  - [x] Criada a Edge Function `tenant-backup` ([supabase/functions/tenant-backup/index.ts](file:///c:/Users/Davi/Projetos/PedeMuleke/supabase/functions/tenant-backup/index.ts)) e implantada em Produção (`jqwtnzdsaivbjudvjhld`) e Homologação (`zecuwijuiqsaoeafonsv`), restrita a `super_admin`.
+  - [x] Adicionado o bloco **Backup & Restauração da Loja** no Drawer 360° do [[01 - 🗺️ Roadmap & Backlog|SuperAdmin.jsx]] via [TenantBackupSection.jsx](file:///c:/Users/Davi/Projetos/PedeMuleke/src/components/superadmin/TenantBackupSection.jsx) para exportar `.json` na hora ou subir qualquer `.json` por empresa (inclusive os gerados no R2) com validação de loja e opção de incluir pedidos/cashback.
+  - [x] Criado também o script CLI [restore-company.js](file:///c:/Users/Davi/Projetos/PedeMuleke/scripts/restore-company.js) com modo `--dry-run` e `--apply` por `tenant_id`.
+
+- [ ] 🎟️ **Cupom Exclusivo de Primeira Compra na Loja (`Coupons`, `OrderModal.jsx`, `UserProfileSheet.jsx`, `create_public_order`)**:
+  - [ ] **Banco de Dados (`coupons`)**: Adicionar coluna booleana `first_order_only` (`BOOLEAN DEFAULT false`) na tabela `coupons` e atualizar a validação no servidor (`validate_coupon` / `create_public_order`) para checar se o cliente já possui pedidos anteriores não cancelados naquela loja (`orders` por `tenant_id` + telefone/usuário).
+  - [ ] **Regra Anti-Abuso**: Exigir cliente autenticado via WhatsApp (ou histórico vinculado ao telefone normalizado) para impedir uso repetido trocando apenas o nome no checkout.
+  - [ ] **Painel Admin & Cardápio**: Adicionar toggle _"Válido apenas na 1ª compra do cliente"_ no cadastro/edição de cupons e badge explicativa em [[01 - 🗺️ Roadmap & Backlog|couponDisplay.js]], [[01 - 🗺️ Roadmap & Backlog|UserProfileSheet.jsx]] e [[01 - 🗺️ Roadmap & Backlog|OrderModal.jsx]].
+
 - [x] 🚀 **Auto-Cadastro de Lojas ("Crie sua Conta") com Confirmação por E-mail, 7 Dias Grátis & Auto-Checkout Asaas (`AdminLogin.jsx`, `Layout.jsx`, `admin-login/index.ts`, `asaas/index.ts`)**:
   - [x] Adicionado fluxo em 2 passos na tela de login ([[01 - 🗺️ Roadmap & Backlog|AdminLogin.jsx]]) para o empreendedor criar sua própria loja com código/link personalizado, WhatsApp, cidade, e-mail, senha e aceite dos Termos/Privacidade.
   - [x] Implementadas as ações `signup` e `resend_confirmation` na Edge Function `admin-login` (`supabase/functions/admin-login/index.ts`): dispara confirmação por e-mail via Resend/Supabase Auth, cria a loja com **7 dias grátis** (`next_due_date`, `monthly_price: 199.90`) e registra o aceite em `tenant_legal_acceptances`.
   - [x] Adicionada barra do período grátis e auto-pagamento Asaas (CPF/CNPJ + `self_subscribe` em `asaas/index.ts` e [Layout.jsx](file:///c:/Users/Davi/Projetos/PedeMuleke/src/Layout.jsx)) direto no painel e na tela de bloqueio.
 
 - [x] 🧾 **Controle Opcional dos 10% do Garçom por Mesa (`OperationsTab.jsx`, `Settings.jsx`, `Tables.jsx`)**:
-  - [x] Adicionado comportamento padrão em *Configurações > Operação & Salão* (`table_service_fee_default_included`: desmarcada por padrão para o cliente escolher incluir, ou sugerida/marcada podendo tirar).
+  - [x] Adicionado comportamento padrão em _Configurações > Operação & Salão_ (`table_service_fee_default_included`: desmarcada por padrão para o cliente escolher incluir, ou sugerida/marcada podendo tirar).
   - [x] Adicionado seletor em tempo real direto no resumo da conta da mesa em [[01 - 🗺️ Roadmap & Backlog|Tables.jsx]], recalculando na hora o total, saldo restante e divisão por pessoa.
   - [x] Conferência impressa, pré-conta na tela, WhatsApp e fechamento de conta herdam a escolha da mesa, exibindo o total sem taxa de forma transparente quando a taxa estiver ativa e omitindo quando dispensada.
 
 - [x] 👀 **Modo Somente Visual vs Autoatendimento para QR Code das Mesas (`OperationsTab.jsx`, `Settings.jsx`, `Menu.jsx`, `Tables.jsx`)**:
-  - [x] Adicionada a opção `QR Code das Mesas apenas para consulta (Somente Visual)` na última posição de *Configurações > Operação & Salão > Fluxo de Pedidos & Esteira de Expedição* ([[01 - 🗺️ Roadmap & Backlog|OperationsTab.jsx]] / [[01 - 🗺️ Roadmap & Backlog|Settings.jsx]]), salva em `tenants.payment_methods.table_qr_visual_only`.
-  - [x] No cardápio com `?mesa=X` ([[01 - 🗺️ Roadmap & Backlog|Menu.jsx]]), removido o card *Atendimento no Salão*; quando o modo visual estiver ativo, oculta carrinho, botões de compra e bloqueia o modal ao clicar no produto, sem afetar Delivery/Retirada.
-  - [x] Na impressão dos QR Codes das mesas ([[01 - 🗺️ Roadmap & Backlog|Tables.jsx]]), quando ativo, troca a frase *"Faça seu pedido diretamente da mesa sem esperar garçom!"* por *"Consulte nosso cardápio digital atualizado"*.
+  - [x] Adicionada a opção `QR Code das Mesas apenas para consulta (Somente Visual)` na última posição de _Configurações > Operação & Salão > Fluxo de Pedidos & Esteira de Expedição_ ([[01 - 🗺️ Roadmap & Backlog|OperationsTab.jsx]] / [[01 - 🗺️ Roadmap & Backlog|Settings.jsx]]), salva em `tenants.payment_methods.table_qr_visual_only`.
+  - [x] No cardápio com `?mesa=X` ([[01 - 🗺️ Roadmap & Backlog|Menu.jsx]]), removido o card _Atendimento no Salão_; quando o modo visual estiver ativo, oculta carrinho, botões de compra e bloqueia o modal ao clicar no produto, sem afetar Delivery/Retirada.
+  - [x] Na impressão dos QR Codes das mesas ([[01 - 🗺️ Roadmap & Backlog|Tables.jsx]]), quando ativo, troca a frase _"Faça seu pedido diretamente da mesa sem esperar garçom!"_ por _"Consulte nosso cardápio digital atualizado"_.
 
 - [x] 🔔 **Pedidos de QR Code da Mesa em `Pendente` com Alarme quando Kanban de Mesa estiver Ativo (`20261202_dine_in_qr_kanban_pending.sql`, `OperationsTab.jsx`)**:
   - [x] Atualizada `create_public_order` em produção ([20261202_dine_in_qr_kanban_pending.sql](file:///c:/Users/Davi/Projetos/PedeMuleke/supabase/migrations/20261202_dine_in_qr_kanban_pending.sql)): quando `kanban_show_dine_in` estiver ligado, pedidos feitos pelo cliente no QR Code da mesa chegam como `pendente` no Kanban tocando o alarme para aceite; quando desligado, vão direto como `confirmado` para Impressora/KDS/Mesa.
   - [x] Atualizada a descrição explicativa da opção em [[01 - 🗺️ Roadmap & Backlog|OperationsTab.jsx]].
 
 - [x] 🪙 **Cashback Opcional no PDV Balcão (`20261201_pdv_cashback_support.sql`, `OperationsTab.jsx`, `Settings.jsx`, `PDVPaymentModal.jsx`, `PDV.jsx`)**:
-  - [x] Adicionada opção `Permitir Cashback no PDV Balcão (Clientes com Telefone)` em *Configurações > Operação & Salão* ([[01 - 🗺️ Roadmap & Backlog|OperationsTab.jsx]] / [[01 - 🗺️ Roadmap & Backlog|Settings.jsx]]).
+  - [x] Adicionada opção `Permitir Cashback no PDV Balcão (Clientes com Telefone)` em _Configurações > Operação & Salão_ ([[01 - 🗺️ Roadmap & Backlog|OperationsTab.jsx]] / [[01 - 🗺️ Roadmap & Backlog|Settings.jsx]]).
   - [x] Criada a RPC atômica `process_pdv_order_cashback` ([20261201_pdv_cashback_support.sql](file:///c:/Users/Davi/Projetos/PedeMuleke/supabase/migrations/20261201_pdv_cashback_support.sql)) no banco de produção e integrado o abatimento/acúmulo no [[01 - 🗺️ Roadmap & Backlog|PDVPaymentModal.jsx]] e [[01 - 🗺️ Roadmap & Backlog|PDV.jsx]] para vendas no balcão com telefone informado.
 
 - [x] 🔐 **Cashback Exclusivo para Clientes Cadastrados no Checkout e no Banco (`OrderModal.jsx`, `Menu.jsx`, `20261201_cashback_require_account.sql`)**:
@@ -50,14 +60,14 @@
 - [x] 📜 **Contrato SaaS B2B, Anexo LGPD/DPA e Aceite Obrigatório no 1º Login (`20261201_tenant_legal_acceptances.sql`, `FirstLoginContractModal.jsx`, `SubscriptionTab.jsx`, `TermsOfUse.jsx`)**:
   - [x] Atualizada a página [[01 - 🗺️ Roadmap & Backlog|TermsOfUse.jsx]] (`/termos`) com **Declaração de Representação**, **Suspensão por Inadimplência (5 dias) e Retenção (30 dias)**, **Limitação de Responsabilidade Civil** e **Anexo LGPD / DPA completo (Controlador vs. Operador, Art. 46 e Art. 18 LGPD, notificação em 48h)**.
   - [x] Criada a tabela `public.tenant_legal_acceptances` e as RPCs `get_tenant_legal_acceptance` e `accept_tenant_legal_terms` ([20261201_tenant_legal_acceptances.sql](file:///c:/Users/Davi/Projetos/PedeMuleke/supabase/migrations/20261201_tenant_legal_acceptances.sql)) com captura server-side de IP (`cf-connecting-ip`/`x-forwarded-for`), User-Agent, usuário e versão.
-  - [x] Implementado [[01 - 🗺️ Roadmap & Backlog|FirstLoginContractModal.jsx]] integrado ao [[01 - 🗺️ Roadmap & Backlog|Layout.jsx]] bloqueando o primeiro acesso da loja até o aceite eletrônico, painel de consulta e exportação em PDF/impressão ([[01 - 🗺️ Roadmap & Backlog|legalContractPrint.js]]) dentro de *Configurações > Minha Assinatura* ([[01 - 🗺️ Roadmap & Backlog|SubscriptionTab.jsx]]), além de consulta e botão **"Resetar Aceite"** no drawer do [[01 - 🗺️ Roadmap & Backlog|SuperAdmin.jsx]] ([20261201_superadmin_legal_acceptance_reset.sql](file:///c:/Users/Davi/Projetos/PedeMuleke/supabase/migrations/20261201_superadmin_legal_acceptance_reset.sql)).
+  - [x] Implementado [[01 - 🗺️ Roadmap & Backlog|FirstLoginContractModal.jsx]] integrado ao [[01 - 🗺️ Roadmap & Backlog|Layout.jsx]] bloqueando o primeiro acesso da loja até o aceite eletrônico, painel de consulta e exportação em PDF/impressão ([[01 - 🗺️ Roadmap & Backlog|legalContractPrint.js]]) dentro de _Configurações > Minha Assinatura_ ([[01 - 🗺️ Roadmap & Backlog|SubscriptionTab.jsx]]), além de consulta e botão **"Resetar Aceite"** no drawer do [[01 - 🗺️ Roadmap & Backlog|SuperAdmin.jsx]] ([20261201_superadmin_legal_acceptance_reset.sql](file:///c:/Users/Davi/Projetos/PedeMuleke/supabase/migrations/20261201_superadmin_legal_acceptance_reset.sql)).
 
 - [x] 🛡️ **Páginas Legais Públicas (LGPD): Política de Privacidade (`/privacidade`) e Termos de Uso (`/termos`) (`LegalPageShell.jsx`, `PrivacyPolicy.jsx`, `TermsOfUse.jsx`)**:
   - [x] Criadas as páginas [[01 - 🗺️ Roadmap & Backlog|PrivacyPolicy.jsx]] e [[01 - 🗺️ Roadmap & Backlog|TermsOfUse.jsx]] com shell institucional compartilhado ([[01 - 🗺️ Roadmap & Backlog|LegalPageShell.jsx]]), índice rápido lateral, botão de impressão/PDF e conformidade LGPD + regras para lojistas e clientes finais (incluindo tabela transparente de cookies/armazenamento essencial).
   - [x] Registradas as rotas públicas `/privacidade` e `/termos` em [[01 - 🗺️ Roadmap & Backlog|App.jsx]] e [[01 - 🗺️ Roadmap & Backlog|DynamicHead.jsx]] (sem PWA Admin) e adicionados links discretos nos rodapés de [[01 - 🗺️ Roadmap & Backlog|AdminLogin.jsx]] e [[01 - 🗺️ Roadmap & Backlog|Menu.jsx]].
 
 - [x] ✏️ **Chamada Principal da Tela de Login Atualizada para Negócios em Geral (`AdminLogin.jsx`)**:
-  - [x] Alterada a headline de *"Gestão completa para o seu delivery"* para *"Gestão completa para o seu negócio"* em [[01 - 🗺️ Roadmap & Backlog|AdminLogin.jsx]], refletindo atendimento presencial (salão/balcão) e delivery.
+  - [x] Alterada a headline de _"Gestão completa para o seu delivery"_ para _"Gestão completa para o seu negócio"_ em [[01 - 🗺️ Roadmap & Backlog|AdminLogin.jsx]], refletindo atendimento presencial (salão/balcão) e delivery.
 
 - [x] 📱 **PWA Admin Dinâmico com Nome `PedeMuleke - {Empresa}` e Logo Fixa PedeMuleke (`DynamicHead.jsx`)**:
   - [x] Atualizado [[01 - 🗺️ Roadmap & Backlog|DynamicHead.jsx]] para gerar o manifest dinâmico no Admin com `name: "PedeMuleke - {Empresa}"` (quando logado em uma loja) e `start_url: "/login"`, mantendo **sempre** os ícones da logo PedeMuleke com fundo branco (`/icons/*`) sem sobrescrever por `data:,` ou pela logo do cliente.
@@ -67,7 +77,7 @@
 
 - [x] 📱 **PWA Instalável Exclusivo do Painel Admin (`manifest.webmanifest`, `sw.js`, `index.html`, `main.jsx`)**:
   - [x] **Ícones com Fundo Branco a partir de `mascote.png`**: Gerados ícones em `public/icons/` (`192x192`, `512x512`, `maskable 512x512`, `apple-touch-icon 180x180` e `favicon 64x64`) com fundo branco sólido (`#FFFFFF`) e margem segura.
-  - [x] **Abertura Direta no Login Admin (`start_url: "/login"`)**: Configurado [[01 - 🗺️ Roadmap & Backlog|manifest.webmanifest]] com nome *"PedeMuleke Painel Admin"*, modo `standalone` e `scope: "/"` para todas as telas administrativas, removendo o manifest e sem registrar Service Worker nas rotas públicas de cliente (`/menu` e `/myorders`).
+  - [x] **Abertura Direta no Login Admin (`start_url: "/login"`)**: Configurado [[01 - 🗺️ Roadmap & Backlog|manifest.webmanifest]] com nome _"PedeMuleke Painel Admin"_, modo `standalone` e `scope: "/"` para todas as telas administrativas, removendo o manifest e sem registrar Service Worker nas rotas públicas de cliente (`/menu` e `/myorders`).
   - [x] **Service Worker Seguro (`sw.js`) & Cache Headers**: Network-first para navegações e Cache-first apenas para assets estáticos imutáveis, sem interceptar chamadas do Supabase/APIs externas e com `no-cache` em [[01 - 🗺️ Roadmap & Backlog|_headers]].
 
 - [x] ⏱️ **Formatação de Atraso por Dias, Horas e Minutos no Cronômetro (`OrderCountdownTimer.jsx`)**:
@@ -75,7 +85,7 @@
 
 - [x] 🪑 **Correção Definitiva de Mesa Voltando a Ficar Ocupada ao Fechar / Liberar (`Tables.jsx`, `close_table_session`) ([20261130_bulletproof_close_table_session.sql](file:///c:/Users/Davi/Projetos/PedeMuleke/supabase/migrations/20261130_bulletproof_close_table_session.sql))**:
   - [x] **Causa Raiz Identificada**:
-    1. Em [[01 - 🗺️ Roadmap & Backlog|Tables.jsx]], `handleQuickReleaseTable` e `handleFinalizeSettlement` exibiam `toast.success` otimista *antes* das chamadas ao banco terminarem e executavam ~8 atualizações sequenciais após o aviso — se o usuário trocasse de página logo em seguida, as queries ficavam incompletas ou a invalidação de cache não rodava, fazendo o retorno à tela ler dados antigos (`open` / `pending`) do `memoryCache`.
+    1. Em [[01 - 🗺️ Roadmap & Backlog|Tables.jsx]], `handleQuickReleaseTable` e `handleFinalizeSettlement` exibiam `toast.success` otimista _antes_ das chamadas ao banco terminarem e executavam ~8 atualizações sequenciais após o aviso — se o usuário trocasse de página logo em seguida, as queries ficavam incompletas ou a invalidação de cache não rodava, fazendo o retorno à tela ler dados antigos (`open` / `pending`) do `memoryCache`.
     2. A RPC `release_table` era chamada antes de `close_table_session` e travava quando havia pedido em status `'preparando'`.
     3. `close_table_session` mantinha `payment_method = 'comanda_mesa'` (`COALESCE`) e não encerrava eventuais sessões fantasmas nem pedidos vinculados apenas por `table_number`.
   - [x] **Solução Implantada e Testada em Produção**:
@@ -90,7 +100,7 @@
 - [x] 🛡️ **Auditoria Sênior E2E Completa e Blindagem de Todo o Painel Administrativo em Produção (`ColdBeer` / `jqwtnzdsaivbjudvjhld`) ([20261130_admin_full_audit_and_hardening.sql](file:///c:/Users/Davi/Projetos/PedeMuleke/supabase/migrations/20261130_admin_full_audit_and_hardening.sql), [[02 - 💡 Ideias & Brainstorm]])**:
   - [x] **11 Falhas Críticas e Gargalos Descobertos na Varredura Completa do Admin em Produção**:
     1. **Brecha Crítica de Isolamento Multi-Tenant em `is_authorized_for_tenant`**: A função `SECURITY DEFINER` verificava `current_user = 'postgres'`, que em PostgreSQL é sempre verdadeiro dentro de funções cujo owner é `postgres`, anulando a validação de tenant nas RPCs administrativas. Corrigido para checar `session_user` + `current_setting('role', true)` + `auth.uid()` / `get_auth_tenant_id()`.
-    2. **Bloqueio Total em Setores de Produção (`production_sectors`)**: Tabela estava com `ENABLE ROW LEVEL SECURITY` e **0 policies**, impedindo 100% de leitura, criação e edição em *Configurações > Setores & Impressão*, *KDS* e *Produtos*.
+    2. **Bloqueio Total em Setores de Produção (`production_sectors`)**: Tabela estava com `ENABLE ROW LEVEL SECURITY` e **0 policies**, impedindo 100% de leitura, criação e edição em _Configurações > Setores & Impressão_, _KDS_ e _Produtos_.
     3. **Spooler Autônomo na Nuvem Ausente (`print_jobs` + 4 RPCs)**: Tabela `print_jobs`, trigger `fn_orders_sync_print_jobs` e RPCs `generate_spooler_pairing_code`, `spooler_pair`, `spooler_poll` e `spooler_ack` não existiam em `jqwtnzdsaivbjudvjhld` (erro 404 ao gerar código de pareamento).
     4. **Suprimento, Sangria e Despesa de Caixa Quebrados (`add_cash_movement` 404)**: RPC `add_cash_movement` estava ausente em produção, impedindo qualquer lançamento manual em `CashManagement.jsx`.
     5. **Crash ao Criar Comanda Individual em Mesas (`create_table_comanda`)**: `table_sessions.payment_details` tinha default `'[]'::jsonb` (array), fazendo `jsonb_set(..., '{comandas}', ...)` falhar com erro `22P02 path element at position 1 is not an integer: "comandas"`.
@@ -123,7 +133,7 @@
     - **Teste 3 (10 Amigos Simultâneos no QR Code da Mesa 999)**: `10/10` aprovados, **apenas 1 sessão de mesa criada**, todos vinculados à mesma comanda.
     - **Teste 4 (10 Cliques Idênticos Simultâneos `p_order_id`)**: `1` pedido gravado, `9` replays idempotentes limpos, `0` erros de chave primária.
     - **Teste 5 (Pico Extremo — 200 Pedidos Simultâneos em Rajada)**: **200/200 aprovados (`100%` sucesso, `0` falhas)** em **1,55s** (**128,29 pedidos/seg** / **~7.697 pedidos/minuto**), `200` números de pedido únicos, latência mediana `p50 = 476ms`, `p95 = 820ms`, `máx = 925ms`.
-    - **Teste 6 (`EXPLAIN ANALYZE` sob carga)**: `0,040ms` em `order_items`, `0,096ms` na fila FIFO do Spooler e `0,089ms` em `coupon_usages` (100% *Index Scan*).
+    - **Teste 6 (`EXPLAIN ANALYZE` sob carga)**: `0,040ms` em `order_items`, `0,096ms` na fila FIFO do Spooler e `0,089ms` em `coupon_usages` (100% _Index Scan_).
     - **Limpeza Pós-Teste**: Todos os 251 pedidos simulados, carteiras e tabelas temporárias removidos; ColdBeer preservada intacta com seus 10 pedidos originais e sequência em `10`.
 
 - [x] 🎨 **Remoção do Botão WhatsApp e Badge de Status do Cabeçalho no Modal de Rastreamento (`MyOrders.jsx`)**:

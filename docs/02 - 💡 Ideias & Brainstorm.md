@@ -22,6 +22,35 @@
 
 ---
 
+### 💎 35. Estrutura de Planos SaaS (Escada de Valor: Start / Pro / Completo)
+* **Estratégia de Conversão (Tráfego Pago + 7 Dias Grátis)**:
+  - Durante os **7 dias grátis**, o lojista testa o **Plano Completo** liberado para se encantar com PDV, Mesas, Caixa Cego e Cashback.
+  - No 7º dia (ou ao clicar em *Ativar Plano*), ele escolhe entre os 3 planos abaixo — evitando perda de leads que acham R$ 199,90 pesado no início.
+* **Divisão dos Planos (Nova Escada Validada — 09/12):**
+  1. **Plano Delivery (`R$ 99,90/mês`) — *"Delivery & Retirada"***
+     - Cardápio Digital (Delivery/Retirada), Produtos/Categorias/Complementos (incl. Pizza Meio a Meio), Pedidos (Kanban), **Impressão Automática no Delivery (Spooler)**, **PIX Online Automático (Mercado Pago)**, **Relatórios de Vendas**, Bairros/Taxas, Cupons e **Cashback no Delivery**.
+  2. **Plano Salão & PDV / Presencial (`R$ 199,90/mês`) — *"Delivery + Atendimento Presencial"***
+     - Tudo do Delivery + **PDV Balcão**, **Salão & Mesas** (QR Code, **Autoatendimento na Mesa**, comandas individuais, divisão e 10% opcional), **Cashback no PDV Balcão**, **Impressão por Setor (Cozinha/Bar)** e **CRM de Clientes**.
+  3. **Plano Completo (`R$ 249,90/mês`) — *"ERP & Antifraude"***
+     - Tudo do Salão & PDV + **KDS (Monitor de Cozinha/Bar)**, **Gestão de Caixa com Fechamento Cego Antifraude**, **Auditoria de Turnos & Quebras** e **Financeiro Completo (Contas, Bancos, Fluxo de Caixa)**.
+  - **Add-on Fiscal (Futuro): `+ R$ 70,00/mês`** por CNPJ para emissão automática de **NFC-e** (cobrando à parte para cobrir custo da API fiscal + suporte de NCM/CFOP/A1 com margem saudável).
+  - *(Plano opcional interno/SuperAdmin: **Cardápio Vitrine / Somente Visual** a R$ 49,90/mês).*
+
+### 🧾 36. Módulo Fiscal Futuro (NFC-e via API — Risco Zero)
+* **Estratégia:** Não travar o lançamento atual. Quando implementar NFC-e (integração com Focus NFe / Nuvem Fiscal + campos NCM/CFOP/CSOSN + Certificado A1 + impressão no Spooler):
+  - **Fase 1 (Custo R$ 0):** Lojista conecta a própria chave da API fiscal nas Configurações da loja.
+  - **Fase 2 (Escala, 10+ lojas):** Add-on pago à parte (`+ R$ 59,90` a `+ R$ 69,90/mês`) sobre plano Multi-CNPJ.
+
+### 📱 37. App do Garçom (PWA Mobile-First Integrado ao Salão & Mesas)
+* **Conceito:** Como já existe o perfil **Garçom** (`Tables`, `Orders`) e o módulo de **Salão & Mesas**, criar um modo/tela **App do Garçom** instalável como PWA no celular/tablet (sem precisar de Play Store):
+  - **Tela limpa de Mesas:** Livre / Ocupada / Conta Pedida com 1 toque.
+  - **Lançamento ultra-rápido:** busca de produto, complementos, observação e escolha de Comanda, enviando direto para impressão por setor (Spooler) e KDS.
+  - **Notificação de prato pronto:** alerta no celular do garçom quando a cozinha der baixa no KDS.
+  - **Botão "Pedir Conta":** sinaliza para o caixa imprimir a conferência.
+  - **Posicionamento nos Planos:** entra no **Plano Pro (`R$ 149,90`)** e **Completo (`R$ 199,90`)**.
+
+---
+
 ## 💡 Ideias de Recursos e Diferenciais Competitivos
 
 ### 🛡️ 35. Trilha de Auditoria ("Quem Fez o Quê" — Caixa-Preta da Loja)
