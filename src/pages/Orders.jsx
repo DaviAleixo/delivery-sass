@@ -556,7 +556,11 @@ export default function OrdersPage() {
         if (ch.kind === "dine_in" && !showDineInInKanban) {
           return false;
         }
-        const isPosSale = ch.kind === "pickup" && o.payment_status === "paid" && o.payment_method !== "pix_online";
+        const isPosSale =
+          ch.kind === "pickup" &&
+          o.payment_status === "paid" &&
+          o.payment_method !== "pix_online" &&
+          !o.tracking_token;
         if (isPosSale && !showPosInKanban) {
           return false;
         }

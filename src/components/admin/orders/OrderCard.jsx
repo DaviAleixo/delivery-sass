@@ -347,12 +347,57 @@ export default function OrderCard({
                   
                   {order.status === "preparando" && (
                     <>
+                      {order.order_type === "delivery" ? (
+                        <Button
+                          onClick={() => onUpdateStatus(order.id, "enviado")}
+                          className="bg-indigo-600 hover:bg-indigo-700 text-xs md:text-sm flex-1 md:flex-none cursor-pointer"
+                        >
+                          Enviar para Entrega
+                        </Button>
+                      ) : (
+                        <>
+                          <Button
+                            onClick={() => onUpdateStatus(order.id, "pronto")}
+                            className="bg-emerald-600 hover:bg-emerald-700 text-xs md:text-sm flex-1 md:flex-none cursor-pointer"
+                          >
+                            {order.order_type === "dine_in" ? "Pronto para Servir" : "Pronto para Retirada"}
+                          </Button>
+                          <Button
+                            onClick={() => onUpdateStatus(order.id, "entregue")}
+                            variant="outline"
+                            className="border-emerald-200 text-emerald-700 hover:bg-emerald-50 text-xs md:text-sm flex-1 md:flex-none cursor-pointer"
+                          >
+                            {order.order_type === "dine_in" ? "Concluir (Entregue)" : "Marcar como Retirado"}
+                          </Button>
+                        </>
+                      )}
                       <Button
-                        onClick={() => onUpdateStatus(order.id, "enviado")}
-                        className="bg-indigo-600 hover:bg-indigo-700 text-xs md:text-sm flex-1 md:flex-none cursor-pointer"
+                        onClick={handleCancel}
+                        variant="outline"
+                        className="text-red-600 hover:text-red-700 border-red-200 text-xs md:text-sm flex-1 md:flex-none cursor-pointer"
                       >
-                        Enviar para Entrega
+                        Cancelar
                       </Button>
+                    </>
+                  )}
+
+                  {order.status === "pronto" && (
+                    <>
+                      {order.order_type === "delivery" ? (
+                        <Button
+                          onClick={() => onUpdateStatus(order.id, "enviado")}
+                          className="bg-indigo-600 hover:bg-indigo-700 text-xs md:text-sm flex-1 md:flex-none cursor-pointer"
+                        >
+                          Enviar para Entrega
+                        </Button>
+                      ) : (
+                        <Button
+                          onClick={() => onUpdateStatus(order.id, "entregue")}
+                          className="bg-green-600 hover:bg-green-700 text-xs md:text-sm flex-1 md:flex-none cursor-pointer"
+                        >
+                          {order.order_type === "dine_in" ? "Marcar como Entregue" : "Marcar como Retirado"}
+                        </Button>
+                      )}
                       <Button
                         onClick={handleCancel}
                         variant="outline"
