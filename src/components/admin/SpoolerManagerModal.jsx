@@ -498,6 +498,18 @@ export default function SpoolerManagerModal({
                     3
                   </span>
                   <div className="text-gray-700">
+                    <p className="font-bold">Libere "Apps no dispositivo" no navegador (só na 1ª vez)</p>
+                    <p className="text-[11px] text-gray-500 mt-0.5">
+                      Se continuar Offline com a janela preta aberta, clique no ícone à esquerda do endereço do site (ao lado de <strong className="text-gray-800">pedemuleke.com</strong>), ative <strong className="text-gray-900">Apps no dispositivo</strong> (ou <em>Acesso à rede local</em>) e recarregue a página.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="p-3 bg-gray-50 rounded-xl border border-gray-200 flex items-start gap-2.5">
+                  <span className="w-5 h-5 rounded-full bg-emerald-600 text-white flex items-center justify-center text-[10px] font-bold shrink-0 mt-0.5">
+                    4
+                  </span>
+                  <div className="text-gray-700">
                     <p className="font-bold">Reconhecimento Instantâneo</p>
                     <p className="text-[11px] text-gray-500 mt-0.5">
                       O painel web reconhece na hora! O botão no topo ficará <strong className="text-emerald-700">🟢 Impressora Pronta</strong> e todos os novos pedidos imprimirão sem confirmação.
