@@ -93,6 +93,7 @@ export default function SuperAdminPage() {
   // Modal e Formulário de Edição de Empresa
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [editingTenant, setEditingTenant] = useState(null);
+  const [showEditCredentials, setShowEditCredentials] = useState(false);
   const [editForm, setEditForm] = useState({
     name: "",
     slug: "",
@@ -698,6 +699,7 @@ export default function SuperAdminPage() {
       admin_username: tenant.admin_username || "admin",
       admin_password: "",
     });
+    setShowEditCredentials(false);
     setIsEditModalOpen(true);
   };
 
@@ -722,8 +724,8 @@ export default function SuperAdminPage() {
           p_slug: editForm.slug.trim(),
           p_plan: editForm.plan,
           p_logo_url: editForm.logo_url.trim() || null,
-          p_admin_username: editForm.admin_username.trim() || "admin",
-          p_admin_password: editForm.admin_password ? editForm.admin_password : null,
+          p_admin_username: showEditCredentials ? (editForm.admin_username.trim() || null) : null,
+          p_admin_password: showEditCredentials && editForm.admin_password ? editForm.admin_password : null,
           p_custom_template: editForm.custom_template === "default" ? null : editForm.custom_template,
           p_admin_email: editForm.email.trim(),
         });
@@ -2292,31 +2294,62 @@ export default function SuperAdminPage() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-3 border-t border-stone-200">
-                <div>
-                  <Label className="text-stone-700 text-xs">Usuário de Acesso do Dono</Label>
-                  <Input
-                    placeholder="admin"
-                    value={editForm.admin_username}
-                    onChange={(e) => setEditForm({ ...editForm, admin_username: e.target.value })}
-                    className="bg-white border-stone-300 text-stone-900 mt-1"
-                  />
+              <div className="pt-3 border-t border-stone-200 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <p className="text-xs font-semibold text-stone-700">Acesso do Dono (Usuário e Senha)</p>
+                    <p className="text-[11px] text-stone-500">
+                      Só ative se quiser redefinir o login/senha principal da loja.
+                    </p>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      const next = !showEditCredentials;
+                      setShowEditCredentials(next);
+                      if (!next) {
+                        setEditForm((prev) => ({
+                          ...prev,
+                          admin_username: editingTenant?.admin_username || "admin",
+                          admin_password: "",
+                        }));
+                      }
+                    }}
+                    className="h-8 text-xs border-stone-300 text-stone-700 cursor-pointer shrink-0"
+                  >
+                    {showEditCredentials ? "Manter acesso atual" : "Redefinir acesso"}
+                  </Button>
                 </div>
 
-                <div>
-                  <Label className="text-stone-700 text-xs">Nova Senha (Opcional)</Label>
-                  <Input
-                    type="password"
-                    placeholder="Deixe vazio p/ manter"
-                    value={editForm.admin_password}
-                    onChange={(e) => setEditForm({ ...editForm, admin_password: e.target.value })}
-                    className="bg-white border-stone-300 text-stone-900 mt-1"
-                  />
-                </div>
+                {showEditCredentials && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 rounded-xl bg-stone-50 border border-stone-200">
+                    <div>
+                      <Label className="text-stone-700 text-xs">Usuário de Acesso do Dono</Label>
+                      <Input
+                        placeholder="admin"
+                        autoComplete="off"
+                        value={editForm.admin_username}
+                        onChange={(e) => setEditForm({ ...editForm, admin_username: e.target.value })}
+                        className="bg-white border-stone-300 text-stone-900 mt-1"
+                      />
+                    </div>
+
+                    <div>
+                      <Label className="text-stone-700 text-xs">Nova Senha (Opcional)</Label>
+                      <Input
+                        type="password"
+                        autoComplete="new-password"
+                        placeholder="Deixe vazio p/ manter"
+                        value={editForm.admin_password}
+                        onChange={(e) => setEditForm({ ...editForm, admin_password: e.target.value })}
+                        className="bg-white border-stone-300 text-stone-900 mt-1"
+                      />
+                    </div>
+                  </div>
+                )}
               </div>
-              <p className="text-[11px] text-stone-500">
-                💡 Só preencha a nova senha se desejar redefinir o acesso do restaurante.
-              </p>
 
               <div className="flex items-center justify-end gap-3 pt-4 border-t border-stone-200">
                 <Button
