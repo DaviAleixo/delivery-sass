@@ -25,7 +25,11 @@ export const orderSchema = z.object({
   delivery_address: z.string().optional().nullable(),
   payment_method: z.string().optional().nullable().default("caixa"),
   card_brand: z.string().optional().nullable(),
-  change_for: z.coerce.number().optional().nullable(),
+  change_for: z.preprocess((val) => {
+    if (val === "" || val === null || val === undefined) return null;
+    const num = Number(String(val).replace(",", "."));
+    return Number.isFinite(num) ? num : null;
+  }, z.number().nullable().optional()),
   notes: z.string().optional().nullable().default(""),
   coupon_code: z.string().optional().nullable(),
   discount_amount: z.coerce.number().optional().default(0),
