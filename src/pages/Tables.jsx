@@ -2441,18 +2441,23 @@ export default function TablesPage() {
                         )}
                       </div>
 
-                      {/* Prévia do que a mesa consumiu */}
-                      {table.aggregatedItems && table.aggregatedItems.length > 0 && (
+                      {/* Prévia das comandas da mesa */}
+                      {table.ordersByCustomer && table.ordersByCustomer.length > 0 && (
                         <div className="pt-1.5 border-t border-amber-200/60 space-y-0.5">
-                          {table.aggregatedItems.slice(0, 2).map((it, itIdx) => (
-                            <p key={itIdx} className="text-[11px] text-gray-700 truncate font-medium">
-                              <span className="font-bold text-amber-900 mr-1">{it.quantity}x</span>
-                              {it.name}
-                            </p>
+                          {table.ordersByCustomer.slice(0, 3).map((person, pIdx) => (
+                            <div key={person.id || person.name || pIdx} className="flex items-center justify-between gap-2 text-[11px] text-gray-700 font-medium">
+                              <span className="truncate">
+                                <span className="font-bold text-amber-900 mr-1">•</span>
+                                {person.name}
+                              </span>
+                              <span className={cn("font-mono text-[10.5px] font-bold shrink-0", person.isPaid ? "text-emerald-700" : "text-stone-700")}>
+                                {person.isPaid ? "Pago" : `R$ ${Number(person.totalAmount || 0).toFixed(2).replace(".", ",")}`}
+                              </span>
+                            </div>
                           ))}
-                          {table.aggregatedItems.length > 2 && (
+                          {table.ordersByCustomer.length > 3 && (
                             <p className="text-[10px] text-amber-800 font-bold">
-                              +{table.aggregatedItems.length - 2} outro{table.aggregatedItems.length - 2 > 1 ? 's' : ''} produto{table.aggregatedItems.length - 2 > 1 ? 's' : ''}...
+                              +{table.ordersByCustomer.length - 3} outra{table.ordersByCustomer.length - 3 > 1 ? "s" : ""} comanda{table.ordersByCustomer.length - 3 > 1 ? "s" : ""}...
                             </p>
                           )}
                         </div>
