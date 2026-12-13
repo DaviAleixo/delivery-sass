@@ -265,6 +265,9 @@ export default function MenuPage() {
 
   const loadRecentOrders = async () => {
     try {
+      const currentTenantId = tenant?.id || tenantId;
+      if (!currentTenantId) return;
+
       if (isSupabaseConfigured() && supabase) {
         const tokenEntries = JSON.parse(localStorage.getItem("vrumburguer_recent_orders_tokens") || "[]");
         if (!Array.isArray(tokenEntries) || tokenEntries.length === 0) {
@@ -273,8 +276,12 @@ export default function MenuPage() {
         }
         const { data: tokOrders } = await supabase.rpc("get_public_orders_by_tokens", {
           p_tokens: tokenEntries,
+          p_tenant_id: currentTenantId,
         });
-        setRecentOrders(Array.isArray(tokOrders) ? tokOrders.slice(0, 10) : []);
+        const scoped = (Array.isArray(tokOrders) ? tokOrders : []).filter(
+          (o) => !o?.tenant_id || String(o.tenant_id) === String(currentTenantId)
+        );
+        setRecentOrders(scoped.slice(0, 10));
         return;
       }
 
@@ -299,6 +306,12 @@ export default function MenuPage() {
       }
 
       if (isSupabaseConfigured() && supabase) {
+        const currentTenantId = tenant?.id || tenantId;
+        if (!currentTenantId) {
+          setActiveGuestOrder(null);
+          setActiveOrdersCount(0);
+          return;
+        }
         const tokenEntries = JSON.parse(localStorage.getItem("vrumburguer_recent_orders_tokens") || "[]");
         if (!Array.isArray(tokenEntries) || tokenEntries.length === 0) {
           setActiveGuestOrder(null);
@@ -307,8 +320,10 @@ export default function MenuPage() {
         }
         const { data: tokOrders } = await supabase.rpc("get_public_orders_by_tokens", {
           p_tokens: tokenEntries,
+          p_tenant_id: currentTenantId,
         });
         const activeList = (Array.isArray(tokOrders) ? tokOrders : []).filter(o =>
+          (!o?.tenant_id || String(o.tenant_id) === String(currentTenantId)) &&
           o.order_type !== 'dine_in' &&
           !o.table_number &&
           ['pendente', 'confirmado', 'preparando', 'enviado'].includes(o.status)

@@ -225,6 +225,7 @@ export default function MyOrdersPage() {
   };
 
   useEffect(() => {
+    if (!tenant?.id) return;
     loadOrders(true);
     requestNotificationPermission();
 
@@ -238,9 +239,10 @@ export default function MyOrdersPage() {
     return () => {
       clearInterval(interval);
     };
-  }, [highlightOrderId]);
+  }, [highlightOrderId, tenant?.id]);
 
   const loadOrders = async (showLoading = true) => {
+    if (!tenant?.id) return;
     if (showLoading) setIsLoading(true);
     try {
       let loggedUser = null;
@@ -251,8 +253,8 @@ export default function MyOrdersPage() {
 
       // Coletar número de telefone do usuário logado ou salvo no navegador
       const storedPhone = loggedUser?.phone || 
-        localStorage.getItem("vrumburguer_customer_phone") || 
-        localStorage.getItem(`customer_phone_${tenant?.slug || "vrumm"}`) || "";
+        localStorage.getItem(`customer_phone_${tenant?.slug || "vrumm"}`) ||
+        localStorage.getItem("vrumburguer_customer_phone") || "";
       const cleanPhone = storedPhone.replace(/\D/g, "");
 
       // Coletar tokens e IDs de pedidos salvos localmente
@@ -275,6 +277,7 @@ export default function MyOrdersPage() {
             p_tokens: Array.isArray(tokenEntries) ? tokenEntries : [],
             p_phone: cleanPhone.length >= 8 ? cleanPhone : null,
             p_order_ids: Array.isArray(localIds) && localIds.length > 0 ? localIds : null,
+            p_tenant_id: tenant.id,
           });
 
           if (!rpcErr && Array.isArray(rpcOrders)) {
@@ -295,7 +298,7 @@ export default function MyOrdersPage() {
                 p_order_id: highlightOrderId,
                 p_tracking_token: effectiveToken,
               });
-              if (trackRes?.success && trackRes?.order) {
+              if (trackRes?.success && trackRes?.order && String(trackRes.order.tenant_id) === String(tenant.id)) {
                 filtered.push(trackRes.order);
               }
             }
@@ -319,8 +322,9 @@ export default function MyOrdersPage() {
         }
       }
 
-      // Remover duplicatas e ordenar por mais recente
-      const unique = Array.from(new Map(filtered.map(item => [item.id, item])).values())
+      // Isolar estritamente pela loja atual, remover duplicatas e ordenar por mais recente
+      const tenantScoped = filtered.filter((item) => !item?.tenant_id || String(item.tenant_id) === String(tenant.id));
+      const unique = Array.from(new Map(tenantScoped.map(item => [item.id, item])).values())
         .sort((a, b) => new Date(b.created_date || 0) - new Date(a.created_date || 0));
 
       setOrders(unique);
