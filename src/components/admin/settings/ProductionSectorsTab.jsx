@@ -442,7 +442,18 @@ export default function ProductionSectorsTab({ storeSlug }) {
         </CardContent>
       </Card>
 
-      {/* Card Resumo da Impressora Principal (Spooler) */}
+      {/* Card Resumo da Impressora Principal (Spooler) — exibido apenas quando não há setores com impressora própria */}
+      {(() => {
+        const activePrintSectors = (sectors || []).filter(
+          (s) =>
+            s.is_active !== false &&
+            (s.operation_mode === "kds_and_print" || s.operation_mode === "print_only")
+        );
+        const showDefaultPrinterCard =
+          activePrintSectors.length === 0 || activePrintSectors.some((s) => !s.printer_name);
+        if (!showDefaultPrinterCard) return null;
+
+        return (
       <Card className="border-stone-200 bg-stone-50/70 shadow-2xs rounded-2xl">
         <CardContent className="p-4 sm:px-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-start sm:items-center gap-3">
@@ -498,6 +509,8 @@ export default function ProductionSectorsTab({ storeSlug }) {
           </div>
         </CardContent>
       </Card>
+        );
+      })()}
 
       {/* Estado Vazio com Atalho Rápido */}
       {isLoading ? (
