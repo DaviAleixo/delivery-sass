@@ -113,7 +113,10 @@ export default function SpoolerManagerModal({
     if (!testSpoolerPrint) return;
     setIsTesting(true);
     try {
-      await testSpoolerPrint();
+      await testSpoolerPrint({
+        printerName: selectedPrinter || undefined,
+        paperWidth: paperWidth || "80mm",
+      });
     } finally {
       setIsTesting(false);
     }
