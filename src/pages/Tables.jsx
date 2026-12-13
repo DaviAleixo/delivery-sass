@@ -801,11 +801,16 @@ export default function TablesPage() {
 
         // Garante criação da comanda no banco relacional table_comandas
         if (newSession?.id) {
-          await supabase.rpc("create_table_comanda", {
-            p_session_id: newSession.id,
-            p_name: initialComanda,
-            p_tenant_id: activeTenantId,
-          }).catch(err => console.warn("create_table_comanda RPC:", err));
+          try {
+            const { error: comandaErr } = await supabase.rpc("create_table_comanda", {
+              p_session_id: newSession.id,
+              p_name: initialComanda,
+              p_tenant_id: activeTenantId,
+            });
+            if (comandaErr) console.warn("create_table_comanda RPC:", comandaErr);
+          } catch (err) {
+            console.warn("create_table_comanda RPC:", err);
+          }
         }
       } else {
         newSession = await TableSession.create({
@@ -1519,11 +1524,16 @@ export default function TablesPage() {
       const activeTenantId = effectiveTable.tenant_id || getActiveTenantId() || "a0000000-0000-0000-0000-000000000001";
       if (targetSession && !String(targetSession.id).startsWith("virtual_")) {
         if (isSupabaseConfigured() && supabase) {
-          await supabase.rpc("create_table_comanda", {
-            p_session_id: targetSession.id,
-            p_name: finalName,
-            p_tenant_id: activeTenantId,
-          }).catch(err => console.warn("create_table_comanda RPC:", err));
+          try {
+            const { error: comandaErr } = await supabase.rpc("create_table_comanda", {
+              p_session_id: targetSession.id,
+              p_name: finalName,
+              p_tenant_id: activeTenantId,
+            });
+            if (comandaErr) console.warn("create_table_comanda RPC:", comandaErr);
+          } catch (err) {
+            console.warn("create_table_comanda RPC:", err);
+          }
         }
 
         const currentComandas = Array.isArray(targetSession.payment_details?.comandas)
@@ -1536,10 +1546,12 @@ export default function TablesPage() {
             comandas: updatedComandas,
           };
           if (isSupabaseConfigured() && supabase) {
-            await supabase.from("table_sessions").update({
-              payment_details: updatedDetails,
-              updated_at: new Date().toISOString(),
-            }).eq("id", targetSession.id).catch(() => {});
+            try {
+              await supabase.from("table_sessions").update({
+                payment_details: updatedDetails,
+                updated_at: new Date().toISOString(),
+              }).eq("id", targetSession.id);
+            } catch (_err) {}
           }
           await TableSession.update(targetSession.id, { payment_details: updatedDetails }).catch(() => {});
         }
@@ -1910,15 +1922,20 @@ export default function TablesPage() {
                 comanda_id: c.id,
                 amount: idx === sessionComandas.length - 1 ? (remainingToSettle - (perComanda * (sessionComandas.length - 1))) : perComanda,
               }));
-              await supabase.rpc("process_table_payment", {
-                p_session_id: targetSessionId,
-                p_tenant_id: activeTenantId,
-                p_amount: remainingToSettle,
-                p_payment_method: paymentMethod,
-                p_allocations: autoAllocs,
-                p_idempotency_key: `pay_final_${targetSessionId}_${Date.now()}`,
-                p_paid_by_name: partialPayerName.trim() || null,
-              }).catch(err => console.warn("process_table_payment final:", err));
+              try {
+                const { error: payErr } = await supabase.rpc("process_table_payment", {
+                  p_session_id: targetSessionId,
+                  p_tenant_id: activeTenantId,
+                  p_amount: remainingToSettle,
+                  p_payment_method: paymentMethod,
+                  p_allocations: autoAllocs,
+                  p_idempotency_key: `pay_final_${targetSessionId}_${Date.now()}`,
+                  p_paid_by_name: partialPayerName.trim() || null,
+                });
+                if (payErr) console.warn("process_table_payment final:", payErr);
+              } catch (err) {
+                console.warn("process_table_payment final:", err);
+              }
             }
           }
 
