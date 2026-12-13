@@ -224,17 +224,23 @@ export function analyzeOrderPrintJobs(
       continue;
     }
 
-    const isFullTicket = sector.content_mode === "full_ticket" || sector.content_mode === "short_receipt";
     // No Salão / Mesa (dine_in), nunca imprime cupom completo de caixa/delivery:
-    // força o formato compacto de preparo/produção sem valores (mantendo senha curta se escolhida).
+    // força o formato compacto de preparo/produção sem valores (mantendo senha curta se escolhida)
+    // e separa os itens por setor/categoria normalmente (itens sem setor ficam no setor de caixa).
     const effectiveContentMode =
       channel === "dine_in" && (!sector.content_mode || sector.content_mode === "full_ticket")
         ? "production_only"
         : (sector.content_mode || "production_only");
 
-    let targetItems = isFullTicket
+    const effectiveIsFullTicket =
+      effectiveContentMode === "full_ticket" || effectiveContentMode === "short_receipt";
+
+    const fallbackSectorId =
+      channel === "dine_in" && sector.content_mode === "full_ticket" ? sector.id : null;
+
+    let targetItems = effectiveIsFullTicket
       ? allItems
-      : filterOrderItemsForSector(order, sector, lookup);
+      : filterOrderItemsForSector(order, sector, { ...lookup, fallbackSectorId });
 
     // Se houver apenas 1 setor de impressão ativo e nenhum item estiver vinculado manualmente
     // a ele, imprime tudo automaticamente para nunca perder pedidos em lojas de 1 impressora.
