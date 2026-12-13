@@ -119,13 +119,23 @@ export function formatOrderToThermalText(order, options = {}) {
   const width = options.paperWidth === "58mm" ? 32 : 42;
   const lines = [];
 
-  const isProductionOnly = options.contentMode === "production_only";
+  const orderType = order.order_type || (order.table_number && !String(order.table_number).toLowerCase().includes("balc") ? "dine_in" : "delivery");
+  const isDineInOrder =
+    orderType === "dine_in" ||
+    orderType === "mesa" ||
+    (Boolean(order.table_number) &&
+      !String(order.table_number).toLowerCase().includes("balc") &&
+      orderType !== "pickup" &&
+      orderType !== "takeaway" &&
+      orderType !== "takeout");
   const isShortReceipt = options.contentMode === "short_receipt";
+  // No Salao e Mesa nunca imprime cupom completo: sempre usa o modelo compacto de preparo (ou senha curta)
+  const isProductionOnly =
+    options.contentMode === "production_only" || (isDineInOrder && !isShortReceipt);
   const sectorName = options.sectorName ? cleanText(options.sectorName).toUpperCase() : "";
   const rawStoreName = options.storeName || order.restaurant_name || "PEDEMULEKE DELIVERY";
   const storeName = cleanText(rawStoreName);
   const orderId = String(order.order_number || order.id || "").slice(-6).toUpperCase();
-  const orderType = order.order_type || (order.table_number ? "dine_in" : "delivery");
 
   // Modo Senha Curta / Autoatendimento / Maquininha do Garcom
   if (isShortReceipt) {

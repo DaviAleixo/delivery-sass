@@ -225,6 +225,13 @@ export function analyzeOrderPrintJobs(
     }
 
     const isFullTicket = sector.content_mode === "full_ticket" || sector.content_mode === "short_receipt";
+    // No Salão / Mesa (dine_in), nunca imprime cupom completo de caixa/delivery:
+    // força o formato compacto de preparo/produção sem valores (mantendo senha curta se escolhida).
+    const effectiveContentMode =
+      channel === "dine_in" && (!sector.content_mode || sector.content_mode === "full_ticket")
+        ? "production_only"
+        : (sector.content_mode || "production_only");
+
     let targetItems = isFullTicket
       ? allItems
       : filterOrderItemsForSector(order, sector, lookup);
@@ -246,7 +253,7 @@ export function analyzeOrderPrintJobs(
       printer_name: sector.printer_name || null,
       printer_type: sector.printer_type || "thermal_raw",
       paper_width: sector.paper_width || "80mm",
-      content_mode: sector.content_mode || "production_only",
+      content_mode: effectiveContentMode,
       copies: Math.max(1, Math.min(5, Number(sector.copies) || 1)),
       items: targetItems,
     };

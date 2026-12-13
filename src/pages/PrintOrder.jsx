@@ -75,7 +75,15 @@ export default function PrintOrderPage() {
     return findSectorByParam(sectors, sectorParam);
   }, [sectors, sectorParam]);
 
-  const effectiveContentMode = modeParam || selectedSector?.content_mode || "full_ticket";
+  const rawContentMode = modeParam || selectedSector?.content_mode || "full_ticket";
+  const isDineInOrder =
+    order?.order_type === "dine_in" ||
+    order?.order_type === "mesa" ||
+    (Boolean(order?.table_number) &&
+      !String(order?.table_number).toLowerCase().includes("balc") &&
+      order?.order_type !== "pickup");
+  const effectiveContentMode =
+    isDineInOrder && rawContentMode === "full_ticket" ? "production_only" : rawContentMode;
   const isSectorProductionOnly = effectiveContentMode === "production_only";
   const isShortReceipt = effectiveContentMode === "short_receipt";
 
