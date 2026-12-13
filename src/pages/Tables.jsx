@@ -86,7 +86,7 @@ export const getSessionPaymentsList = (session) => {
 };
 
 export const getNextComandaName = (existingNames = []) => {
-  const safeList = Array.isArray(existingNames) ? existingNames : [];
+  const safeList = Array.isArray(existingNames) ? existingNames.filter(Boolean) : [];
   let highestNum = 0;
   safeList.forEach(name => {
     const match = String(name || "").match(/comanda\s*(\d+)/i);
@@ -97,7 +97,7 @@ export const getNextComandaName = (existingNames = []) => {
       }
     }
   });
-  return `Comanda ${highestNum + 1}`;
+  return `Comanda ${Math.max(highestNum, safeList.length) + 1}`;
 };
 
 export default function TablesPage() {
