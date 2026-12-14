@@ -35,6 +35,39 @@ function isAdminPanelPath(pathname = "") {
   return !NON_ADMIN_PAGES.has(segments[1]);
 }
 
+const PRINT_LOCK_PREFIX = "pm_print_lock_";
+const PRINT_LOCK_TTL_MS = 60 * 1000;
+
+function acquireCrossTabPrintLock(orderId, sectorKey) {
+  if (typeof window === "undefined" || !orderId || !sectorKey) return true;
+  try {
+    const key = `${PRINT_LOCK_PREFIX}${orderId}_${sectorKey}`;
+    const now = Date.now();
+    const existingRaw = localStorage.getItem(key);
+    if (existingRaw) {
+      const existingTs = Number(existingRaw);
+      if (Number.isFinite(existingTs) && now - existingTs < PRINT_LOCK_TTL_MS) {
+        return false;
+      }
+    }
+    localStorage.setItem(key, String(now));
+    if (Math.random() < 0.15) {
+      for (let i = localStorage.length - 1; i >= 0; i--) {
+        const k = localStorage.key(i);
+        if (k && k.startsWith(PRINT_LOCK_PREFIX) && k !== key) {
+          const ts = Number(localStorage.getItem(k));
+          if (!Number.isFinite(ts) || now - ts >= PRINT_LOCK_TTL_MS * 2) {
+            localStorage.removeItem(k);
+          }
+        }
+      }
+    }
+    return true;
+  } catch {
+    return true;
+  }
+}
+
 /**
  * Hook interno de Gerenciamento de Fila Sequencial de Impressão (FIFO)
  * com tolerância ativa a falhas e quedas de internet.
@@ -46,7 +79,8 @@ function useFifoPrintQueueInternal({
 } = {}) {
   const { isAdminAuthenticated, user } = useAuth();
   const location = useLocation();
-  const isQueueActive = Boolean(isAdminAuthenticated) && isAdminPanelPath(location?.pathname);
+  const isKdsRoute = String(location?.pathname || "").toLowerCase().includes("/kds");
+  const isQueueActive = Boolean(isAdminAuthenticated) && isAdminPanelPath(location?.pathname) && !isKdsRoute;
 
   const [queue, setQueue] = useState([]);
   const [isProcessing, setIsProcessing] = useState(false);
@@ -457,19 +491,29 @@ function useFifoPrintQueueInternal({
     let allSucceeded = true;
 
     for (const job of jobs) {
+      // Lock instantâneo entre abas abertas no mesmo navegador para não duplicar impressão
+      if (!printMeta?.force && !acquireCrossTabPrintLock(order.id, job.sector_key)) {
+        continue;
+      }
+
       let existingJob = null;
       if (activeTenantId && isSupabaseConfigured() && supabase) {
         try {
           const { data: foundJob } = await supabase
             .from("print_jobs")
-            .select("id,status,attempts")
+            .select("id,status,attempts,updated_date")
             .eq("order_id", String(order.id))
             .eq("sector_key", String(job.sector_key))
             .maybeSingle();
 
           existingJob = foundJob || null;
 
-          if (!printMeta?.force && existingJob?.status === "printed") {
+          const isRecentlyPrinting =
+            existingJob?.status === "printing" &&
+            existingJob?.updated_date &&
+            Date.now() - new Date(existingJob.updated_date).getTime() < 45000;
+
+          if (!printMeta?.force && (existingJob?.status === "printed" || isRecentlyPrinting)) {
             continue;
           }
 
