@@ -303,6 +303,8 @@ export default function AdminUsersTab({
                 <div className="relative mt-1">
                   <Input
                     id="modal_password"
+                    name="new_admin_password"
+                    autoComplete="new-password"
                     type={showPassword ? "text" : "password"}
                     value={userFormData.password}
                     onChange={(e) =>
