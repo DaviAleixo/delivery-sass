@@ -121,3 +121,12 @@ jobs:
           echo "  - \`backups/banco_completo/\` (Dump PostgreSQL)" >> $GITHUB_STEP_SUMMARY
           echo "  - \`backups/por_empresa/\` (Pastas individuais por loja em JSON)" >> $GITHUB_STEP_SUMMARY
           echo "- **Retenção:** 30 dias automáticos" >> $GITHUB_STEP_SUMMARY
+
+      - name: Cleanup Ephemeral Logs (print_jobs > 15d & whatsapp_otp_codes > 2d)
+        env:
+          DATABASE_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          if [ -n "$DATABASE_URL" ]; then
+            echo "Executando faxina de logs temporários pós-backup..."
+            psql "$DATABASE_URL" -c "SELECT public.cleanup_ephemeral_logs();"
+          fi

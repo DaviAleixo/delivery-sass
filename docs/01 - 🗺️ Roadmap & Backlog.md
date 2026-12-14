@@ -6,6 +6,21 @@
 
 ## 🚀 Em Andamento / Foco Atual
 
+- [x] 🧹 **Faxina Automática de Tabelas Temporárias (`20261214_cleanup_ephemeral_logs.sql`, `daily-backup.yml`)**:
+  - [x] Criada a função `public.cleanup_ephemeral_logs()` em Produção (`jqwtnzdsaivbjudvjhld`) e Homologação (`zecuwijuiqsaoeafonsv`) para remover `print_jobs` finalizados (> 15 dias) e `whatsapp_otp_codes` expirados (> 2 dias), com `REVOKE` de acesso público (`service_role`/PostgreSQL apenas).
+  - [x] Agendada execução diária automática no [[01 - 🗺️ Roadmap & Backlog|daily-backup.yml]] logo após o backup no R2.
+
+- [ ] ⚡ **Escalabilidade: Cache de Cardápio Público na Borda (`Menu.jsx`, Cloudflare/R2)**:
+  - [ ] Consolidar a leitura pública do cardápio (loja, categorias, produtos, complementos, banners) em uma única chamada cacheada na borda (Cloudflare/R2), filtrando apenas campos públicos (sem credenciais como `mp_access_token`) e com invalidação automática ao editar produtos/categorias ou abrir/fechar loja.
+
+- [ ] ⚡ **Escalabilidade: Paginação & Agregação de Relatórios/Kanban no Banco (`Reports.jsx`, `Orders.jsx`)**:
+  - [ ] Garantir que todas as agregações pesadas de gráficos/totais rodem via RPCs PostgreSQL filtradas por `(tenant_id, created_date)` com validação `is_authorized_for_tenant(p_tenant_id)` e paginação no Kanban.
+
+- [ ] 💎 **Controle de Planos & Trava de Módulos (Delivery `R$ 99,90` / Salão & PDV `R$ 199,90` / Completo `R$ 249,90`) (`tenants`, `Layout.jsx`, `SubscriptionTab.jsx`, `asaas`, `SuperAdmin.jsx`)**:
+  - [ ] **Banco (`tenants`)**: Adicionar coluna `plan_tier` (`'delivery' | 'salao_pdv' | 'completo'`), mantendo `'completo'` liberado durante os **7 dias grátis (trial)** e preservando o plano das lojas atuais.
+  - [ ] **Regras de Acesso (`planPermissions.js` + `Layout.jsx`)**: Liberar módulos conforme o plano (Delivery: cardápio/kanban/cupons/cashback delivery/1 impressora; Salão & PDV: + PDV/Mesas/QR Code/Múltiplos Setores/Clientes; Completo: + KDS/Gestão de Caixa/Fechamento Cego/Financeiro), exibindo cadeado/tela de upgrade nos bloqueados.
+  - [ ] **Asaas & SuperAdmin**: Exibir os 3 cards de planos em [[01 - 🗺️ Roadmap & Backlog|SubscriptionTab.jsx]] / tela de bloqueio com assinatura/upgrade automático via `asaas`, e seletor manual de plano no Drawer do [[01 - 🗺️ Roadmap & Backlog|SuperAdmin.jsx]].
+
 - [x] 🛟 **Backup & Restauração por Empresa no Painel SuperAdmin (`tenant-backup`, `TenantBackupSection.jsx`, `SuperAdmin.jsx`, `restore-company.js`)**:
   - [x] Criada a Edge Function `tenant-backup` ([supabase/functions/tenant-backup/index.ts](file:///c:/Users/Davi/Projetos/PedeMuleke/supabase/functions/tenant-backup/index.ts)) e implantada em Produção (`jqwtnzdsaivbjudvjhld`) e Homologação (`zecuwijuiqsaoeafonsv`), restrita a `super_admin`.
   - [x] Adicionado o bloco **Backup & Restauração da Loja** no Drawer 360° do [[01 - 🗺️ Roadmap & Backlog|SuperAdmin.jsx]] via [TenantBackupSection.jsx](file:///c:/Users/Davi/Projetos/PedeMuleke/src/components/superadmin/TenantBackupSection.jsx) para exportar `.json` na hora ou subir qualquer `.json` por empresa (inclusive os gerados no R2) com validação de loja e opção de incluir pedidos/cashback.
