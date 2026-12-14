@@ -489,6 +489,7 @@ function useFifoPrintQueueInternal({
     }
 
     let allSucceeded = true;
+    let dispatchedCount = 0;
 
     for (const job of jobs) {
       // Lock instantâneo entre abas abertas no mesmo navegador para não duplicar impressão
@@ -496,51 +497,32 @@ function useFifoPrintQueueInternal({
         continue;
       }
 
-      let existingJob = null;
       if (activeTenantId && isSupabaseConfigured() && supabase) {
         try {
-          const { data: foundJob } = await supabase
-            .from("print_jobs")
-            .select("id,status,attempts,updated_date")
-            .eq("order_id", String(order.id))
-            .eq("sector_key", String(job.sector_key))
-            .maybeSingle();
+          const { data: claimRes, error: claimErr } = await supabase.rpc("claim_print_job", {
+            p_tenant_id: activeTenantId,
+            p_order_id: String(order.id),
+            p_sector_id: job.sector_id || null,
+            p_sector_key: String(job.sector_key),
+            p_sector_name: job.sector_name || "Geral",
+            p_printer_name: job.printer_name || null,
+            p_printer_type: job.printer_type || "thermal_raw",
+            p_paper_width: job.paper_width || "80mm",
+            p_content_mode: job.content_mode || "full_ticket",
+            p_copies: job.copies || 1,
+            p_items_payload: job.items || [],
+            p_force: Boolean(printMeta?.force),
+          });
 
-          existingJob = foundJob || null;
-
-          const isRecentlyPrinting =
-            existingJob?.status === "printing" &&
-            existingJob?.updated_date &&
-            Date.now() - new Date(existingJob.updated_date).getTime() < 45000;
-
-          if (!printMeta?.force && (existingJob?.status === "printed" || isRecentlyPrinting)) {
+          if (!claimErr && claimRes && claimRes.claimed === false) {
             continue;
           }
-
-          await supabase.from("print_jobs").upsert(
-            {
-              tenant_id: activeTenantId,
-              order_id: String(order.id),
-              sector_id: job.sector_id || null,
-              sector_key: String(job.sector_key),
-              sector_name: job.sector_name || "Geral",
-              printer_name: job.printer_name || null,
-              printer_type: job.printer_type || "thermal_raw",
-              paper_width: job.paper_width || "80mm",
-              content_mode: job.content_mode || "full_ticket",
-              copies: job.copies || 1,
-              items_payload: job.items || [],
-              status: "printing",
-              attempts: (existingJob?.attempts || 0) + 1,
-              updated_date: new Date().toISOString(),
-            },
-            { onConflict: "order_id,sector_key" }
-          );
         } catch (_pjErr) {
-          // Segue imprimindo mesmo se registro auxiliar falhar
+          // Fallback silencioso caso a RPC falhe por rede momentânea
         }
       }
 
+      dispatchedCount += 1;
       const result = await dispatchSingleJob(order, job, printMeta);
       if (!result.ok) {
         allSucceeded = false;
@@ -564,6 +546,14 @@ function useFifoPrintQueueInternal({
       if (jobs.length > 1) {
         await new Promise((r) => setTimeout(r, 250));
       }
+    }
+
+    if (dispatchedCount === 0) {
+      return {
+        success: true,
+        deferredOnly: true,
+        hasDeferred: deferredCount > 0,
+      };
     }
 
     return {
