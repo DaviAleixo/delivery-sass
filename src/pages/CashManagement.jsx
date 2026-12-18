@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { supabase, isSupabaseConfigured } from "@/lib/supabase";
+import { runRpcWithOfflineQueue } from "@/lib/offlineSync";
 import { invalidateCache } from "@/entities/storage";
 import { Order } from "@/entities/Order";
 import { Settings } from "@/entities/Settings";
@@ -778,42 +779,47 @@ export default function CashManagement() {
       const saved = await ShiftClosing.create(payload);
 
       if (isSupabaseConfigured() && supabase && UUID_REGEX.test(activeTenantId) && cashDrawerInfo.sessionId) {
-        const { error: closeRpcErr } = await supabase.rpc("close_cash_session", {
-          p_tenant_id: activeTenantId,
-          p_session_id: cashDrawerInfo.sessionId,
-          p_expected_cash: expectedCashInDrawer,
-          p_counted_cash: counted,
-          p_difference: diff,
-          p_justification: justification || "",
-          p_closed_by: closedBy,
-          p_blind_closing: Boolean(tenantBlindClosing || cashDrawerInfo.blindClosing),
-          p_shift_closing_id: UUID_REGEX.test(String(saved?.id || "")) ? saved.id : null,
-        });
+        const { error: closeRpcErr, offlineQueued: closeOfflineQueued } = await runRpcWithOfflineQueue(
+          "close_cash_session",
+          {
+            p_tenant_id: activeTenantId,
+            p_session_id: cashDrawerInfo.sessionId,
+            p_expected_cash: expectedCashInDrawer,
+            p_counted_cash: counted,
+            p_difference: diff,
+            p_justification: justification || "",
+            p_closed_by: closedBy,
+            p_blind_closing: Boolean(tenantBlindClosing || cashDrawerInfo.blindClosing),
+            p_shift_closing_id: UUID_REGEX.test(String(saved?.id || "")) ? saved.id : null,
+          },
+          { tenant_id: activeTenantId }
+        );
         if (closeRpcErr) {
           throw new Error(closeRpcErr.message || "Erro ao encerrar sessão de caixa no servidor.");
         }
 
-        const safeRetained =
-          retainedFloat !== undefined && retainedFloat !== null
-            ? Math.max(0, Number(retainedFloat))
-            : Math.max(0, Number(counted || 0));
-        const safeCollected = Math.max(0, Number(collectedToSafe || 0));
+        if (!closeOfflineQueued) {
+          const safeRetained =
+            retainedFloat !== undefined && retainedFloat !== null
+              ? Math.max(0, Number(retainedFloat))
+              : Math.max(0, Number(counted || 0));
+          const safeCollected = Math.max(0, Number(collectedToSafe || 0));
 
-        await supabase
-          .from("cash_sessions")
-          .update({
-            retained_float: safeRetained,
-            collected_to_safe: safeCollected,
-          })
-          .eq("id", cashDrawerInfo.sessionId)
-          .eq("tenant_id", activeTenantId);
+          await supabase
+            .from("cash_sessions")
+            .update({
+              retained_float: safeRetained,
+              collected_to_safe: safeCollected,
+            })
+            .eq("id", cashDrawerInfo.sessionId)
+            .eq("tenant_id", activeTenantId);
 
-        const syncTasks = [];
-        if (safeCollected > 0) {
-          syncTasks.push(
-            createFinancialEntry({
-              tenantId: activeTenantId,
-              entryType: "transfer",
+          const syncTasks = [];
+          if (safeCollected > 0) {
+            syncTasks.push(
+              createFinancialEntry({
+                tenantId: activeTenantId,
+                entryType: "transfer",
               description: `Recolhimento de fechamento de turno (${cashDrawerInfo.operator})`,
               category: "Fechamento de Caixa",
               amount: safeCollected,
@@ -866,6 +872,7 @@ export default function CashManagement() {
 
         if (syncTasks.length > 0) {
           Promise.allSettled(syncTasks).catch(() => {});
+        }
         }
       }
 

@@ -5,6 +5,7 @@ import readline from "readline";
 import { fileURLToPath } from "url";
 import { listWindowsPrinters, sendTextToPrinter } from "./printerService.js";
 import { formatOrderToThermalText } from "./ticketFormatter.js";
+import { createLocalHubStore } from "./localHubStore.js";
 
 const DEFAULT_SUPABASE_URL = "https://jqwtnzdsaivbjudvjhld.supabase.co";
 const DEFAULT_SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InplY3V3aWp1aXFzYW9lYWZvbnN2Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTE2MjUwMTMsImV4cCI6MjEwNzIwMTAxM30.MtFRYa2nlrIDWqVWHj2WVlIwjmpuj8d_O8Xv5TG_x3I";
@@ -23,6 +24,8 @@ try {
 
 const PORT = process.env.PORT || 9100;
 const CONFIG_FILE = process.env.SPOOLER_CONFIG_FILE || path.join(appDir, "spooler-config.json");
+const HUB_FILE = process.env.SPOOLER_HUB_FILE || path.join(path.dirname(CONFIG_FILE), "spooler-local-hub.json");
+const localHubStore = createLocalHubStore(HUB_FILE);
 
 function loadConfig() {
   try {
@@ -313,8 +316,18 @@ const server = http.createServer(async (req, res) => {
       lastCloudPrintAt,
       lastPrintStage,
       pendingAcksCount: Array.isArray(currentConfig.pendingAcks) ? currentConfig.pendingAcks.length : 0,
+      localHubOrdersCount: localHubStore.count(),
       physicalConfirmationSupported: false,
       timestamp: new Date().toISOString(),
+    });
+  }
+
+  // 1b. Listar pedidos salvos no Hub Local Offline
+  if (req.method === "GET" && pathname === "/local-orders") {
+    return reply(200, {
+      success: true,
+      count: localHubStore.count(),
+      orders: localHubStore.getAll().slice(-50).reverse(),
     });
   }
 
@@ -471,6 +484,57 @@ const server = http.createServer(async (req, res) => {
         }
       } catch (err) {
         console.error("Erro ao processar /print:", err);
+        return reply(500, { error: err.message });
+      }
+    });
+    return;
+  }
+
+  // 4b. Hub Local Offline: recebe pedido sem internet, persiste localmente (idempotente) e imprime na hora
+  if (req.method === "POST" && pathname === "/local-order") {
+    let body = "";
+    req.on("data", chunk => body += chunk);
+    req.on("end", async () => {
+      try {
+        const payload = JSON.parse(body || "{}");
+        const order = payload.order || payload;
+        if (!order || !order.id) {
+          return reply(400, { error: "Pedido invalido para o Hub Local" });
+        }
+
+        const existing = localHubStore.getById(order.id);
+        if (existing?.printed) {
+          return reply(200, {
+            success: true,
+            alreadyHandled: true,
+            printed: true,
+            orderId: order.id,
+          });
+        }
+
+        const paperWidth = payload.paperWidth || currentConfig.paperWidth || "80mm";
+        const targetPrinter = payload.printerName || currentConfig.selectedPrinter || undefined;
+        const textToPrint = formatOrderToThermalText(order, {
+          paperWidth,
+          storeName: payload.storeName || order.restaurant_name,
+          sectorName: payload.sectorName || undefined,
+          contentMode: payload.contentMode || "full_ticket",
+        });
+
+        const printResult = await sendTextToPrinter(textToPrint, targetPrinter);
+        localHubStore.upsertOrder(order, {
+          printed: Boolean(printResult.success),
+          printedAt: printResult.success ? new Date().toISOString() : null,
+          printError: printResult.success ? null : (printResult.error || "Falha de impressao"),
+        });
+
+        return reply(200, {
+          success: true,
+          printed: Boolean(printResult.success),
+          printer: printResult.printer || targetPrinter || null,
+          orderId: order.id,
+        });
+      } catch (err) {
         return reply(500, { error: err.message });
       }
     });

@@ -24,6 +24,7 @@ import { getBrasiliaParts } from "@/utils/dateTime";
 import { useOrdersRealtime } from "@/hooks/useOrdersRealtime";
 import { isRealtimeChannelActive } from "@/lib/realtimeHub";
 import { supabase, isSupabaseConfigured } from "@/lib/supabase";
+import { saveOfflineCatalog } from "@/lib/offlineDb";
 import { toast } from "sonner";
 import { refundPixPayment } from "@/services/mercadoPagoService";
 import { useTenant } from "@/lib/TenantContext";
@@ -291,6 +292,7 @@ export default function OrdersPage() {
           restaurant_logo: resolvedTenant.logo_url,
         };
         setSettings(formattedSettings);
+        saveOfflineCatalog(currentTenantId, "settings", [formattedSettings]).catch(() => {});
         if (resolvedTenant.delivery_time) {
           setDeliveryTime(resolvedTenant.delivery_time);
         }
@@ -552,6 +554,7 @@ export default function OrdersPage() {
       .filter((o) => o.status !== "aguardando_pagamento")
       .filter((o) => isOrderInCurrentShift(o, settings))
       .filter((o) => {
+        if (o._offlineQueued) return true;
         const ch = getOrderChannelMeta(o);
         if (ch.kind === "dine_in" && !showDineInInKanban) {
           return false;

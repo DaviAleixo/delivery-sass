@@ -6,6 +6,27 @@
 
 ## 🚀 Em Andamento / Foco Atual
 
+- [x] 📴 **Modo Offline-First no Painel Admin & PDV — Etapa 1 (`AuthContext.jsx`, `offlineDb.js`, `offlineSync.js`, `storage.js`, `PDV.jsx`, `OfflineSyncBanner.jsx`, `sw.js`)**:
+  - [x] **Sessão Offline (`AuthContext.jsx`)**: Mantém o usuário autenticado via `localStorage` (`admin_user`) quando abrir/recarregar offline sem expulsar para `/login`.
+  - [x] **IndexedDB (`offlineDb.js` + `offlineSync.js`)**: Espelho local de catálogo (`products`, `categories`, `complement_groups`, `complement_items`, `restaurant_tables`, `table_sessions`, `production_sectors`, `orders`) e fila de saída (`offline_outbox` com UUID idempotente + auto-sync ao voltar a internet e detecção de `23505`).
+  - [x] **Leitura & Fila no `storage.js` e `PDV.jsx`**: Fallback automático para o IndexedDB na leitura, salvamento local do pedido quando offline (`_offlineQueued`) e barra `OfflineSyncBanner.jsx` no `Layout.jsx` com botão de sincronização manual.
+  - [x] **Service Worker (`sw.js`)**: Atualizado para `pedemuleke-admin-v2` salvando a casca da rota visitada (`/__app_shell__`) para abrir o PWA mesmo offline.
+- [x] 📴 **Modo Offline — Etapa 2 (Mesas/Comandas & Hub Local no Spooler) (`Tables.jsx`, `offlineDb.js`, `offlineSync.js`, `localHubStore.js`, `server.js`)**:
+  - [x] **Mesas & Comandas Offline (`Tables.jsx`)**: Fila `offline_outbox` estendida para RPCs (`runRpcWithOfflineQueue`: `open_table_session`, `create_table_comanda`, `close_table_session`) com estado otimista local e auto-sync FIFO ao reconectar.
+  - [x] **Hub Local no `desktop-spooler` (`localHubStore.js`, `server.js`)**: Persistência local atômica (`spooler-local-hub.json`, idempotente por `order.id`) e rotas `POST /local-order` + `GET /local-orders` para imprimir pedidos offline na hora via `dispatchToLocalSpoolerHub` no `PDV.jsx` e `Tables.jsx`.
+
+- [ ] 💸 **Pagar & Dividir Conta da Mesa pelo QR Code via PIX (`Menu.jsx`, `Tables.jsx`, Mercado Pago)**:
+  - [ ] Permitir que o cliente na mesa (`?mesa=X`) visualize a conta em tempo real, escolha pagar tudo, dividir por pessoa ou pagar apenas sua comanda individual via **PIX automático**, quitando/atualizando a mesa automaticamente no painel.
+
+- [ ] ⚡ **Happy Hour Automático & "Modo Dia de Chuva" (`Products`, `Menu.jsx`)**:
+  - [ ] Regras programadas por dia/horário para alteração automática de preços/descontos (ex.: Chopp com valor promocional das 17h às 20h) e botão rápido de **"Movimento Baixo"** no painel para ativar oferta relâmpago em 1 clique.
+
+- [ ] 🧾 **Dados Fiscais nos Produtos, Controle de Estoque & Relatório CMV para Contabilidade (`products`, `Reports.jsx`)**:
+  - [ ] **Cadastro Fiscal no Produto**: Adicionar campos fiscais essenciais (`NCM`, `CEST`, `CFOP`, `CSOSN/CST`, `Origem`, `Unidade`) e `Preço de Custo` (mesmo sem emissão de NFC-e/NF-e ativa).
+  - [ ] **Controle de Estoque (Fase 1)**: Saldo atual, estoque mínimo, movimentações (entrada/saída/perda) e baixa automática nas vendas (Delivery, PDV e Salão).
+  - [ ] **Relatório Contábil / CMV**: Exportação mensal (Excel/CSV/PDF) com Produto, NCM/CEST/CFOP, Qtd Vendida, Faturamento, **CMV (Custo da Mercadoria Vendida)**, Margem e Estoque Final para envio direto à contabilidade.
+  - [ ] **Fase 2 (Futura)**: Importação de XML de NF-e de compra (entrada automática de estoque + atualização de custo) e Ficha Técnica para drinks/pratos.
+
 - [x] 🧹 **Faxina Automática de Tabelas Temporárias (`20261214_cleanup_ephemeral_logs.sql`, `daily-backup.yml`)**:
   - [x] Criada a função `public.cleanup_ephemeral_logs()` em Produção (`jqwtnzdsaivbjudvjhld`) e Homologação (`zecuwijuiqsaoeafonsv`) para remover `print_jobs` finalizados (> 15 dias) e `whatsapp_otp_codes` expirados (> 2 dias), com `REVOKE` de acesso público (`service_role`/PostgreSQL apenas).
   - [x] Agendada execução diária automática no [[01 - 🗺️ Roadmap & Backlog|daily-backup.yml]] logo após o backup no R2.

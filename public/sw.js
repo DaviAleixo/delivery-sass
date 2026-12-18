@@ -1,5 +1,6 @@
-const CACHE_VERSION = "pedemuleke-admin-v1";
+const CACHE_VERSION = "pedemuleke-admin-v2";
 const STATIC_CACHE = `${CACHE_VERSION}-static`;
+const APP_SHELL_KEY = "/__app_shell__";
 
 const PRECACHE_URLS = [
   "/manifest.webmanifest",
@@ -47,18 +48,31 @@ self.addEventListener("fetch", (event) => {
   // Nunca cachear Service Worker ou manifest
   if (url.pathname === "/sw.js" || url.pathname === "/manifest.webmanifest") return;
 
-  // Navegações HTML (ex: /login, /slug/Orders): Network-First para sempre pegar a versão mais recente
+  // Navegações HTML (ex: /login, /slug/PDV, /slug/Orders): Network-First com fallback para shell cacheado
   if (request.mode === "navigate") {
     event.respondWith(
       fetch(request)
         .then((response) => {
           if (response && response.ok) {
-            const copy = response.clone();
-            caches.open(STATIC_CACHE).then((cache) => cache.put("/login", copy)).catch(() => {});
+            const copyForRoute = response.clone();
+            const copyForShell = response.clone();
+            caches
+              .open(STATIC_CACHE)
+              .then((cache) => {
+                cache.put(request, copyForRoute);
+                cache.put(APP_SHELL_KEY, copyForShell);
+              })
+              .catch(() => {});
           }
           return response;
         })
-        .catch(() => caches.match("/login").then((cached) => cached || caches.match("/")))
+        .catch(() =>
+          caches.match(request).then(
+            (cached) =>
+              cached ||
+              caches.match(APP_SHELL_KEY).then((shell) => shell || caches.match("/login") || caches.match("/"))
+          )
+        )
     );
     return;
   }

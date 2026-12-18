@@ -144,8 +144,30 @@ export const AuthProvider = ({ children }) => {
       return;
     }
 
+    const restoreOfflineSession = () => {
+      try {
+        const stored = localStorage.getItem("admin_auth");
+        const rawUser = localStorage.getItem("admin_user");
+        if (stored === "authenticated" && rawUser) {
+          const parsed = JSON.parse(rawUser);
+          if (parsed && parsed.id) {
+            setUser(parsed);
+            setIsAdminAuthenticated(true);
+            return true;
+          }
+        }
+      } catch (_e) {}
+      return false;
+    };
+
     const initAuth = async () => {
       try {
+        if (typeof navigator !== "undefined" && navigator.onLine === false) {
+          if (mounted && restoreOfflineSession()) {
+            return;
+          }
+        }
+
         const { data: { session } } = await supabase.auth.getSession();
         if (session?.user && mounted) {
           const profile = await fetchUserProfile(session.user);
@@ -153,15 +175,22 @@ export const AuthProvider = ({ children }) => {
             if (profile) {
               setUser(profile);
               setIsAdminAuthenticated(true);
+            } else if ((typeof navigator !== "undefined" && navigator.onLine === false) || restoreOfflineSession()) {
+              // Em modo offline ou falha transitória de rede, mantém a sessão local em cache
             } else {
               clearSession();
             }
           }
         } else if (mounted) {
+          if (typeof navigator !== "undefined" && navigator.onLine === false && restoreOfflineSession()) {
+            return;
+          }
           clearSession();
         }
       } catch (_e) {
-        if (mounted) clearSession();
+        if (mounted && !restoreOfflineSession()) {
+          clearSession();
+        }
       } finally {
         if (mounted) setIsLoadingAuth(false);
       }
@@ -180,6 +209,11 @@ export const AuthProvider = ({ children }) => {
         setIsPasswordRecovery(true);
         setIsLoadingAuth(false);
       } else if (event === "SIGNED_OUT" || !session) {
+        const isOfflineNow = typeof navigator !== "undefined" && navigator.onLine === false;
+        if (isOfflineNow && restoreOfflineSession()) {
+          setIsLoadingAuth(false);
+          return;
+        }
         try {
           sessionStorage.removeItem("auth_recovery_mode");
         } catch (_e) {}

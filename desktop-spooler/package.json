@@ -12,7 +12,8 @@
   "pkg": {
     "scripts": [
       "printerService.js",
-      "ticketFormatter.js"
+      "ticketFormatter.js",
+      "localHubStore.js"
     ],
     "targets": [
       "node18-win-x64"

@@ -13,6 +13,7 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import PrinterNavbarControl from "@/components/admin/PrinterNavbarControl";
 import FirstLoginContractModal from "@/components/admin/FirstLoginContractModal";
+import OfflineSyncBanner from "@/components/admin/OfflineSyncBanner";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -424,9 +425,16 @@ export default function Layout({ children, currentPageName }) {
   };
 
   const userPermissions = React.useMemo(() => {
-    if (!user) return [];
-    if (user.role === "admin" || user.role === "super_admin" || user.role === "owner") return ["*"];
-    return Array.isArray(user.permissions) ? user.permissions : [];
+    let effectiveUser = user;
+    if (!effectiveUser && typeof window !== "undefined" && navigator.onLine === false) {
+      try {
+        const raw = localStorage.getItem("admin_user");
+        if (raw) effectiveUser = JSON.parse(raw);
+      } catch (_e) {}
+    }
+    if (!effectiveUser) return [];
+    if (effectiveUser.role === "admin" || effectiveUser.role === "super_admin" || effectiveUser.role === "owner") return ["*"];
+    return Array.isArray(effectiveUser.permissions) ? effectiveUser.permissions : [];
   }, [user]);
 
   const hasPermission = React.useCallback((pageKey) => {
@@ -1109,6 +1117,13 @@ export default function Layout({ children, currentPageName }) {
                 </DropdownMenu>
               </div>
             </header>
+
+            <OfflineSyncBanner
+              tenantId={
+                user?.tenant_id ||
+                (typeof window !== "undefined" ? localStorage.getItem("current_tenant_id") : null)
+              }
+            />
 
             {isTrialPending && (
               <div className="bg-gradient-to-r from-emerald-700 via-emerald-600 to-teal-600 text-white px-4 py-2 flex flex-wrap items-center justify-between gap-2 text-xs shadow-xs shrink-0">

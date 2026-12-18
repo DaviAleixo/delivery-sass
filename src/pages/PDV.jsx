@@ -17,6 +17,7 @@ import { Button } from "@/components/ui/button";
 import { validateSchema, orderSchema } from "@/schemas";
 import { toast } from "sonner";
 import { supabase, isSupabaseConfigured } from "@/lib/supabase";
+import { dispatchToLocalSpoolerHub } from "@/lib/offlineSync";
 import { useTenant } from "@/lib/TenantContext";
 
 // Som ao adicionar item
@@ -403,7 +404,12 @@ export default function PDVPage() {
       };
 
       const created = await Order.create(orderData);
-      toast.success(`Pedido de R$ ${total.toFixed(2).replace(".", ",")} lançado na Mesa ${cleanTargetNum}! 🍻`);
+      if (created?._offlineQueued) {
+        dispatchToLocalSpoolerHub(created).catch(() => {});
+        toast.warning(`Sem internet: pedido na Mesa ${cleanTargetNum} salvo na fila offline e enviado ao Spooler local!`);
+      } else {
+        toast.success(`Pedido de R$ ${total.toFixed(2).replace(".", ",")} lançado na Mesa ${cleanTargetNum}! 🍻`);
+      }
       setLastOrder(created);
       clearCart();
       setIsMobileCartOpen(false);
@@ -545,7 +551,7 @@ export default function PDVPage() {
 
     try {
       const created = await Order.create(orderData);
-      if (!isDineIn && isPdvCashbackEnabled && rawPhone.length >= 10 && created?.id && isSupabaseConfigured() && supabase) {
+      if (!created?._offlineQueued && !isDineIn && isPdvCashbackEnabled && rawPhone.length >= 10 && created?.id && isSupabaseConfigured() && supabase) {
         try {
           const { data: cbRes } = await supabase.rpc("process_pdv_order_cashback", {
             p_tenant_id: activeTenantId,
@@ -567,7 +573,12 @@ export default function PDVPage() {
           console.warn("Aviso ao processar cashback no PDV:", cbErr);
         }
       }
-      toast.success("Pedido finalizado com sucesso!");
+      if (created?._offlineQueued) {
+        dispatchToLocalSpoolerHub(created).catch(() => {});
+        toast.warning("Sem internet: pedido salvo na fila offline e enviado ao Spooler local!");
+      } else {
+        toast.success("Pedido finalizado com sucesso!");
+      }
       setLastOrder(created);
       clearCart();
       setShowPayment(false);

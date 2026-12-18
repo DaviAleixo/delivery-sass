@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { createPageUrl } from "@/utils";
 import { supabase, isSupabaseConfigured } from "@/lib/supabase";
 import { getActiveTenantId, invalidateCache } from "@/entities/storage";
+import { runRpcWithOfflineQueue, dispatchToLocalSpoolerHub } from "@/lib/offlineSync";
 import { isRealtimeChannelActive } from "@/lib/realtimeHub";
 import { RestaurantTable, TableSession } from "@/entities/RestaurantTable";
 import { Order } from "@/entities/Order";
@@ -244,11 +245,12 @@ export default function TablesPage() {
         invalidateCache("table_sessions");
         invalidateCache("orders");
       }
+      const isOnlineNow = typeof navigator === "undefined" || navigator.onLine !== false;
       const dynamicPromises = [
         RestaurantTable.list().catch(() => []),
         TableSession.list("-opened_at", 100).catch(() => []),
         Order.list("-created_date", 250).catch(() => []),
-        (isSupabaseConfigured() && supabase ? Promise.resolve(supabase.from("table_comandas").select("*")).catch(() => ({ data: [] })) : Promise.resolve({ data: [] })),
+        (isOnlineNow && isSupabaseConfigured() && supabase ? Promise.resolve(supabase.from("table_comandas").select("*")).catch(() => ({ data: [] })) : Promise.resolve({ data: [] })),
       ];
 
       const staticPromises = includeStatic ? [
@@ -265,7 +267,7 @@ export default function TablesPage() {
 
       let finalTables = loadedTables || [];
       // Se não houver mesas cadastradas ainda para este restaurante, gera automaticamente
-      if (finalTables.length === 0) {
+      if (finalTables.length === 0 && isOnlineNow) {
         const activeTenantId = getActiveTenantId();
         if (activeTenantId && isSupabaseConfigured() && supabase) {
           try {
@@ -773,16 +775,20 @@ export default function TablesPage() {
       // Call Supabase RPC or direct Entity creation
       let newSession = null;
       if (isSupabaseConfigured() && supabase) {
-        const { data, error } = await supabase.rpc("open_table_session", {
-          p_tenant_id: activeTenantId,
-          p_table_id: selectedTable.id,
-          p_customer_name: initialComanda,
-          p_customer_phone: null,
-          p_people_count: 1,
-        });
+        const { data, error, offlineQueued } = await runRpcWithOfflineQueue(
+          "open_table_session",
+          {
+            p_tenant_id: activeTenantId,
+            p_table_id: selectedTable.id,
+            p_customer_name: initialComanda,
+            p_customer_phone: null,
+            p_people_count: 1,
+          },
+          { tenant_id: activeTenantId }
+        );
 
-        if (error) {
-          console.warn("RPC open_table_session falhou, usando fallback direto:", error);
+        if (error || offlineQueued) {
+          if (error) console.warn("RPC open_table_session falhou, usando fallback direto:", error);
           newSession = await TableSession.create({
             tenant_id: activeTenantId,
             table_id: selectedTable.id,
@@ -800,13 +806,17 @@ export default function TablesPage() {
         }
 
         // Garante criação da comanda no banco relacional table_comandas
-        if (newSession?.id) {
+        if (newSession?.id && !offlineQueued) {
           try {
-            const { error: comandaErr } = await supabase.rpc("create_table_comanda", {
-              p_session_id: newSession.id,
-              p_name: initialComanda,
-              p_tenant_id: activeTenantId,
-            });
+            const { error: comandaErr } = await runRpcWithOfflineQueue(
+              "create_table_comanda",
+              {
+                p_session_id: newSession.id,
+                p_name: initialComanda,
+                p_tenant_id: activeTenantId,
+              },
+              { tenant_id: activeTenantId }
+            );
             if (comandaErr) console.warn("create_table_comanda RPC:", comandaErr);
           } catch (err) {
             console.warn("create_table_comanda RPC:", err);
@@ -1338,15 +1348,23 @@ export default function TablesPage() {
       // 1. Persistência Atômica no Supabase / Banco ANTES de confirmar sucesso na UI
       if (isSupabaseConfigured() && supabase) {
         if (isRealSession) {
-          const { data: closeRes, error: closeErr } = await supabase.rpc("close_table_session", {
-            p_tenant_id: activeTenantId,
-            p_session_id: targetSessionId,
-            p_payment_method: "liberacao_rapida",
-            p_payment_details: { quick_release: true },
-            p_service_fee: 0,
-            p_discount: 0,
-          });
-          if (closeErr || closeRes?.success === false) {
+          const { data: closeRes, error: closeErr, offlineQueued } = await runRpcWithOfflineQueue(
+            "close_table_session",
+            {
+              p_tenant_id: activeTenantId,
+              p_session_id: targetSessionId,
+              p_payment_method: "liberacao_rapida",
+              p_payment_details: { quick_release: true },
+              p_service_fee: 0,
+              p_discount: 0,
+            },
+            { tenant_id: activeTenantId }
+          );
+          if (offlineQueued) {
+            await RestaurantTable.update(tbl.id, { status: "available", current_session_id: null }).catch(() => {});
+            await TableSession.update(targetSessionId, { status: "closed", closed_at: new Date().toISOString() }).catch(() => {});
+            toast.warning(`Mesa ${tbl.table_number} liberada offline — será sincronizada ao reconectar.`);
+          } else if (closeErr || closeRes?.success === false) {
             throw new Error(closeErr?.message || closeRes?.error || "Falha ao liberar sessão da mesa.");
           }
         } else {
@@ -1525,11 +1543,15 @@ export default function TablesPage() {
       if (targetSession && !String(targetSession.id).startsWith("virtual_")) {
         if (isSupabaseConfigured() && supabase) {
           try {
-            const { error: comandaErr } = await supabase.rpc("create_table_comanda", {
-              p_session_id: targetSession.id,
-              p_name: finalName,
-              p_tenant_id: activeTenantId,
-            });
+            const { error: comandaErr } = await runRpcWithOfflineQueue(
+              "create_table_comanda",
+              {
+                p_session_id: targetSession.id,
+                p_name: finalName,
+                p_tenant_id: activeTenantId,
+              },
+              { tenant_id: activeTenantId }
+            );
             if (comandaErr) console.warn("create_table_comanda RPC:", comandaErr);
           } catch (err) {
             console.warn("create_table_comanda RPC:", err);
@@ -1940,16 +1962,23 @@ export default function TablesPage() {
           }
 
           // Fecha sessão, pedidos, comandas e libera a mesa física atomicamente
-          const { data: closeRes, error: closeErr } = await supabase.rpc("close_table_session", {
-            p_tenant_id: activeTenantId,
-            p_session_id: targetSessionId,
-            p_payment_method: finalPaymentMethod,
-            p_payment_details: finalPaymentDetails,
-            p_service_fee: serviceFeeValue,
-            p_discount: discountVal,
-          });
+          const { data: closeRes, error: closeErr, offlineQueued } = await runRpcWithOfflineQueue(
+            "close_table_session",
+            {
+              p_tenant_id: activeTenantId,
+              p_session_id: targetSessionId,
+              p_payment_method: finalPaymentMethod,
+              p_payment_details: finalPaymentDetails,
+              p_service_fee: serviceFeeValue,
+              p_discount: discountVal,
+            },
+            { tenant_id: activeTenantId }
+          );
 
-          if (closeErr || closeRes?.success === false) {
+          if (offlineQueued) {
+            await RestaurantTable.update(tbl.id, { status: "available", current_session_id: null }).catch(() => {});
+            await TableSession.update(targetSessionId, { status: "closed", closed_at: new Date().toISOString() }).catch(() => {});
+          } else if (closeErr || closeRes?.success === false) {
             throw new Error(closeErr?.message || closeRes?.error || "Erro ao fechar a sessão da mesa.");
           }
         } else {
@@ -2129,8 +2158,13 @@ export default function TablesPage() {
       const createdOrder = await Order.create(orderData);
       if (createdOrder) {
         enqueueOrders([createdOrder]);
+        if (createdOrder._offlineQueued) {
+          dispatchToLocalSpoolerHub(createdOrder).catch(() => {});
+          toast.warning(`Sem internet: pedido de ${personName} na Mesa ${effectiveTable.table_number} salvo offline (enviado ao Spooler local).`);
+        } else {
+          toast.success(`Pedido de ${personName} lançado na Mesa ${effectiveTable.table_number}!`);
+        }
       }
-      toast.success(`Pedido de ${personName} lançado na Mesa ${effectiveTable.table_number}!`);
       setQuickCart([]);
       setQuickOrderPersonName("");
       setIsAddItemModalOpen(false);

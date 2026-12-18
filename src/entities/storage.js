@@ -1,6 +1,13 @@
 import { supabase, isSupabaseConfigured } from "@/lib/supabase";
 import { subscribeTableRealtime } from "@/lib/realtimeHub";
 import {
+  saveOfflineCatalog,
+  getOfflineCatalog,
+  enqueueOfflineOrder,
+  getOfflineOutboxItems,
+} from "@/lib/offlineDb";
+import { isNetworkError } from "@/lib/offlineSync";
+import {
   sanitizeOrderData,
   sanitizeProductData,
   sanitizeOrderUpdateData,
@@ -49,6 +56,30 @@ const PERSISTENT_CACHE_TABLES = new Set([
   "product_complement_groups",
   "banner_images",
   "banners"
+]);
+
+// Tabelas elegíveis para espelhamento completo no IndexedDB (suporte offline)
+const OFFLINE_INDEXEDDB_TABLES = new Set([
+  "settings",
+  "categories",
+  "products",
+  "product_additionals",
+  "complement_groups",
+  "complement_items",
+  "product_complement_groups",
+  "restaurant_tables",
+  "table_sessions",
+  "production_sectors",
+  "orders",
+  "customers",
+  "cash_sessions",
+  "cash_movements",
+  "financial_entries",
+  "delivery_drivers",
+  "coupons",
+  "banners",
+  "banner_images",
+  "shift_closings"
 ]);
 
 // Memória Cache em tempo de execução para eliminar egress redundante
@@ -483,7 +514,8 @@ export function createEntityModel(collectionKey, defaultData = []) {
       }
 
       const fetchPromise = (async () => {
-        if (isSupabaseConfigured() && supabase) {
+        const isOfflineNow = typeof navigator !== "undefined" && navigator.onLine === false;
+        if (!isOfflineNow && isSupabaseConfigured() && supabase) {
           try {
             // Suporte transparente para 'settings' consultando tenants (autenticado) ou tenants_public (público)
             if (collectionKey === "settings") {
@@ -505,6 +537,9 @@ export function createEntityModel(collectionKey, defaultData = []) {
                 memoryCache.set(cacheKey, { timestamp: Date.now(), data: mapped });
                 setStoredLocalCache(collectionKey, mapped);
                 setCollection(collectionKey, mapped);
+                if (OFFLINE_INDEXEDDB_TABLES.has(collectionKey)) {
+                  saveOfflineCatalog(activeTenantId, collectionKey, mapped).catch(() => {});
+                }
                 return mapped;
               }
             }
@@ -569,6 +604,9 @@ export function createEntityModel(collectionKey, defaultData = []) {
               memoryCache.set(cacheKey, { timestamp: Date.now(), data });
               setStoredLocalCache(collectionKey, data);
               setCollection(collectionKey, data);
+              if (OFFLINE_INDEXEDDB_TABLES.has(collectionKey)) {
+                saveOfflineCatalog(activeTenantId, collectionKey, data).catch(() => {});
+              }
               return data;
             }
           } catch (_err) {
@@ -576,7 +614,26 @@ export function createEntityModel(collectionKey, defaultData = []) {
           }
         }
 
-        let items = getCollection(collectionKey, defaultData);
+        let items = null;
+        if (OFFLINE_INDEXEDDB_TABLES.has(collectionKey)) {
+          items = await getOfflineCatalog(getActiveTenantId(), collectionKey);
+        }
+        if (!Array.isArray(items) || items.length === 0) {
+          items = getCollection(collectionKey, defaultData);
+        }
+        if (collectionKey === "orders") {
+          const outbox = await getOfflineOutboxItems(getActiveTenantId());
+          const queuedOrders = outbox
+            .filter((entry) => (!entry.kind || entry.kind === "order_insert") && (!entry.tableName || entry.tableName === "orders") && entry.payload)
+            .map((entry) => ({ ...entry.payload, _offlineQueued: true }));
+          if (queuedOrders.length > 0) {
+            const seenIds = new Set(items.map((it) => String(it.id)));
+            const missing = queuedOrders.filter((qo) => !seenIds.has(String(qo.id)));
+            if (missing.length > 0) {
+              items = [...missing, ...items];
+            }
+          }
+        }
         if (sort) items = sortItems(items, sort);
         if (limit && limit > 0) items = items.slice(0, limit);
         memoryCache.set(cacheKey, { timestamp: Date.now(), data: items });
@@ -604,7 +661,8 @@ export function createEntityModel(collectionKey, defaultData = []) {
       }
 
       const fetchPromise = (async () => {
-        if (isSupabaseConfigured() && supabase) {
+        const isOfflineNow = typeof navigator !== "undefined" && navigator.onLine === false;
+        if (!isOfflineNow && isSupabaseConfigured() && supabase) {
           try {
             // Suporte transparente para 'settings' consultando tenants (autenticado) ou tenants_public (público)
             if (collectionKey === "settings") {
@@ -697,7 +755,26 @@ export function createEntityModel(collectionKey, defaultData = []) {
           }
         }
 
-        let items = getCollection(collectionKey, defaultData);
+        let items = null;
+        if (OFFLINE_INDEXEDDB_TABLES.has(collectionKey)) {
+          items = await getOfflineCatalog(getActiveTenantId(), collectionKey);
+        }
+        if (!Array.isArray(items) || items.length === 0) {
+          items = getCollection(collectionKey, defaultData);
+        }
+        if (collectionKey === "orders") {
+          const outbox = await getOfflineOutboxItems(getActiveTenantId());
+          const queuedOrders = outbox
+            .filter((entry) => (!entry.kind || entry.kind === "order_insert") && (!entry.tableName || entry.tableName === "orders") && entry.payload)
+            .map((entry) => ({ ...entry.payload, _offlineQueued: true }));
+          if (queuedOrders.length > 0) {
+            const seenIds = new Set(items.map((it) => String(it.id)));
+            const missing = queuedOrders.filter((qo) => !seenIds.has(String(qo.id)));
+            if (missing.length > 0) {
+              items = [...missing, ...items];
+            }
+          }
+        }
         items = items.filter((item) => matchQuery(item, query));
         if (sort) items = sortItems(items, sort);
         if (limit && limit > 0) items = items.slice(0, limit);
@@ -712,7 +789,8 @@ export function createEntityModel(collectionKey, defaultData = []) {
     },
 
     async get(id) {
-      if (isSupabaseConfigured() && supabase) {
+      const isOfflineNow = typeof navigator !== "undefined" && navigator.onLine === false;
+      if (!isOfflineNow && isSupabaseConfigured() && supabase) {
         try {
           if (collectionKey === "settings") {
             const targetId = (id && id !== "settings-main" && id !== "a1b2c3d4-e5f6-7890-abcd-111122223333") 
@@ -771,7 +849,18 @@ export function createEntityModel(collectionKey, defaultData = []) {
         ...sanitized,
       };
 
-      if (isSupabaseConfigured() && supabase) {
+      let queuedOffline = false;
+      const isOfflineNow = typeof navigator !== "undefined" && navigator.onLine === false;
+      const isQueueableTable = collectionKey === "orders" || collectionKey === "shift_closings";
+
+      if (isQueueableTable && isOfflineNow) {
+        await enqueueOfflineOrder(newItem, {
+          tableName: collectionKey,
+          tenant_id: newItem.tenant_id || activeTenantId || "global",
+          source: "offline_create",
+        });
+        queuedOffline = true;
+      } else if (!isOfflineNow && isSupabaseConfigured() && supabase) {
         try {
           const { data: created, error } = await supabase
             .from(collectionKey)
@@ -780,7 +869,14 @@ export function createEntityModel(collectionKey, defaultData = []) {
             .single();
           if (error) {
             console.warn(`[Supabase] Erro ao criar em ${collectionKey}:`, error);
-            if (collectionKey === "shift_closings") {
+            if (isQueueableTable && isNetworkError(error)) {
+              await enqueueOfflineOrder(newItem, {
+                tableName: collectionKey,
+                tenant_id: newItem.tenant_id || activeTenantId || "global",
+                source: "network_fallback",
+              });
+              queuedOffline = true;
+            } else if (collectionKey === "shift_closings") {
               throw error;
             }
           } else if (created) {
@@ -789,23 +885,37 @@ export function createEntityModel(collectionKey, defaultData = []) {
             const updated = [newItem, ...items];
             setCollection(collectionKey, updated);
             setStoredLocalCache(collectionKey, updated);
+            if (OFFLINE_INDEXEDDB_TABLES.has(collectionKey)) {
+              saveOfflineCatalog(activeTenantId, collectionKey, updated).catch(() => {});
+            }
             notifySubscribers(collectionKey, "create", newItem, newId);
             return { ...newItem, id: created.id || newId };
           }
         } catch (_err) {
           console.warn(`[Supabase] Erro ao criar em ${collectionKey}:`, _err);
-          if (collectionKey === "shift_closings") {
+          if (isQueueableTable && isNetworkError(_err)) {
+            await enqueueOfflineOrder(newItem, {
+              tableName: collectionKey,
+              tenant_id: newItem.tenant_id || activeTenantId || "global",
+              source: "network_exception",
+            });
+            queuedOffline = true;
+          } else if (collectionKey === "shift_closings") {
             throw _err;
           }
         }
       }
 
       const items = getCollection(collectionKey, defaultData);
-      const updated = [newItem, ...items];
+      const resultItem = queuedOffline ? { ...newItem, _offlineQueued: true } : newItem;
+      const updated = [resultItem, ...items];
       setCollection(collectionKey, updated);
       setStoredLocalCache(collectionKey, updated);
-      notifySubscribers(collectionKey, "create", newItem, newId);
-      return newItem;
+      if (OFFLINE_INDEXEDDB_TABLES.has(collectionKey)) {
+        saveOfflineCatalog(activeTenantId, collectionKey, updated).catch(() => {});
+      }
+      notifySubscribers(collectionKey, "create", resultItem, newId);
+      return resultItem;
     },
 
     async update(id, data) {
@@ -817,7 +927,8 @@ export function createEntityModel(collectionKey, defaultData = []) {
         sanitized = sanitizeProductUpdateData(data);
       }
 
-      if (isSupabaseConfigured() && supabase) {
+      const isOfflineNow = typeof navigator !== "undefined" && navigator.onLine === false;
+      if (!isOfflineNow && isSupabaseConfigured() && supabase) {
         // Redireciona updates de 'settings' para a tabela 'tenants' (RPC update_tenant_settings)
         if (collectionKey === "settings") {
           const targetTenantId = (id && id !== "settings-main" && id !== "a1b2c3d4-e5f6-7890-abcd-111122223333") 
@@ -905,7 +1016,8 @@ export function createEntityModel(collectionKey, defaultData = []) {
 
     async delete(id) {
       invalidateCache(collectionKey);
-      if (isSupabaseConfigured() && supabase) {
+      const isOfflineNow = typeof navigator !== "undefined" && navigator.onLine === false;
+      if (!isOfflineNow && isSupabaseConfigured() && supabase) {
         try {
           const { error } = await supabase.from(collectionKey).delete().eq("id", id);
           if (!error) {

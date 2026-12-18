@@ -1,5 +1,6 @@
 import { supabase, isSupabaseConfigured } from "@/lib/supabase";
 import { invalidateCache } from "@/entities/storage";
+import { runRpcWithOfflineQueue, isNetworkError } from "@/lib/offlineSync";
 import { findOrphanShiftOrders } from "@/utils/shiftClosingCalculator";
 import { Order } from "@/entities/Order";
 
@@ -112,7 +113,8 @@ export async function fetchOrphanOrdersSummary(tenantId, localOrdersHint = null,
 }
 
 export async function fetchActiveCashSessionState(tenantId) {
-  if (isSupabaseConfigured() && supabase && UUID_REGEX.test(String(tenantId || ""))) {
+  const isOfflineNow = typeof navigator !== "undefined" && navigator.onLine === false;
+  if (!isOfflineNow && isSupabaseConfigured() && supabase && UUID_REGEX.test(String(tenantId || ""))) {
     const [tenantRes, openRes, lastClosedRes, orphansSummary] = await Promise.all([
       supabase
         .from("tenants")
@@ -143,24 +145,25 @@ export async function fetchActiveCashSessionState(tenantId) {
       })),
     ]);
 
-    const tenantRow = tenantRes?.data || null;
-    const openSession = !openRes?.error ? openRes?.data : null;
-    const lastClosedAt = lastClosedRes?.data?.closed_at || null;
-    const lastClosedSessionId = lastClosedRes?.data?.id || null;
+    const networkFailed =
+      (openRes?.error && isNetworkError(openRes.error)) ||
+      (tenantRes?.error && isNetworkError(tenantRes.error));
 
-    if (openSession) {
-      const { data: sessMovs } = await supabase
-        .from("cash_movements")
-        .select("*")
-        .eq("cash_session_id", openSession.id)
-        .order("created_at", { ascending: false });
+    if (!networkFailed) {
+      const tenantRow = tenantRes?.data || null;
+      const openSession = !openRes?.error ? openRes?.data : null;
+      const lastClosedAt = lastClosedRes?.data?.closed_at || null;
+      const lastClosedSessionId = lastClosedRes?.data?.id || null;
 
-      return {
-        isCashDrawerOpen: true,
-        tenantRow,
-        lastClosedAt,
-        lastClosedSessionId,
-        cashDrawerInfo: {
+      if (openSession) {
+        const { data: sessMovs } = await supabase
+          .from("cash_movements")
+          .select("*")
+          .eq("cash_session_id", openSession.id)
+          .order("created_at", { ascending: false });
+
+        const mappedMovs = Array.isArray(sessMovs) ? sessMovs.map(mapDbCashMovement) : [];
+        const info = {
           sessionId: openSession.id,
           openedAt: openSession.opened_at,
           closedAt: null,
@@ -169,32 +172,45 @@ export async function fetchActiveCashSessionState(tenantId) {
           notes: openSession.notes || "",
           blindClosing: Boolean(openSession.blind_closing),
           lastClosedSessionId,
+        };
+        writeOfflineDrawerState(tenantId, {
+          isCashDrawerOpen: true,
+          cashDrawerInfo: info,
+          manualMovements: mappedMovs,
+        });
+
+        return {
+          isCashDrawerOpen: true,
+          tenantRow,
+          lastClosedAt,
+          lastClosedSessionId,
+          cashDrawerInfo: info,
+          manualMovements: mappedMovs,
+          orphanOrders: orphansSummary.orders,
+          orphanSummary: orphansSummary,
+        };
+      }
+
+      return {
+        isCashDrawerOpen: false,
+        tenantRow,
+        lastClosedAt,
+        lastClosedSessionId,
+        cashDrawerInfo: {
+          sessionId: null,
+          openedAt: null,
+          closedAt: lastClosedAt,
+          operator: resolveLoggedOperatorName(),
+          initialFloat: 0,
+          notes: "",
+          blindClosing: Boolean(tenantRow?.blind_cash_closing),
+          lastClosedSessionId,
         },
-        manualMovements: Array.isArray(sessMovs) ? sessMovs.map(mapDbCashMovement) : [],
+        manualMovements: [],
         orphanOrders: orphansSummary.orders,
         orphanSummary: orphansSummary,
       };
     }
-
-    return {
-      isCashDrawerOpen: false,
-      tenantRow,
-      lastClosedAt,
-      lastClosedSessionId,
-      cashDrawerInfo: {
-        sessionId: null,
-        openedAt: null,
-        closedAt: lastClosedAt,
-        operator: resolveLoggedOperatorName(),
-        initialFloat: 0,
-        notes: "",
-        blindClosing: Boolean(tenantRow?.blind_cash_closing),
-        lastClosedSessionId,
-      },
-      manualMovements: [],
-      orphanOrders: orphansSummary.orders,
-      orphanSummary: orphansSummary,
-    };
   }
 
   // Fallback offline (LocalStorage)
@@ -238,41 +254,47 @@ export async function openCashSessionAction({
         ? attachOrderIds.map(String)
         : null;
 
-    const { data, error } = await supabase.rpc("open_cash_session", {
-      p_tenant_id: tenantId,
-      p_initial_float: initialFloat,
-      p_operator: operator,
-      p_notes: notes || "",
-      p_attach_order_ids: cleanAttachIds,
-    });
+    const { data, error, offlineQueued } = await runRpcWithOfflineQueue(
+      "open_cash_session",
+      {
+        p_tenant_id: tenantId,
+        p_initial_float: initialFloat,
+        p_operator: operator,
+        p_notes: notes || "",
+        p_attach_order_ids: cleanAttachIds,
+      },
+      { tenant_id: tenantId }
+    );
     if (error) {
       throw new Error(error.message || "Falha ao abrir sessão de caixa no servidor.");
     }
 
-    const session = data?.session || {};
-    const movements = Array.isArray(data?.movements)
-      ? data.movements.map(mapDbCashMovement)
-      : [];
-    const attachedCount = Number(data?.attached_orders_count || 0);
-    const attachedTotal = Number(data?.attached_orders_total || 0);
+    if (!offlineQueued) {
+      const session = data?.session || {};
+      const movements = Array.isArray(data?.movements)
+        ? data.movements.map(mapDbCashMovement)
+        : [];
+      const attachedCount = Number(data?.attached_orders_count || 0);
+      const attachedTotal = Number(data?.attached_orders_total || 0);
 
-    notifyCashSessionChanged({
-      type: "open",
-      sessionId: session.id,
-      invalidateOrders: attachedCount > 0,
-    });
+      notifyCashSessionChanged({
+        type: "open",
+        sessionId: session.id,
+        invalidateOrders: attachedCount > 0,
+      });
 
-    return {
-      sessionId: session.id,
-      openedAt: session.opened_at || openedAt,
-      operator: session.opened_by || operator,
-      initialFloat: Number(session.initial_float ?? initialFloat),
-      notes: session.notes || notes || "",
-      blindClosing: Boolean(session.blind_closing ?? blindClosing),
-      movements,
-      attachedOrdersCount: attachedCount,
-      attachedOrdersTotal: attachedTotal,
-    };
+      return {
+        sessionId: session.id,
+        openedAt: session.opened_at || openedAt,
+        operator: session.opened_by || operator,
+        initialFloat: Number(session.initial_float ?? initialFloat),
+        notes: session.notes || notes || "",
+        blindClosing: Boolean(session.blind_closing ?? blindClosing),
+        movements,
+        attachedOrdersCount: attachedCount,
+        attachedOrdersTotal: attachedTotal,
+      };
+    }
   }
 
   // Fallback offline
@@ -339,24 +361,30 @@ export async function attachOrphanOrdersAction({
     Array.isArray(orderIds) && orderIds.length > 0 ? orderIds.map(String) : null;
 
   if (isSupabaseConfigured() && supabase && UUID_REGEX.test(String(tenantId || ""))) {
-    const { data, error } = await supabase.rpc("attach_orphan_orders_to_session", {
-      p_tenant_id: tenantId,
-      p_session_id: sessionId || null,
-      p_order_ids: cleanOrderIds,
-    });
+    const { data, error, offlineQueued } = await runRpcWithOfflineQueue(
+      "attach_orphan_orders_to_session",
+      {
+        p_tenant_id: tenantId,
+        p_session_id: sessionId || null,
+        p_order_ids: cleanOrderIds,
+      },
+      { tenant_id: tenantId }
+    );
     if (error) {
       throw new Error(error.message || "Falha ao vincular pedidos órfãos ao caixa.");
     }
-    notifyCashSessionChanged({
-      type: "attach_orphans",
-      sessionId: data?.session_id || sessionId,
-      invalidateOrders: true,
-    });
-    return {
-      attachedCount: Number(data?.attached_count || 0),
-      attachedTotal: Number(data?.attached_total || 0),
-      attachedOrderIds: Array.isArray(data?.attached_order_ids) ? data.attached_order_ids : [],
-    };
+    if (!offlineQueued) {
+      notifyCashSessionChanged({
+        type: "attach_orphans",
+        sessionId: data?.session_id || sessionId,
+        invalidateOrders: true,
+      });
+      return {
+        attachedCount: Number(data?.attached_count || 0),
+        attachedTotal: Number(data?.attached_total || 0),
+        attachedOrderIds: Array.isArray(data?.attached_order_ids) ? data.attached_order_ids : [],
+      };
+    }
   }
 
   // Fallback offline

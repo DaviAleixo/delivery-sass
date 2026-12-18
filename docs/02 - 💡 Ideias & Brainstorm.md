@@ -36,18 +36,72 @@
   - **Add-on Fiscal (Futuro): `+ R$ 70,00/mês`** por CNPJ para emissão automática de **NFC-e** (cobrando à parte para cobrir custo da API fiscal + suporte de NCM/CFOP/A1 com margem saudável).
   - *(Plano opcional interno/SuperAdmin: **Cardápio Vitrine / Somente Visual** a R$ 49,90/mês).*
 
+### 🎲 39. "Roleta da Mesa & Desafio da Rodada" (Gamificação Viral no QR Code)
+* **Conceito:** Roleta interativa direto no cardápio da mesa (`Menu.jsx?mesa=X`) usando as próprias comandas/pessoas já abertas na mesa.
+* **2 Modos de Uso:**
+  1. **"Quem paga a rodada?" (Resenha no Bar):** Puxa os nomes das comandas da mesa, gira a roleta animada no celular e define quem assume a rodada/balde — gera vídeo espontâneo no Instagram/TikTok marcando o bar e aumenta consumo de rodadas.
+  2. **"Girou, Ganhou" (Aumento de Ticket Médio):** Pedidos acima de R$ X liberam 1 giro de roleta com prêmios configuráveis pelo dono (ex.: *Porção P grátis na próxima visita*, *Cupom R$ 10*, *Shot/Drink cortesia*).
+
+---
+
+### 🌍 38. Ideias Validadas lá Fora (Ainda Pouco Exploradas nos Cardápios do Brasil)
+1. **Checkout & Divisão de Conta direto no QR Code da Mesa via PIX (estilo *SundayApp*):**
+   - Cliente escaneia o QR Code da mesa, vê a comanda atualizada, divide por pessoa ou seleciona só os próprios itens e paga via **PIX automático (Mercado Pago)** sem esperar o garçom trazer a maquininha. A mesa fecha/quita automaticamente no painel (`Tables.jsx`).
+2. **Preços Dinâmicos / Happy Hour Programado (estilo *Dynamic Pricing* EUA/UK):**
+   - Regras automáticas por dia/horário (ex.: *Chopp a R$ 7,90 das 17h às 20h*) ou botão de **1 clique ("Movimento Baixo / Dia de Chuva")** para ativar promoção relâmpago no cardápio sem editar produto por produto.
+3. **Reativação Automática de Clientes Sumidos (estilo *Toast / Thanx*):**
+   - Detectar clientes no CRM que compravam com frequência e estão há `X` dias (ex.: 21–30 dias) sem pedir, disparando oferta personalizada no WhatsApp para recuperar faturamento sem custo de tráfego pago.
+
+---
+
+### 🔥 37. Módulo "Match no Bar / Correio Elegante Digital" via QR Code da Mesa (Add-on PedeMuleke)
+* **Conceito:** "Tinder efêmero do bar/restaurante" integrado diretamente ao QR Code da mesa (`Menu.jsx?mesa=X`), válido apenas para quem está no estabelecimento naquela noite/dia.
+* **Fluxo sugerido:**
+  1. Cliente escaneia o QR Code da mesa para ver o cardápio e pode ativar o **"Modo Match Hoje"** (selfie/foto + @Instagram ou WhatsApp opcional).
+  2. Só visualiza e interage com outras pessoas que ativaram o modo **naquele mesmo bar/dia** (expiração automática na madrugada — ex.: 06h).
+  3. **Match mútuo:** libera o Instagram ou WhatsApp escolhido entre os dois (e possibilidade futura de *"Mandar um drink para a mesa"* pelo cardápio).
+* **Modelo de Negócio (Por que dentro do PedeMuleke e não SaaS separado):**
+  - Elimina a barreira de aquisição (o cliente já está com o cardápio QR Code aberto na mesa).
+  - Diferencial viral único frente a concorrentes (Anota AI, Saipos, CardápioWeb) para bares, pubs e baladas.
+  - Pode ser vendido como **Add-on Bar & Balada** (ex.: `+ R$ 49,90` a `R$ 79,90/mês`).
+  - **Trava LGPD obrigatória:** opt-in explícito por visita, expiração automática dos perfis/fotos após o expediente e liberação de contato apenas após Match mútuo.
+
+---
+
 ### 🧾 36. Módulo Fiscal Futuro (NFC-e via API — Risco Zero)
 * **Estratégia:** Não travar o lançamento atual. Quando implementar NFC-e (integração com Focus NFe / Nuvem Fiscal + campos NCM/CFOP/CSOSN + Certificado A1 + impressão no Spooler):
   - **Fase 1 (Custo R$ 0):** Lojista conecta a própria chave da API fiscal nas Configurações da loja.
   - **Fase 2 (Escala, 10+ lojas):** Add-on pago à parte (`+ R$ 59,90` a `+ R$ 69,90/mês`) sobre plano Multi-CNPJ.
 
-### 📱 37. App do Garçom (PWA Mobile-First Integrado ao Salão & Mesas)
-* **Conceito:** Como já existe o perfil **Garçom** (`Tables`, `Orders`) e o módulo de **Salão & Mesas**, criar um modo/tela **App do Garçom** instalável como PWA no celular/tablet (sem precisar de Play Store):
+### 📱 37. App do Garçom (Mobile-First Integrado ao Salão & Mesas)
+* **Conceito:** Como já existe o perfil **Garçom** (`Tables`, `Orders`) e o módulo de **Salão & Mesas**, criar um aplicativo dedicado ao garçom com visual 100% focado em salão (sem sidebar administrativa):
   - **Tela limpa de Mesas:** Livre / Ocupada / Conta Pedida com 1 toque.
   - **Lançamento ultra-rápido:** busca de produto, complementos, observação e escolha de Comanda, enviando direto para impressão por setor (Spooler) e KDS.
   - **Notificação de prato pronto:** alerta no celular do garçom quando a cozinha der baixa no KDS.
   - **Botão "Pedir Conta":** sinaliza para o caixa imprimir a conferência.
-  - **Posicionamento nos Planos:** entra no **Plano Pro (`R$ 149,90`)** e **Completo (`R$ 199,90`)**.
+  - **Login rápido por PIN (4 dígitos) + QR Code da loja:** evita digitar e-mail/senha no salão.
+* **Estratégia de Distribuição (sem parecer "site improvisado"):**
+  - **Fase 1 (Imediata — Custo R$ 0):** Subdomínio dedicado (ex: `garcom.pedemuleke.com`) + **PWA em tela cheia (`standalone`, sem barra do navegador)** com QR Code de instalação gerado dentro do painel da loja (funciona em Android e iPhone).
+  - **Fase 2 (Autoridade Comercial):** Empacotar a mesma interface em **Android App (TWA / Capacitor)** e publicar na **Google Play Store** (taxa única de US$ 25) + opção de `.apk` direto no R2, mantendo PWA para iOS até escalar para App Store (US$ 99/ano).
+  - **Posicionamento nos Planos:** entra no **Plano Salão & PDV (`R$ 199,90`)** e **Completo (`R$ 249,90`)**.
+
+### 📡 38. Modo Contingência Offline & Hub Local LAN (via Spooler)
+* **Objetivo:** Permitir que o restaurante continue operando **PDV Balcão, Mesas/Garçom, KDS e Impressão** mesmo se a internet da rua cair (mantendo apenas o roteador Wi-Fi interno ligado).
+* **Por que o PedeMuleke tem vantagem natural:** O PC do caixa já roda o `pedemuleke-spooler` localmente (`127.0.0.1:9100`), podendo evoluir para um **Hub Local LAN** com banco leve (SQLite).
+* **Fases sugeridas (sem complicar cedo demais):**
+  - **Fase 1 (Contingência no PDV Balcão):** Cache local do cardápio + fila offline (`IndexedDB`) para lançar vendas rápidas no balcão e imprimir no Spooler local mesmo sem internet, sincronizando com o Supabase assim que a conexão voltar.
+  - **Fase 2 (Hub Local LAN completo):** O `pedemuleke-spooler` no PC do caixa passa a servir dados na rede Wi-Fi interna (`192.168.x.x:9100`) para celulares de garçom, KDS e caixa trabalharem juntos offline, com sincronização bidirecional automática ao reconectar.
+
+### 📦 39. Controle de Estoque Automático (Foco em Bares & Bebidas)
+* **Por que não manual:** controle manual ninguém mantém na correria. Em bar, o que gera retorno real é a **baixa automática na venda** para itens unitários (cervejas, refrigerantes, energéticos, destilados, combos).
+* **Fluxo Enxuto:**
+  - `products.track_stock` (`boolean`), `stock_quantity` (`numeric`), `stock_min_alert` (`numeric`) e `auto_pause_when_zero` (`boolean`).
+  - **Entrada rápida:** lançamento de compra/reposição (+X unidades) e histórico de movimentações (`stock_movements`).
+  - **Baixa & Estorno Automáticos:** ao confirmar pedido (Delivery, PDV Balcão ou Mesa), desconta automaticamente no banco (`create_public_order` / `create_pdv_order`); ao cancelar, estorna automaticamente.
+  - **Alerta & Pausa:** badge de "Estoque Baixo" no painel e pausa automática no cardápio digital quando zerar.
+* **Fase 2 — Ficha Técnica & CMV (Custo da Mercadoria Vendida para Drinks/Porções):**
+  - Cadastro de insumos com custo unitário (`ml`, `g`, `un`) e ficha técnica vinculada ao produto (ex: Gin Tônica = `50ml` Gin + `1` Tônica + `1` Limão).
+  - Cálculo automático de **CMV (%)**, margem de lucro real por produto e baixa fracionada dos insumos a cada venda (ideal para posicionar no **Plano Completo R$ 249,90**).
 
 ---
 
