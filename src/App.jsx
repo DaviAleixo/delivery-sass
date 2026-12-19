@@ -20,6 +20,10 @@ const PDVPage = lazyWithRetry(() => import('./pages/PDV'));
 const AdminLoginPage = lazyWithRetry(() => import('./pages/AdminLogin'));
 const PrivacyPolicyPage = lazyWithRetry(() => import('./pages/PrivacyPolicy'));
 const TermsOfUsePage = lazyWithRetry(() => import('./pages/TermsOfUse'));
+const LandingPage = lazyWithRetry(() => import('./pages/LandingPage'));
+const SolutionsPage = lazyWithRetry(() => import('./pages/SolutionsPage'));
+const PlansPage = lazyWithRetry(() => import('./pages/PlansPage'));
+const AboutPage = lazyWithRetry(() => import('./pages/AboutPage'));
 
 const RouteLoader = () => (
   <div className="min-h-[50vh] w-full flex items-center justify-center">
@@ -144,8 +148,11 @@ const AuthenticatedApp = () => {
   return (
     <Suspense fallback={<RouteLoader />}>
       <Routes>
-      {/* 1. Rota raiz "/" sempre redireciona para o login (/login) */}
-      <Route path="/" element={<LoginRedirect />} />
+      {/* 1. Rota raiz "/" e páginas institucionais do PedeMuleke */}
+      <Route path="/" element={<LandingPage />} />
+      <Route path="/solucoes" element={<SolutionsPage />} />
+      <Route path="/planos" element={<PlansPage />} />
+      <Route path="/sobre" element={<AboutPage />} />
 
       {/* 2. Painel Master Super Admin e Login Master Geral (únicas páginas globais sem slug) */}
       {Pages["SuperAdmin"] && (

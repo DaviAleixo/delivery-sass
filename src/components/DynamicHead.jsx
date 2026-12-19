@@ -30,7 +30,7 @@ const RESERVED_SLUGS = new Set([
   "termos-de-uso",
 ]);
 
-const ADMIN_FAVICON = "/icons/favicon-64x64.png";
+const ADMIN_FAVICON = "/imgs/mascote.png";
 const ADMIN_APPLE_ICON = "/icons/apple-touch-icon.png";
 
 export default function DynamicHead() {

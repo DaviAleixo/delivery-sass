@@ -15,6 +15,9 @@
   - [x] **Mesas & Comandas Offline (`Tables.jsx`)**: Fila `offline_outbox` estendida para RPCs (`runRpcWithOfflineQueue`: `open_table_session`, `create_table_comanda`, `close_table_session`) com estado otimista local e auto-sync FIFO ao reconectar.
   - [x] **Hub Local no `desktop-spooler` (`localHubStore.js`, `server.js`)**: Persistência local atômica (`spooler-local-hub.json`, idempotente por `order.id`) e rotas `POST /local-order` + `GET /local-orders` para imprimir pedidos offline na hora via `dispatchToLocalSpoolerHub` no `PDV.jsx` e `Tables.jsx`.
 
+- [x] 🌐 **Site Institucional Multi-Páginas (`/`, `/solucoes`, `/planos`, `/sobre`) (`SiteShell.jsx`, `LandingPage.jsx`, `SolutionsPage.jsx`, `PlansPage.jsx`, `AboutPage.jsx`, `App.jsx`)**:
+  - [x] Criado o site institucional completo com cabeçalho/rodapé compartilhados ([SiteShell.jsx](file:///c:/Users/Davi/Projetos/PedeMuleke/src/components/marketing/SiteShell.jsx)) e 4 rotas dedicadas: `/` ([LandingPage.jsx](file:///c:/Users/Davi/Projetos/PedeMuleke/src/pages/LandingPage.jsx)), `/solucoes` ([SolutionsPage.jsx](file:///c:/Users/Davi/Projetos/PedeMuleke/src/pages/SolutionsPage.jsx)), `/planos` ([PlansPage.jsx](file:///c:/Users/Davi/Projetos/PedeMuleke/src/pages/PlansPage.jsx) com comparativo completo) e `/sobre` ([AboutPage.jsx](file:///c:/Users/Davi/Projetos/PedeMuleke/src/pages/AboutPage.jsx)), além de animações `framer-motion`, fluxo direto `/login?signup=1` e favicon transparente `/imgs/mascote.png`.
+
 - [ ] 💸 **Pagar & Dividir Conta da Mesa pelo QR Code via PIX (`Menu.jsx`, `Tables.jsx`, Mercado Pago)**:
   - [ ] Permitir que o cliente na mesa (`?mesa=X`) visualize a conta em tempo real, escolha pagar tudo, dividir por pessoa ou pagar apenas sua comanda individual via **PIX automático**, quitando/atualizando a mesa automaticamente no painel.
 

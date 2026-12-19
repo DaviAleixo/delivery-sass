@@ -63,7 +63,13 @@ export default function AdminLoginPage() {
   };
 
   // Modos: "login" | "forgot" | "recovery" | "signup" | "signup_done"
-  const [authMode, setAuthMode] = useState(() => (isRecoveryIntent() ? "recovery" : "login"));
+  const [authMode, setAuthMode] = useState(() => {
+  if (isRecoveryIntent()) return "recovery";
+  if (typeof window !== "undefined" && new URLSearchParams(window.location.search).get("signup") === "1") {
+    return "signup";
+  }
+  return "login";
+});
   const [forgotEmail, setForgotEmail] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmNewPassword, setConfirmNewPassword] = useState("");

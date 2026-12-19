@@ -1,0 +1,110 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<nfeProc versao="4.00" xmlns="http://www.portalfiscal.inf.br/nfe">
+  <NFe xmlns="http://www.portalfiscal.inf.br/nfe">
+    <infNFe Id="NFe31261212345678000190550010000123451000123456" versao="4.00">
+      <ide>
+        <cUF>31</cUF>
+        <natOp>VENDA DE MERCADORIA ADQUIRIDA</natOp>
+        <mod>55</mod>
+        <serie>1</serie>
+        <nNF>12345</nNF>
+        <dhEmi>2026-12-18T10:30:00-03:00</dhEmi>
+        <tpNF>1</tpNF>
+      </ide>
+      <emit>
+        <CNPJ>12345678000190</CNPJ>
+        <xNome>DISTRIBUIDORA DE BEBIDAS MINAS LTDA</xNome>
+        <xFant>DISTRIBUIDORA MINAS</xFant>
+      </emit>
+      <det nItem="1">
+        <prod>
+          <cProd>BEB-HEIN-CX12</cProd>
+          <cEAN>7896045505357</cEAN>
+          <xProd>CERVEJA HEINEKEN LONG NECK 330ML CX C/ 12 UN</xProd>
+          <NCM>22030000</NCM>
+          <CEST>0302100</CEST>
+          <CFOP>5405</CFOP>
+          <uCom>CX</uCom>
+          <qCom>5.0000</qCom>
+          <vUnCom>54.00</vUnCom>
+          <vProd>270.00</vProd>
+        </prod>
+        <imposto>
+          <ICMS>
+            <ICMSSN500>
+              <orig>0</orig>
+              <CSOSN>500</CSOSN>
+            </ICMSSN500>
+          </ICMS>
+        </imposto>
+      </det>
+      <det nItem="2">
+        <prod>
+          <cProd>BEB-COCA-FD12</cProd>
+          <cEAN>7894900011517</cEAN>
+          <xProd>REFRIGERANTE COCA-COLA LATA 350ML FD C/ 12 UN</xProd>
+          <NCM>22021000</NCM>
+          <CEST>0300700</CEST>
+          <CFOP>5405</CFOP>
+          <uCom>FD</uCom>
+          <qCom>4.0000</qCom>
+          <vUnCom>36.00</vUnCom>
+          <vProd>144.00</vProd>
+        </prod>
+        <imposto>
+          <ICMS>
+            <ICMSSN500>
+              <orig>0</orig>
+              <CSOSN>500</CSOSN>
+            </ICMSSN500>
+          </ICMS>
+        </imposto>
+      </det>
+      <det nItem="3">
+        <prod>
+          <cProd>BEB-AGUA-FD12</cProd>
+          <cEAN>7891234567890</cEAN>
+          <xProd>AGUA MINERAL SEM GAS 500ML FD C/ 12 UN</xProd>
+          <NCM>22011000</NCM>
+          <CEST>0300100</CEST>
+          <CFOP>5405</CFOP>
+          <uCom>FD</uCom>
+          <qCom>3.0000</qCom>
+          <vUnCom>14.00</vUnCom>
+          <vProd>42.00</vProd>
+        </prod>
+        <imposto>
+          <ICMS>
+            <ICMSSN500>
+              <orig>0</orig>
+              <CSOSN>500</CSOSN>
+            </ICMSSN500>
+          </ICMS>
+        </imposto>
+      </det>
+      <total>
+        <ICMSTot>
+          <vProd>456.00</vProd>
+          <vNF>456.00</vNF>
+        </ICMSTot>
+      </total>
+      <cobr>
+        <fat>
+          <nFat>12345</nFat>
+          <vOrig>456.00</vOrig>
+          <vLiq>456.00</vLiq>
+        </fat>
+        <dup>
+          <nDup>001</nDup>
+          <dVenc>2027-01-17</dVenc>
+          <vDup>228.00</vDup>
+        </dup>
+        <dup>
+          <nDup>002</nDup>
+          <dVenc>2027-02-16</dVenc>
+          <vDup>228.00</vDup>
+        </dup>
+      </cobr>
+    </infNFe>
+  </NFe>
+</nfeProc>
