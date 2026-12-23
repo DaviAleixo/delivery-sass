@@ -55,8 +55,11 @@
 - [ ] 🧩 **Ficha Técnica para Complementos & Adicionais (`product_stock_recipes`, `Complements.jsx`)**:
   - [ ] Estender a baixa automática de insumos na venda também para adicionais/complementos pagos (ex.: `+1 carne`, `bacon extra`, `borda recheada`).
 
-- [ ] 🧾 **Emissão Fiscal NFC-e (`feat/fiscal-nfce`, Add-on +R$ 70/mês) (ver [[02 - 💡 Ideias & Brainstorm]])**:
-  - [ ] Configuração na loja (Certificado A1 `.pfx` + senha + CSC/Token SEFAZ + Série/Número), Edge Function `emit-nfce` via API Fiscal (Nuvem Fiscal / PlugNotas / Focus NFe) e impressão do DANFE NFC-e no `desktop-spooler`.
+- [x] 🧾 **Emissão Fiscal NFC-e (`feat/fiscal-nfce`, Add-on +R$ 70/mês) (`20261223_fiscal_nfce.sql`, `fiscal-nfce`, `fiscalService.js`, `FiscalTab.jsx`, `EmitNfceButton.jsx`)**:
+  - [x] **Banco em Homologação (`zecuwijuiqsaoeafonsv`)**: Tabelas `tenant_fiscal_configs` e `fiscal_invoices` com RLS multi-tenant isolada por loja.
+  - [x] **Edge Function `fiscal-nfce` (`focusNfeAdapter.ts`)**: Adapter desacoplado para Focus NFe (sincronização de empresa + upload A1 `.pfx`, emissão `POST /v2/nfce`, consulta e cancelamento), usando `NCM/CEST/CFOP/CSOSN/PIS/COFINS` dos produtos.
+  - [x] **Painel Admin (`Settings.jsx > Fiscal`, `OrderDetailPanel.jsx`)**: Aba de configuração fiscal por loja (Homologação/Produção, CSC, Série/Número, upload `.pfx`) e botão **Emitir NFC-e** nos detalhes do pedido com link direto do DANFE e XML.
+  - [ ] **Pendência de Deploy/Teste Ao Vivo**: Configurar `FOCUS_NFE_MASTER_TOKEN` nos Secrets, publicar a Edge Function `fiscal-nfce` e testar com `.pfx` + CSC do primeiro cliente em Homologação.
 
 - [ ] 🛵 **Integração iFood / aiqfome no Worker Satélite (`Orders.jsx`, `Stock.jsx`) (ver [[02 - 💡 Ideias & Brainstorm]])**:
   - [ ] Receber pedidos dos marketplaces direto no mesmo Kanban, KDS, impressora e baixa de estoque unificada.

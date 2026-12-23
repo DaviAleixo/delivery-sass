@@ -14,7 +14,8 @@ import {
   CreditCard,
   Wallet,
   Printer,
-  Sliders
+  Sliders,
+  Receipt
 } from "lucide-react";
 import { fetchCityNeighborhoods } from "@/services/cityNeighborhoods";
 import { parseBRLToNumber } from "@/utils/moneyMask";
@@ -30,6 +31,7 @@ import AdminUsersTab from "@/components/admin/settings/AdminUsersTab";
 import SubscriptionTab from "@/components/admin/settings/SubscriptionTab";
 import PaymentMethodsTab from "@/components/admin/settings/PaymentMethodsTab";
 import ProductionSectorsTab from "@/components/admin/settings/ProductionSectorsTab";
+import FiscalTab from "@/components/admin/settings/FiscalTab";
 
 // Constantes e utilitários compartilhados
 import {
@@ -1262,6 +1264,14 @@ export default function SettingsPage() {
               <span className="h-2 w-2 rounded-full bg-amber-500 animate-pulse" title="Pagamento pendente" />
             )}
           </TabsTrigger>
+
+          <TabsTrigger
+            value="fiscal"
+            className="rounded-lg text-xs font-semibold data-[state=active]:bg-white data-[state=active]:text-stone-900 data-[state=active]:shadow-xs px-4 py-2 gap-2 cursor-pointer whitespace-nowrap transition-all"
+          >
+            <Receipt className="w-3.5 h-3.5 text-emerald-700" />
+            <span>Fiscal (NFC-e)</span>
+          </TabsTrigger>
         </TabsList>
       </Tabs>
 
@@ -1408,6 +1418,14 @@ export default function SettingsPage() {
             <SubscriptionTab 
               tenantData={tenantDetails} 
               onUpdateTenant={(updated) => setTenantDetails((prev) => ({ ...prev, ...updated }))}
+            />
+          </div>
+        )}
+
+        {activeTab === "fiscal" && (
+          <div className="space-y-6">
+            <FiscalTab
+              tenantId={tenantDetails?.id || (typeof window !== "undefined" ? localStorage.getItem("current_tenant_id") : null)}
             />
           </div>
         )}

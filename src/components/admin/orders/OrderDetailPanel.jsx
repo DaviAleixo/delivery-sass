@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState, useEffect } from "react";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { Link } from "react-router-dom";
@@ -31,6 +31,8 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import OrderCountdownTimer from "@/components/admin/OrderCountdownTimer";
+import EmitNfceButton from "@/components/admin/EmitNfceButton";
+import { fetchTenantFiscalConfig, fetchFiscalInvoices } from "@/services/fiscalService";
 import { createPageUrl } from "@/utils";
 import {
   getOrderChannelMeta,
@@ -66,6 +68,39 @@ export default function OrderDetailPanel({
   onPrint,
   onClose,
 }) {
+  const [fiscalEnabled, setFiscalEnabled] = useState(false);
+  const [orderInvoice, setOrderInvoice] = useState(null);
+  const activeTenantId =
+    order?.tenant_id ||
+    (typeof window !== "undefined" ? localStorage.getItem("current_tenant_id") : null);
+
+  useEffect(() => {
+    let mounted = true;
+    if (!activeTenantId || !order?.id) {
+      setOrderInvoice(null);
+      return;
+    }
+
+    fetchTenantFiscalConfig(activeTenantId)
+      .then((cfg) => {
+        if (!mounted) return;
+        const enabled = Boolean(cfg?.fiscal_enabled);
+        setFiscalEnabled(enabled);
+        if (enabled) {
+          fetchFiscalInvoices(activeTenantId, { orderId: order.id, limit: 1 })
+            .then((rows) => {
+              if (mounted) setOrderInvoice(rows?.[0] || null);
+            })
+            .catch(() => {});
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      mounted = false;
+    };
+  }, [activeTenantId, order?.id]);
+
   if (!order) {
     return (
       <div className="bg-white border border-gray-200/90 rounded-2xl shadow-2xs p-8 text-center flex flex-col items-center justify-center min-h-[380px]">
@@ -404,6 +439,15 @@ export default function OrderDetailPanel({
                 )}
               </DropdownMenuContent>
             </DropdownMenu>
+
+            {fiscalEnabled && order.status !== "cancelado" && (
+              <EmitNfceButton
+                tenantId={activeTenantId}
+                orderId={order.id}
+                existingInvoice={orderInvoice}
+                onEmitted={(inv) => setOrderInvoice(inv)}
+              />
+            )}
           </div>
 
           {/* CTA Principal conforme Status */}
