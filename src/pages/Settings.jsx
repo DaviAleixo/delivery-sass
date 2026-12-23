@@ -1255,6 +1255,14 @@ export default function SettingsPage() {
           </TabsTrigger>
 
           <TabsTrigger
+            value="fiscal"
+            className="rounded-lg text-xs font-semibold data-[state=active]:bg-white data-[state=active]:text-stone-900 data-[state=active]:shadow-xs px-4 py-2 gap-2 cursor-pointer whitespace-nowrap transition-all"
+          >
+            <Receipt className="w-3.5 h-3.5 text-stone-600" />
+            <span>Fiscal</span>
+          </TabsTrigger>
+
+          <TabsTrigger
             value="assinatura"
             className="rounded-lg text-xs font-semibold data-[state=active]:bg-white data-[state=active]:text-stone-900 data-[state=active]:shadow-xs px-4 py-2 gap-2 cursor-pointer whitespace-nowrap transition-all"
           >
@@ -1263,14 +1271,6 @@ export default function SettingsPage() {
             {tenantDetails?.subscription_status === "pending" && (
               <span className="h-2 w-2 rounded-full bg-amber-500 animate-pulse" title="Pagamento pendente" />
             )}
-          </TabsTrigger>
-
-          <TabsTrigger
-            value="fiscal"
-            className="rounded-lg text-xs font-semibold data-[state=active]:bg-white data-[state=active]:text-stone-900 data-[state=active]:shadow-xs px-4 py-2 gap-2 cursor-pointer whitespace-nowrap transition-all"
-          >
-            <Receipt className="w-3.5 h-3.5 text-emerald-700" />
-            <span>Fiscal (NFC-e)</span>
           </TabsTrigger>
         </TabsList>
       </Tabs>

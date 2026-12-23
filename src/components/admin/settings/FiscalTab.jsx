@@ -21,6 +21,9 @@ import {
   ShieldCheck,
   ExternalLink,
   Loader2,
+  Building2,
+  KeyRound,
+  Save,
 } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -197,7 +200,7 @@ export default function FiscalTab({ tenantId }) {
 
   if (loading) {
     return (
-      <div className="p-8 text-center text-sm text-stone-500 flex items-center justify-center gap-2">
+      <div className="p-10 text-center text-sm text-stone-500 flex items-center justify-center gap-2">
         <Loader2 className="w-4 h-4 animate-spin" />
         Carregando módulo fiscal...
       </div>
@@ -205,31 +208,36 @@ export default function FiscalTab({ tenantId }) {
   }
 
   return (
-    <div className="space-y-6">
-      <Card className="p-6 space-y-5">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-stone-100 pb-4">
-          <div className="flex items-start gap-3">
-            <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0 border border-emerald-100">
-              <Receipt className="w-5 h-5" />
+    <form onSubmit={handleSave} className="space-y-5">
+      {/* Seção 1: Status & Operação */}
+      <Card className="border border-stone-200/90 rounded-2xl shadow-2xs bg-white overflow-hidden">
+        <div className="px-6 py-4 border-b border-stone-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="w-9 h-9 rounded-xl bg-stone-100 text-stone-700 border border-stone-200 flex items-center justify-center shrink-0">
+              <Receipt className="w-4 h-4" />
             </div>
             <div>
-              <h3 className="text-base font-bold text-stone-900">
+              <h3 className="text-sm font-bold text-stone-900">
                 Emissão Fiscal — NFC-e (Modelo 65)
               </h3>
               <p className="text-xs text-stone-500">
-                Integração via Focus NFe (Homologação e Produção). A senha do certificado não é armazenada no banco.
+                Configure o ambiente de emissão, comportamento no PDV e status da integração.
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
-            {form.focus_company_id ? (
-              <Badge variant="outline" className="bg-emerald-50 text-emerald-700 border-emerald-200 gap-1">
+          <div className="shrink-0">
+            {form.environment === "simulacao" ? (
+              <Badge variant="outline" className="bg-stone-100 text-stone-700 border-stone-200 text-xs font-semibold">
+                Modo Simulação Ativo
+              </Badge>
+            ) : form.focus_company_id ? (
+              <Badge variant="outline" className="bg-emerald-50 text-emerald-700 border-emerald-200 gap-1 text-xs font-semibold">
                 <ShieldCheck className="w-3.5 h-3.5" />
-                Conectado Focus NFe
+                Integrado Focus NFe
               </Badge>
             ) : (
-              <Badge variant="outline" className="bg-amber-50 text-amber-700 border-amber-200 gap-1">
+              <Badge variant="outline" className="bg-amber-50 text-amber-700 border-amber-200 gap-1 text-xs font-semibold">
                 <AlertTriangle className="w-3.5 h-3.5" />
                 Pendente Sincronização
               </Badge>
@@ -237,85 +245,100 @@ export default function FiscalTab({ tenantId }) {
           </div>
         </div>
 
-        <form onSubmit={handleSave} className="space-y-5">
-          {/* Toggles principais */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-            <div className="flex items-center justify-between rounded-xl border p-3.5 bg-stone-50/50">
-              <div>
-                <span className="text-xs font-bold text-stone-800 block">Ativar Módulo NFC-e</span>
-                <span className="text-[11px] text-stone-500">Habilita emissão no PDV/Pedidos</span>
-              </div>
-              <Switch
-                checked={form.fiscal_enabled}
-                onCheckedChange={(checked) => setForm({ ...form, fiscal_enabled: Boolean(checked) })}
-              />
+        <div className="p-6 grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div className="flex items-center justify-between rounded-xl border border-stone-200 p-4 bg-stone-50/40">
+            <div className="pr-3">
+              <span className="text-xs font-bold text-stone-800 block">Ativar Módulo NFC-e</span>
+              <span className="text-[11px] text-stone-500">Habilita o botão de emissão nos pedidos</span>
             </div>
-
-            <div className="flex items-center justify-between rounded-xl border p-3.5 bg-stone-50/50">
-              <div>
-                <span className="text-xs font-bold text-stone-800 block">Emitir Automático no PDV</span>
-                <span className="text-[11px] text-stone-500">Dispara NFC-e ao finalizar venda</span>
-              </div>
-              <Switch
-                checked={form.auto_emit_on_sale}
-                onCheckedChange={(checked) => setForm({ ...form, auto_emit_on_sale: Boolean(checked) })}
-              />
-            </div>
-
-            <div className="rounded-xl border p-3 bg-stone-50/50">
-              <Label className="text-[11px] font-bold text-stone-700">Ambiente SEFAZ</Label>
-              <Select
-                value={form.environment}
-                onValueChange={(value) => setForm({ ...form, environment: value })}
-              >
-                <SelectTrigger className="mt-1 h-8 text-xs bg-white">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="simulacao">Simulação (Demonstração / Sem Certificado)</SelectItem>
-                  <SelectItem value="homologacao">Homologação (Testes SEFAZ - Sem valor fiscal)</SelectItem>
-                  <SelectItem value="producao">Produção (Validade fiscal real)</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
+            <Switch
+              checked={form.fiscal_enabled}
+              onCheckedChange={(checked) => setForm({ ...form, fiscal_enabled: Boolean(checked) })}
+            />
           </div>
 
-          {/* Dados da Empresa */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          <div className="flex items-center justify-between rounded-xl border border-stone-200 p-4 bg-stone-50/40">
+            <div className="pr-3">
+              <span className="text-xs font-bold text-stone-800 block">Emitir Automático no PDV</span>
+              <span className="text-[11px] text-stone-500">Dispara NFC-e ao finalizar venda</span>
+            </div>
+            <Switch
+              checked={form.auto_emit_on_sale}
+              onCheckedChange={(checked) => setForm({ ...form, auto_emit_on_sale: Boolean(checked) })}
+            />
+          </div>
+
+          <div className="rounded-xl border border-stone-200 p-3.5 bg-stone-50/40">
+            <Label className="text-[11px] font-bold text-stone-700 uppercase tracking-wider">
+              Ambiente SEFAZ
+            </Label>
+            <Select
+              value={form.environment}
+              onValueChange={(value) => setForm({ ...form, environment: value })}
+            >
+              <SelectTrigger className="mt-1.5 h-9 text-xs bg-white border-stone-200">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="simulacao">Simulação (Demonstração / Sem Certificado)</SelectItem>
+                <SelectItem value="homologacao">Homologação (Testes SEFAZ - Sem valor fiscal)</SelectItem>
+                <SelectItem value="producao">Produção (Validade fiscal real)</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+        </div>
+      </Card>
+
+      {/* Seção 2: Dados do Emitente & Endereço */}
+      <Card className="border border-stone-200/90 rounded-2xl shadow-2xs bg-white overflow-hidden">
+        <div className="px-6 py-4 border-b border-stone-100 flex items-center gap-3">
+          <div className="w-9 h-9 rounded-xl bg-stone-100 text-stone-700 border border-stone-200 flex items-center justify-center shrink-0">
+            <Building2 className="w-4 h-4" />
+          </div>
+          <div>
+            <h3 className="text-sm font-bold text-stone-900">Dados do Emitente &amp; Endereço Fiscal</h3>
+            <p className="text-xs text-stone-500">
+              Informações jurídicas idênticas ao Cartão CNPJ e cadastro da SEFAZ estadual.
+            </p>
+          </div>
+        </div>
+
+        <div className="p-6 space-y-5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <div>
-              <Label className="text-xs">CNPJ</Label>
+              <Label className="text-xs font-semibold text-stone-700">CNPJ</Label>
               <Input
                 value={form.cnpj}
                 onChange={(e) => setForm({ ...form, cnpj: e.target.value })}
                 placeholder="00.000.000/0001-00"
-                className="mt-1 h-9 text-xs font-mono"
+                className="mt-1.5 h-9 text-xs font-mono"
               />
             </div>
             <div>
-              <Label className="text-xs">Inscrição Estadual (IE)</Label>
+              <Label className="text-xs font-semibold text-stone-700">Inscrição Estadual (IE)</Label>
               <Input
                 value={form.ie}
                 onChange={(e) => setForm({ ...form, ie: e.target.value })}
                 placeholder="Somente números"
-                className="mt-1 h-9 text-xs font-mono"
+                className="mt-1.5 h-9 text-xs font-mono"
               />
             </div>
             <div>
-              <Label className="text-xs">Razão Social</Label>
+              <Label className="text-xs font-semibold text-stone-700">Razão Social</Label>
               <Input
                 value={form.razao_social}
                 onChange={(e) => setForm({ ...form, razao_social: e.target.value })}
-                placeholder="Razão social no CNPJ"
-                className="mt-1 h-9 text-xs"
+                placeholder="Razão social completa"
+                className="mt-1.5 h-9 text-xs"
               />
             </div>
             <div>
-              <Label className="text-xs">Regime Tributário</Label>
+              <Label className="text-xs font-semibold text-stone-700">Regime Tributário</Label>
               <Select
                 value={form.regime_tributario}
                 onValueChange={(value) => setForm({ ...form, regime_tributario: value })}
               >
-                <SelectTrigger className="mt-1 h-9 text-xs">
+                <SelectTrigger className="mt-1.5 h-9 text-xs">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -327,98 +350,117 @@ export default function FiscalTab({ tenantId }) {
             </div>
           </div>
 
-          {/* Endereço Fiscal */}
-          <div className="grid grid-cols-2 sm:grid-cols-6 gap-3">
+          <div className="pt-4 border-t border-stone-100 grid grid-cols-2 sm:grid-cols-6 gap-4">
             <div>
-              <Label className="text-xs">CEP</Label>
+              <Label className="text-xs font-semibold text-stone-700">CEP</Label>
               <Input
                 value={form.cep}
                 onChange={(e) => setForm({ ...form, cep: e.target.value })}
                 placeholder="36400-000"
-                className="mt-1 h-9 text-xs font-mono"
+                className="mt-1.5 h-9 text-xs font-mono"
               />
             </div>
             <div className="col-span-2">
-              <Label className="text-xs">Logradouro</Label>
+              <Label className="text-xs font-semibold text-stone-700">Logradouro</Label>
               <Input
                 value={form.logradouro}
                 onChange={(e) => setForm({ ...form, logradouro: e.target.value })}
-                className="mt-1 h-9 text-xs"
+                placeholder="Rua, Avenida..."
+                className="mt-1.5 h-9 text-xs"
               />
             </div>
             <div>
-              <Label className="text-xs">Número</Label>
+              <Label className="text-xs font-semibold text-stone-700">Número</Label>
               <Input
                 value={form.numero}
                 onChange={(e) => setForm({ ...form, numero: e.target.value })}
-                className="mt-1 h-9 text-xs"
+                placeholder="S/N"
+                className="mt-1.5 h-9 text-xs"
               />
             </div>
             <div>
-              <Label className="text-xs">Bairro</Label>
+              <Label className="text-xs font-semibold text-stone-700">Bairro</Label>
               <Input
                 value={form.bairro}
                 onChange={(e) => setForm({ ...form, bairro: e.target.value })}
-                className="mt-1 h-9 text-xs"
+                className="mt-1.5 h-9 text-xs"
               />
             </div>
             <div className="grid grid-cols-3 gap-2">
               <div className="col-span-2">
-                <Label className="text-xs">Cidade</Label>
+                <Label className="text-xs font-semibold text-stone-700">Cidade</Label>
                 <Input
                   value={form.municipio}
                   onChange={(e) => setForm({ ...form, municipio: e.target.value })}
-                  className="mt-1 h-9 text-xs"
+                  className="mt-1.5 h-9 text-xs"
                 />
               </div>
               <div>
-                <Label className="text-xs">UF</Label>
+                <Label className="text-xs font-semibold text-stone-700">UF</Label>
                 <Input
                   value={form.uf}
                   maxLength={2}
                   onChange={(e) => setForm({ ...form, uf: e.target.value.toUpperCase() })}
                   placeholder="MG"
-                  className="mt-1 h-9 text-xs font-mono"
+                  className="mt-1.5 h-9 text-xs font-mono"
                 />
               </div>
             </div>
           </div>
+        </div>
+      </Card>
 
-          {/* CSC e Numeração NFC-e */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2 border-t border-stone-100">
+      {/* Seção 3: Credenciais SEFAZ & Certificado A1 */}
+      <Card className="border border-stone-200/90 rounded-2xl shadow-2xs bg-white overflow-hidden">
+        <div className="px-6 py-4 border-b border-stone-100 flex items-center gap-3">
+          <div className="w-9 h-9 rounded-xl bg-stone-100 text-stone-700 border border-stone-200 flex items-center justify-center shrink-0">
+            <KeyRound className="w-4 h-4" />
+          </div>
+          <div>
+            <h3 className="text-sm font-bold text-stone-900">
+              Numeração, Token CSC &amp; Certificado Digital A1
+            </h3>
+            <p className="text-xs text-stone-500">
+              Dados obtidos com a contabilidade para assinatura digital. A senha do arquivo .pfx não é armazenada no banco.
+            </p>
+          </div>
+        </div>
+
+        <div className="p-6 space-y-5">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
             <div>
-              <Label className="text-xs">Série NFC-e</Label>
+              <Label className="text-xs font-semibold text-stone-700">Série NFC-e</Label>
               <Input
                 type="number"
                 min="1"
                 value={form.nfce_serie}
                 onChange={(e) => setForm({ ...form, nfce_serie: e.target.value })}
-                className="mt-1 h-9 text-xs font-mono"
+                className="mt-1.5 h-9 text-xs font-mono"
               />
             </div>
             <div>
-              <Label className="text-xs">Próximo Número</Label>
+              <Label className="text-xs font-semibold text-stone-700">Próximo Número</Label>
               <Input
                 type="number"
                 min="1"
                 value={form.nfce_next_number}
                 onChange={(e) => setForm({ ...form, nfce_next_number: e.target.value })}
-                className="mt-1 h-9 text-xs font-mono"
+                className="mt-1.5 h-9 text-xs font-mono"
               />
             </div>
             <div>
-              <Label className="text-xs">ID do CSC (SEFAZ)</Label>
+              <Label className="text-xs font-semibold text-stone-700">ID do CSC (SEFAZ)</Label>
               <Input
                 name="pm_csc_id"
                 autoComplete="off"
                 value={form.csc_id}
                 onChange={(e) => setForm({ ...form, csc_id: e.target.value })}
                 placeholder="Ex: 000001"
-                className="mt-1 h-9 text-xs font-mono"
+                className="mt-1.5 h-9 text-xs font-mono"
               />
             </div>
             <div>
-              <Label className="text-xs">Token CSC (SEFAZ)</Label>
+              <Label className="text-xs font-semibold text-stone-700">Token CSC (SEFAZ)</Label>
               <Input
                 name="pm_csc_token"
                 type="password"
@@ -426,22 +468,21 @@ export default function FiscalTab({ tenantId }) {
                 value={form.csc_token}
                 onChange={(e) => setForm({ ...form, csc_token: e.target.value })}
                 placeholder="Código alfanumérico"
-                className="mt-1 h-9 text-xs font-mono"
+                className="mt-1.5 h-9 text-xs font-mono"
               />
             </div>
           </div>
 
-          {/* Certificado A1 (.pfx) */}
-          <div className="rounded-xl border border-stone-200 bg-stone-50/60 p-4 space-y-3">
+          <div className="rounded-xl border border-stone-200 bg-stone-50/50 p-4 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <span className="text-xs font-bold text-stone-800 block">
-                  Certificado Digital A1 (.pfx / .p12)
+                  Certificado Digital e-CNPJ A1 (.pfx / .p12)
                 </span>
                 <span className="text-[11px] text-stone-500">
                   {form.certificate_uploaded
-                    ? `Certificado enviado${form.certificate_valid_until ? ` (válido até ${form.certificate_valid_until})` : ""}. Suba novamente apenas se for renovar.`
-                    : "Selecione o arquivo .pfx e informe a senha para enviar à Focus NFe."}
+                    ? `Certificado ativo${form.certificate_valid_until ? ` (válido até ${form.certificate_valid_until})` : ""}. Envie um novo arquivo apenas para renovação.`
+                    : "Selecione o arquivo .pfx e informe a senha para sincronizar com a Focus NFe."}
                 </span>
               </div>
               {form.certificate_uploaded && (
@@ -453,8 +494,8 @@ export default function FiscalTab({ tenantId }) {
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <label className="flex items-center justify-center gap-2 h-10 rounded-lg border border-dashed border-stone-300 bg-white px-3 text-xs font-medium text-stone-700 cursor-pointer hover:border-emerald-500">
-                <Upload className="w-4 h-4 text-emerald-600" />
+              <label className="flex items-center justify-center gap-2 h-10 rounded-lg border border-dashed border-stone-300 bg-white px-3 text-xs font-medium text-stone-700 cursor-pointer hover:border-stone-500 transition-colors">
+                <Upload className="w-4 h-4 text-stone-600" />
                 <span className="truncate">{pfxFileName || "Selecionar arquivo .pfx"}</span>
                 <input
                   type="file"
@@ -476,47 +517,56 @@ export default function FiscalTab({ tenantId }) {
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center justify-end gap-2 pt-2">
-            <Button type="submit" variant="outline" disabled={saving || syncing}>
+          <div className="flex flex-wrap items-center justify-end gap-2.5 pt-2 border-t border-stone-100">
+            <Button type="submit" variant="outline" disabled={saving || syncing} className="gap-1.5">
+              <Save className="w-3.5 h-3.5" />
               {saving ? "Salvando..." : "Salvar Rascunho"}
             </Button>
             <Button
               type="button"
               onClick={handleSyncFocus}
               disabled={saving || syncing}
-              className="bg-emerald-600 hover:bg-emerald-700 text-white"
+              className="bg-[#047857] hover:bg-[#036348] text-white gap-1.5"
             >
+              <RefreshCw className={`w-3.5 h-3.5 ${syncing ? "animate-spin" : ""}`} />
               {syncing ? "Sincronizando..." : "Salvar & Sincronizar Focus NFe"}
             </Button>
           </div>
-        </form>
+        </div>
       </Card>
 
-      {/* Histórico Recente de NFC-e */}
-      <Card className="p-6 space-y-3">
-        <div className="flex items-center justify-between">
-          <h4 className="text-sm font-bold text-stone-900">Últimas NFC-es Emitidas ({invoices.length})</h4>
-          <Button size="sm" variant="outline" onClick={loadData}>
+      {/* Seção 4: Histórico de NFC-es Emitidas */}
+      <Card className="border border-stone-200/90 rounded-2xl shadow-2xs bg-white overflow-hidden">
+        <div className="px-6 py-4 border-b border-stone-100 flex items-center justify-between">
+          <div>
+            <h4 className="text-sm font-bold text-stone-900">
+              Últimas NFC-es Emitidas ({invoices.length})
+            </h4>
+            <p className="text-xs text-stone-500">
+              Acompanhe autorizações, chaves de acesso, DANFE e XMLs gerados.
+            </p>
+          </div>
+          <Button type="button" size="sm" variant="outline" onClick={loadData}>
             <RefreshCw className="w-3.5 h-3.5 mr-1.5" />
             Atualizar
           </Button>
         </div>
 
-        <div className="overflow-x-auto border rounded-xl">
+        <div className="overflow-x-auto">
           <table className="w-full text-xs">
             <thead className="bg-stone-50 border-b text-stone-600 uppercase">
               <tr>
-                <th className="px-3 py-2.5 text-left">Número / Série</th>
-                <th className="px-3 py-2.5 text-left">Ambiente</th>
-                <th className="px-3 py-2.5 text-left">Status</th>
-                <th className="px-3 py-2.5 text-left">Chave / Erro</th>
-                <th className="px-3 py-2.5 text-right">Links</th>
+                <th className="px-4 py-3 text-left font-semibold">Número / Série</th>
+                <th className="px-4 py-3 text-left font-semibold">Ambiente</th>
+                <th className="px-4 py-3 text-left font-semibold">Status</th>
+                <th className="px-4 py-3 text-left font-semibold">Chave / Erro</th>
+                <th className="px-4 py-3 text-right font-semibold">Documentos</th>
               </tr>
             </thead>
             <tbody className="divide-y">
               {invoices.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="text-center py-8 text-stone-500">
+                  <td colSpan={5} className="text-center py-10 text-stone-500">
                     Nenhuma NFC-e emitida ainda.
                   </td>
                 </tr>
@@ -525,21 +575,22 @@ export default function FiscalTab({ tenantId }) {
                   const st = STATUS_BADGE[inv.status] || STATUS_BADGE.processing;
                   return (
                     <tr key={inv.id} className="hover:bg-stone-50/70">
-                      <td className="px-3 py-2.5 font-mono font-semibold">
+                      <td className="px-4 py-3 font-mono font-semibold text-stone-900">
                         {inv.invoice_number ? `#${inv.invoice_number} / S${inv.serie || 1}` : "-"}
                       </td>
-                      <td className="px-3 py-2.5 capitalize">{inv.environment}</td>
-                      <td className="px-3 py-2.5">
+                      <td className="px-4 py-3 capitalize text-stone-700">{inv.environment}</td>
+                      <td className="px-4 py-3">
                         <Badge variant="outline" className={st.className}>
                           {st.label}
                         </Badge>
                       </td>
-                      <td className="px-3 py-2.5 max-w-xs truncate text-stone-600 font-mono">
+                      <td className="px-4 py-3 max-w-xs truncate text-stone-600 font-mono">
                         {inv.error_message || inv.access_key || inv.reference_id}
                       </td>
-                      <td className="px-3 py-2.5 text-right space-x-2 whitespace-nowrap">
+                      <td className="px-4 py-3 text-right space-x-2 whitespace-nowrap">
                         {inv.status === "processing" && (
                           <Button
+                            type="button"
                             size="sm"
                             variant="outline"
                             className="h-7 px-2 text-[11px]"
@@ -577,6 +628,6 @@ export default function FiscalTab({ tenantId }) {
           </table>
         </div>
       </Card>
-    </div>
+    </form>
   );
 }
