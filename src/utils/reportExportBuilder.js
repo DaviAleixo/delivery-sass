@@ -462,3 +462,214 @@ export function triggerA4Print(elementId = "report-printable-area") {
   }, 400);
 }
 
+function triggerCsvDownload(lines, filename) {
+  const csvContent = "\uFEFF" + lines.join("\r\n");
+  const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.setAttribute("download", filename);
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
+}
+
+function formatBrNumber(value, decimals = 2) {
+  return Number(value || 0).toFixed(decimals).replace(".", ",");
+}
+
+/**
+ * Exporta o Relatorio Contabil de CMV e Faturamento por produto (com NCM/CEST/CFOP/CSOSN) para Excel/CSV.
+ */
+export function exportAccountingCmvToCSV(rows, { storeName = "Loja", startDate = "", endDate = "" } = {}) {
+  const cleanName = String(storeName || "loja").toLowerCase().replace(/[^a-z0-9]/g, "_");
+  const filename = `relatorio_contabil_cmv_${cleanName}_${startDate || "inicio"}_a_${endDate || "hoje"}.csv`;
+
+  const lines = [];
+  lines.push(sanitizeCsvCell(`${storeName} - Relatório Contábil de Vendas & CMV`));
+  lines.push(sanitizeCsvCell(`Período: ${startDate || "-"} até ${endDate || "-"}`));
+  lines.push(sanitizeCsvCell(`Emissão: ${new Date().toLocaleString("pt-BR")}`));
+  lines.push("");
+
+  const headers = [
+    "Código",
+    "Produto",
+    "SKU",
+    "EAN/Barras",
+    "NCM",
+    "CEST",
+    "CFOP",
+    "CSOSN",
+    "Origem",
+    "Unidade",
+    "Controla Estoque",
+    "Qtd Vendida",
+    "Valor Vendido (R$)",
+    "Custo Unitário (R$)",
+    "CMV Total (R$)",
+    "Lucro Bruto (R$)",
+    "Margem (%)",
+    "Estoque Atual",
+  ];
+  lines.push(headers.map(sanitizeCsvCell).join(";"));
+
+  let sumRevenue = 0;
+  let sumCmv = 0;
+  let sumProfit = 0;
+
+  for (const row of rows || []) {
+    sumRevenue += Number(row.gross_revenue || 0);
+    sumCmv += Number(row.total_cmv || 0);
+    sumProfit += Number(row.gross_profit || 0);
+
+    lines.push(
+      [
+        row.product_id,
+        row.product_name,
+        row.sku || "",
+        row.barcode || "",
+        row.ncm || "",
+        row.cest || "",
+        row.cfop || "",
+        row.csosn || "",
+        row.origin ?? 0,
+        row.unit || "UN",
+        row.track_stock ? "Sim" : "Não",
+        formatBrNumber(row.qty_sold, 3),
+        formatBrNumber(row.gross_revenue, 2),
+        formatBrNumber(row.unit_cost, 4),
+        formatBrNumber(row.total_cmv, 2),
+        formatBrNumber(row.gross_profit, 2),
+        formatBrNumber(row.margin_pct, 2),
+        formatBrNumber(row.current_stock_qty, 3),
+      ]
+        .map(sanitizeCsvCell)
+        .join(";")
+    );
+  }
+
+  lines.push("");
+  lines.push(
+    [
+      "",
+      "TOTAIS DO PERÍODO",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      formatBrNumber(sumRevenue, 2),
+      "",
+      formatBrNumber(sumCmv, 2),
+      formatBrNumber(sumProfit, 2),
+      sumRevenue > 0 ? formatBrNumber((sumProfit / sumRevenue) * 100, 2) : "0,00",
+      "",
+    ]
+      .map(sanitizeCsvCell)
+      .join(";")
+  );
+
+  triggerCsvDownload(lines, filename);
+}
+
+/**
+ * Exporta a Posicao Valorizada de Estoque / Inventario (Bloco H) para Excel/CSV.
+ */
+export function exportStockInventoryToCSV(rows, { storeName = "Loja" } = {}) {
+  const cleanName = String(storeName || "loja").toLowerCase().replace(/[^a-z0-9]/g, "_");
+  const todayStr = new Date().toISOString().slice(0, 10);
+  const filename = `inventario_estoque_${cleanName}_${todayStr}.csv`;
+
+  const lines = [];
+  lines.push(sanitizeCsvCell(`${storeName} - Posição Valorizada de Estoque / Inventário (Bloco H)`));
+  lines.push(sanitizeCsvCell(`Data de Corte: ${new Date().toLocaleString("pt-BR")}`));
+  lines.push("");
+
+  const headers = [
+    "Código",
+    "Produto",
+    "SKU",
+    "EAN/Barras",
+    "NCM",
+    "CEST",
+    "CFOP",
+    "CSOSN",
+    "Origem",
+    "Unidade",
+    "Controla Estoque",
+    "Saldo Atual",
+    "Estoque Mínimo",
+    "Custo Unitário (R$)",
+    "Valor Total Custo (R$)",
+    "Preço Venda (R$)",
+    "Valor Potencial Venda (R$)",
+  ];
+  lines.push(headers.map(sanitizeCsvCell).join(";"));
+
+  let totalCost = 0;
+  let totalRetail = 0;
+
+  for (const row of rows || []) {
+    totalCost += Number(row.total_cost_value || 0);
+    totalRetail += Number(row.total_retail_value || 0);
+
+    lines.push(
+      [
+        row.product_id,
+        row.product_name,
+        row.sku || "",
+        row.barcode || "",
+        row.ncm || "",
+        row.cest || "",
+        row.cfop || "",
+        row.csosn || "",
+        row.origin ?? 0,
+        row.unit || "UN",
+        row.track_stock ? "Sim" : "Não",
+        formatBrNumber(row.stock_qty, 3),
+        formatBrNumber(row.min_stock_qty, 3),
+        formatBrNumber(row.unit_cost, 4),
+        formatBrNumber(row.total_cost_value, 2),
+        formatBrNumber(row.sale_price, 2),
+        formatBrNumber(row.total_retail_value, 2),
+      ]
+        .map(sanitizeCsvCell)
+        .join(";")
+    );
+  }
+
+  lines.push("");
+  lines.push(
+    [
+      "",
+      "TOTAL VALORIZADO DO INVENTÁRIO",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      formatBrNumber(totalCost, 2),
+      "",
+      formatBrNumber(totalRetail, 2),
+    ]
+      .map(sanitizeCsvCell)
+      .join(";")
+  );
+
+  triggerCsvDownload(lines, filename);
+}
+
+

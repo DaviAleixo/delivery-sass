@@ -141,6 +141,50 @@ export function sanitizeOrderUpdateData(rawUpdate = {}) {
   return sanitized;
 }
 
+function sanitizeStockAndFiscalFields(raw = {}, target = {}) {
+  const parseQty = (val) => {
+    if (typeof val === "number" && !isNaN(val)) return Number(val.toFixed(4));
+    if (typeof val === "string") {
+      const cleaned = val.trim().replace(",", ".");
+      const parsed = Number(cleaned);
+      if (!isNaN(parsed)) return Number(parsed.toFixed(4));
+    }
+    return 0;
+  };
+  const parseCost = (val) => {
+    if (typeof val === "number" && !isNaN(val)) return Number(val.toFixed(4));
+    if (typeof val === "string") {
+      const parsed = parseBRLToNumber(val);
+      if (!isNaN(parsed)) return Number(parsed.toFixed(4));
+    }
+    return 0;
+  };
+  const cleanOptText = (val) => {
+    if (val === null || val === undefined) return null;
+    const trimmed = String(val).trim();
+    return trimmed ? trimmed : null;
+  };
+
+  if (raw.track_stock !== undefined) target.track_stock = Boolean(raw.track_stock);
+  if (raw.unit !== undefined) target.unit = String(raw.unit || "UN").trim().toUpperCase() || "UN";
+  if (raw.stock_qty !== undefined) target.stock_qty = parseQty(raw.stock_qty);
+  if (raw.min_stock_qty !== undefined) target.min_stock_qty = parseQty(raw.min_stock_qty);
+  if (raw.cost_price !== undefined) target.cost_price = parseCost(raw.cost_price);
+  if (raw.barcode !== undefined) target.barcode = cleanOptText(raw.barcode);
+  if (raw.ncm !== undefined) target.ncm = cleanOptText(raw.ncm);
+  if (raw.cest !== undefined) target.cest = cleanOptText(raw.cest);
+  if (raw.cfop !== undefined) target.cfop = cleanOptText(raw.cfop);
+  if (raw.csosn !== undefined) target.csosn = cleanOptText(raw.csosn);
+  if (raw.origin !== undefined) target.origin = cleanOptText(raw.origin) || "0";
+  if (raw.cst_pis !== undefined) target.cst_pis = cleanOptText(raw.cst_pis);
+  if (raw.aliq_pis !== undefined) target.aliq_pis = parseQty(raw.aliq_pis);
+  if (raw.cst_cofins !== undefined) target.cst_cofins = cleanOptText(raw.cst_cofins);
+  if (raw.aliq_cofins !== undefined) target.aliq_cofins = parseQty(raw.aliq_cofins);
+  if (raw.cst_ibs_cbs !== undefined) target.cst_ibs_cbs = cleanOptText(raw.cst_ibs_cbs);
+  if (raw.c_class_trib !== undefined) target.c_class_trib = cleanOptText(raw.c_class_trib);
+  return target;
+}
+
 export function sanitizeProductUpdateData(rawUpdate = {}) {
   const parseNum = (val, fallback = 0) => {
     if (typeof val === "number" && !isNaN(val)) return Number(val.toFixed(2));
@@ -192,6 +236,7 @@ export function sanitizeProductUpdateData(rawUpdate = {}) {
     sanitized.pizza_prices = cleanPizzaPrices;
   }
 
+  sanitizeStockAndFiscalFields(rawUpdate, sanitized);
   delete sanitized.updated_at;
   sanitized.updated_date = new Date().toISOString();
   return sanitized;
@@ -234,6 +279,7 @@ export function sanitizeProductData(rawProduct = {}) {
     popular: Boolean(rawProduct.popular),
     pizza_prices: cleanPizzaPrices,
   };
+  sanitizeStockAndFiscalFields(rawProduct, sanitized);
   delete sanitized.updated_at;
   return sanitized;
 }

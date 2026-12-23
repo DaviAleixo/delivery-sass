@@ -23,6 +23,7 @@ export const PAGES = {
   "PrintOrder": lazyWithRetry(() => import('./pages/PrintOrder')),
   "PrintShiftClosing": lazyWithRetry(() => import('./pages/PrintShiftClosing')),
   "Products": lazyWithRetry(() => import('./pages/Products')),
+  "Stock": lazyWithRetry(() => import('./pages/Stock')),
   "Complements": lazyWithRetry(() => import('./pages/Complements')),
   "Reports": lazyWithRetry(() => import('./pages/Reports')),
   "Settings": lazyWithRetry(() => import('./pages/Settings')),

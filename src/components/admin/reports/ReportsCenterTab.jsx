@@ -9,7 +9,9 @@ import {
   ShieldCheck,
   Building2,
   Loader2,
+  Boxes,
 } from "lucide-react";
+import { toast } from "sonner";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -27,7 +29,16 @@ import {
   subMonths,
 } from "date-fns";
 import { formatInBrasilia } from "@/utils/dateTime";
-import { buildReportData, exportReportToCSV } from "@/utils/reportExportBuilder";
+import {
+  buildReportData,
+  exportReportToCSV,
+  exportAccountingCmvToCSV,
+  exportStockInventoryToCSV,
+} from "@/utils/reportExportBuilder";
+import {
+  fetchAccountingCmvReport,
+  fetchStockInventoryReport,
+} from "@/services/stockService";
 import { supabase, isSupabaseConfigured } from "@/lib/supabase";
 import ReportDocumentPreviewModal from "./ReportDocumentPreviewModal";
 
@@ -59,6 +70,54 @@ export default function ReportsCenterTab({
   // Modal da Folha A4 Timbrada
   const [isPreviewOpen, setIsPreviewOpen] = useState(false);
   const [compiledReport, setCompiledReport] = useState(null);
+  const [isExportingCmv, setIsExportingCmv] = useState(false);
+  const [isExportingInventory, setIsExportingInventory] = useState(false);
+
+  const handleExportAccountingCmv = async () => {
+    const activeTenantId =
+      tenantSettings?.tenant_id ||
+      tenantSettings?.id ||
+      localStorage.getItem("current_tenant_id");
+    if (!activeTenantId) {
+      toast.error("Loja não identificada para gerar o relatório CMV.");
+      return;
+    }
+    setIsExportingCmv(true);
+    try {
+      const startDate = formatInBrasilia(dateRange.start, "yyyy-MM-dd");
+      const endDate = formatInBrasilia(dateRange.end, "yyyy-MM-dd");
+      const rows = await fetchAccountingCmvReport(activeTenantId, startDate, endDate);
+      exportAccountingCmvToCSV(rows, { storeName, startDate, endDate });
+      toast.success(`Relatório Contábil & CMV exportado (${rows.length} itens).`);
+    } catch (err) {
+      console.error("[ReportsCenterTab] Erro ao exportar CMV:", err);
+      toast.error(err.message || "Erro ao exportar relatório contábil de CMV.");
+    } finally {
+      setIsExportingCmv(false);
+    }
+  };
+
+  const handleExportStockInventory = async () => {
+    const activeTenantId =
+      tenantSettings?.tenant_id ||
+      tenantSettings?.id ||
+      localStorage.getItem("current_tenant_id");
+    if (!activeTenantId) {
+      toast.error("Loja não identificada para gerar o inventário.");
+      return;
+    }
+    setIsExportingInventory(true);
+    try {
+      const rows = await fetchStockInventoryReport(activeTenantId);
+      exportStockInventoryToCSV(rows, { storeName });
+      toast.success(`Inventário de estoque exportado (${rows.length} produtos).`);
+    } catch (err) {
+      console.error("[ReportsCenterTab] Erro ao exportar inventario:", err);
+      toast.error(err.message || "Erro ao exportar inventário de estoque.");
+    } finally {
+      setIsExportingInventory(false);
+    }
+  };
 
   const resolveDateRange = () => {
     const today = new Date();
@@ -606,6 +665,62 @@ export default function ReportsCenterTab({
           </div>
         </Card>
       </div>
+
+      {/* 2B. RELATÓRIOS CONTÁBEIS DE ESTOQUE, CMV & INVENTÁRIO (BLOCO H) */}
+      <Card className="border border-stone-200/90 rounded-2xl shadow-2xs bg-white p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div className="flex items-start gap-3.5">
+          <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0 border border-emerald-100">
+            <Boxes className="w-5 h-5" />
+          </div>
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <h3 className="text-base font-bold text-stone-900 tracking-tight">
+                Contabilidade: CMV por Produto &amp; Inventário (Bloco H)
+              </h3>
+              <Badge
+                variant="outline"
+                className="bg-emerald-50 text-emerald-800 border-emerald-200 text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5"
+              >
+                Fiscal &amp; Estoque
+              </Badge>
+            </div>
+            <p className="text-xs text-stone-500 leading-relaxed mt-1 max-w-2xl">
+              Exporta em Excel/CSV os dados agregados no banco com NCM, CEST, CFOP, CSOSN, unidade, quantidade vendida no período selecionado, custo unitário, CMV total, lucro bruto e posição valorizada do estoque atual para envio direto à contabilidade.
+            </p>
+          </div>
+        </div>
+
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 shrink-0">
+          <Button
+            type="button"
+            onClick={handleExportAccountingCmv}
+            disabled={isExportingCmv}
+            className="h-10 px-4 rounded-xl font-bold text-xs bg-[#047857] hover:bg-[#036348] text-white gap-2 cursor-pointer shadow-xs"
+          >
+            {isExportingCmv ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            ) : (
+              <FileSpreadsheet className="w-3.5 h-3.5" />
+            )}
+            <span>{isExportingCmv ? "Gerando CMV..." : "Relatório CMV (Excel/CSV)"}</span>
+          </Button>
+
+          <Button
+            type="button"
+            variant="outline"
+            onClick={handleExportStockInventory}
+            disabled={isExportingInventory}
+            className="h-10 px-4 rounded-xl font-semibold text-xs text-stone-700 border border-stone-300 hover:bg-stone-50 gap-2 cursor-pointer shadow-2xs"
+          >
+            {isExportingInventory ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            ) : (
+              <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-700" />
+            )}
+            <span>{isExportingInventory ? "Gerando Inventário..." : "Inventário / Bloco H (Excel/CSV)"}</span>
+          </Button>
+        </div>
+      </Card>
 
       {/* 3. PROTOCOLO DE CONFORMIDADE E SUPORTE CONTÁBIL */}
       <div className="p-4 sm:p-5 rounded-2xl bg-white border border-stone-200/90 shadow-2xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">

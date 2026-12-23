@@ -31,7 +31,10 @@ import {
   Package, 
   X,
   LayoutGrid,
-  List
+  List,
+  ChevronDown,
+  ChevronUp,
+  Receipt
 } from "lucide-react";
 import ProductCardGrid from "@/components/admin/ProductCardGrid";
 import ProductListTable from "@/components/admin/ProductListTable";
@@ -160,6 +163,7 @@ export default function ProductsPage() {
   const [filterStatus, setFilterStatus] = useState("all"); // "all" | "visible" | "hidden"
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [updatingVisibilityId, setUpdatingVisibilityId] = useState(null);
+  const [showStockFiscalSection, setShowStockFiscalSection] = useState(false);
   const [productForm, setProductForm] = useState({
     name: "",
     description: "",
@@ -167,7 +171,24 @@ export default function ProductsPage() {
     category: "",
     sector_id: null,
     image_url: "",
-    available: true
+    available: true,
+    track_stock: false,
+    unit: "UN",
+    stock_qty: "0",
+    min_stock_qty: "0",
+    cost_price: "",
+    barcode: "",
+    ncm: "",
+    cest: "",
+    cfop: "",
+    csosn: "",
+    origin: "0",
+    cst_pis: "",
+    aliq_pis: "",
+    cst_cofins: "",
+    aliq_cofins: "",
+    cst_ibs_cbs: "",
+    c_class_trib: "",
   });
 
   const handleQuickComplementSuccess = async (newGroup, newItems) => {
@@ -383,6 +404,11 @@ export default function ProductsPage() {
         price: finalPrice,
         available: Boolean(productForm.available),
         pizza_prices: cleanPizzaPrices,
+        track_stock: Boolean(productForm.track_stock),
+        unit: productForm.unit || "UN",
+        stock_qty: Number(String(productForm.stock_qty || "0").replace(",", ".")) || 0,
+        min_stock_qty: Number(String(productForm.min_stock_qty || "0").replace(",", ".")) || 0,
+        cost_price: productForm.cost_price ? parseBRLToNumber(productForm.cost_price) || 0 : 0,
       };
 
       const zodValidation = validateSchema(productSchema, productData);
@@ -481,7 +507,25 @@ export default function ProductsPage() {
       image_url: "",
       available: true,
       pizza_prices: {},
+      track_stock: false,
+      unit: "UN",
+      stock_qty: "0",
+      min_stock_qty: "0",
+      cost_price: "",
+      barcode: "",
+      ncm: "",
+      cest: "",
+      cfop: "",
+      csosn: "",
+      origin: "0",
+      cst_pis: "",
+      aliq_pis: "",
+      cst_cofins: "",
+      aliq_cofins: "",
+      cst_ibs_cbs: "",
+      c_class_trib: "",
     });
+    setShowStockFiscalSection(false);
     setSelectedGroupIds([]);
     setEditingProduct(null);
   };
@@ -496,7 +540,25 @@ export default function ProductsPage() {
       image_url: product.image_url || "",
       available: product.available !== false,
       pizza_prices: parsePizzaPrices(product.pizza_prices),
+      track_stock: Boolean(product.track_stock),
+      unit: product.unit || "UN",
+      stock_qty: product.stock_qty !== undefined && product.stock_qty !== null ? String(product.stock_qty) : "0",
+      min_stock_qty: product.min_stock_qty !== undefined && product.min_stock_qty !== null ? String(product.min_stock_qty) : "0",
+      cost_price: Number(product.cost_price) > 0 ? formatToBRL(product.cost_price) : "",
+      barcode: product.barcode || "",
+      ncm: product.ncm || "",
+      cest: product.cest || "",
+      cfop: product.cfop || "",
+      csosn: product.csosn || "",
+      origin: product.origin || "0",
+      cst_pis: product.cst_pis || "",
+      aliq_pis: Number(product.aliq_pis) > 0 ? String(product.aliq_pis) : "",
+      cst_cofins: product.cst_cofins || "",
+      aliq_cofins: Number(product.aliq_cofins) > 0 ? String(product.aliq_cofins) : "",
+      cst_ibs_cbs: product.cst_ibs_cbs || "",
+      c_class_trib: product.c_class_trib || "",
     });
+    setShowStockFiscalSection(Boolean(product.track_stock || product.ncm || product.barcode || product.cst_pis || product.cst_cofins));
     const linked = productComplementGroups.filter(pcg => pcg.product_id === product.id).map(pcg => pcg.group_id);
     setSelectedGroupIds(linked);
     setEditingProduct(product);
@@ -1332,6 +1394,309 @@ export default function ProductsPage() {
                     initialAdditionals={allAdditionals.filter(a => a.product_id === editingProduct.id)}
                   />
                 )}
+
+                {/* Bloco Opcional: Estoque & Dados Fiscais */}
+                <div className="rounded-xl border border-stone-200 bg-stone-50/60 overflow-hidden">
+                  <button
+                    type="button"
+                    onClick={() => setShowStockFiscalSection((prev) => !prev)}
+                    className="w-full px-4 py-3 flex items-center justify-between text-left hover:bg-stone-100/70 transition-colors cursor-pointer"
+                  >
+                    <div className="flex items-center gap-2">
+                      <Receipt className="w-4 h-4 text-emerald-700" />
+                      <div>
+                        <span className="text-xs font-bold text-stone-800 block">
+                          Estoque &amp; Alíquotas Fiscais (Opcional)
+                        </span>
+                        <span className="text-[11px] text-stone-500">
+                          Unidade, saldo, custo (CMV), EAN, NCM, CFOP, CSOSN, PIS e COFINS
+                        </span>
+                      </div>
+                    </div>
+                    {showStockFiscalSection ? (
+                      <ChevronUp className="w-4 h-4 text-stone-500 shrink-0" />
+                    ) : (
+                      <ChevronDown className="w-4 h-4 text-stone-500 shrink-0" />
+                    )}
+                  </button>
+
+                  {showStockFiscalSection && (
+                    <div className="p-4 border-t border-stone-200 bg-white space-y-5">
+                      <div className="flex items-center justify-between rounded-lg border border-stone-200 bg-stone-50/70 px-3 py-2.5">
+                        <div>
+                          <span className="text-xs font-bold text-stone-800 block">
+                            Controlar Estoque deste Produto
+                          </span>
+                          <span className="text-[11px] text-stone-500">
+                            Ative para controlar saldo, estoque mínimo e custo (CMV)
+                          </span>
+                        </div>
+                        <Switch
+                          checked={Boolean(productForm.track_stock)}
+                          onCheckedChange={(checked) =>
+                            setProductForm({ ...productForm, track_stock: Boolean(checked) })
+                          }
+                        />
+                      </div>
+
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                        <div>
+                          <Label className="text-[11px] font-semibold text-stone-700">Unidade</Label>
+                          <Select
+                            value={productForm.unit || "UN"}
+                            onValueChange={(value) => setProductForm({ ...productForm, unit: value })}
+                          >
+                            <SelectTrigger className="mt-1 h-9 text-xs bg-stone-50/50 border-stone-200">
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="UN">UN (Unidade)</SelectItem>
+                              <SelectItem value="KG">KG (Quilo)</SelectItem>
+                              <SelectItem value="LT">LT (Litro)</SelectItem>
+                            </SelectContent>
+                          </Select>
+                        </div>
+                        <div>
+                          <Label className="text-[11px] font-semibold text-stone-700">Estoque Atual</Label>
+                          <Input
+                            type="number"
+                            step="0.01"
+                            value={productForm.stock_qty}
+                            onChange={(e) => setProductForm({ ...productForm, stock_qty: e.target.value })}
+                            className="mt-1 h-9 text-xs"
+                          />
+                        </div>
+                        <div>
+                          <Label className="text-[11px] font-semibold text-stone-700">Estoque Mínimo</Label>
+                          <Input
+                            type="number"
+                            step="0.01"
+                            value={productForm.min_stock_qty}
+                            onChange={(e) => setProductForm({ ...productForm, min_stock_qty: e.target.value })}
+                            className="mt-1 h-9 text-xs"
+                          />
+                        </div>
+                        <div>
+                          <Label className="text-[11px] font-semibold text-stone-700">Preço de Custo (R$)</Label>
+                          <CurrencyInput
+                            value={productForm.cost_price}
+                            onChange={(val) => setProductForm({ ...productForm, cost_price: val })}
+                            placeholder="0,00"
+                            className="mt-1 h-9 text-xs"
+                          />
+                        </div>
+                      </div>
+
+                      {/* Bloco Fiscal & Alíquotas */}
+                      <div className="pt-3 border-t border-stone-200 space-y-4">
+                        <div>
+                          <span className="text-[11px] font-bold uppercase tracking-wider text-stone-600 block">
+                            Tributação &amp; Alíquotas (Padrão Atual — Contabilidade / NFC-e)
+                          </span>
+                          <span className="text-[11px] text-stone-400">
+                            Preencha conforme orientação da contabilidade ou importe via XML de compra
+                          </span>
+                        </div>
+
+                        {/* Subgrupo 1: Identificação Fiscal */}
+                        <div className="rounded-lg border border-stone-200/80 bg-stone-50/40 p-3 space-y-2.5">
+                          <span className="text-[10px] font-bold uppercase tracking-wider text-stone-500 block">
+                            1. Identificação do Produto
+                          </span>
+                          <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+                            <div className="sm:col-span-2">
+                              <Label className="text-[11px] font-semibold text-stone-700">Código de Barras / EAN</Label>
+                              <Input
+                                value={productForm.barcode}
+                                onChange={(e) => setProductForm({ ...productForm, barcode: e.target.value })}
+                                placeholder="Ex: 7894900011517"
+                                className="mt-1 h-9 text-xs bg-white"
+                              />
+                            </div>
+                            <div>
+                              <Label className="text-[11px] font-semibold text-stone-700">NCM (8 dígitos)</Label>
+                              <Input
+                                value={productForm.ncm}
+                                maxLength={8}
+                                onChange={(e) =>
+                                  setProductForm({ ...productForm, ncm: e.target.value.replace(/\D/g, "") })
+                                }
+                                placeholder="Ex: 22030000"
+                                className="mt-1 h-9 text-xs bg-white font-mono"
+                              />
+                            </div>
+                            <div>
+                              <Label className="text-[11px] font-semibold text-stone-700">CEST (se ST)</Label>
+                              <Input
+                                value={productForm.cest}
+                                maxLength={7}
+                                onChange={(e) =>
+                                  setProductForm({ ...productForm, cest: e.target.value.replace(/\D/g, "") })
+                                }
+                                placeholder="Ex: 0302100"
+                                className="mt-1 h-9 text-xs bg-white font-mono"
+                              />
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* Subgrupo 2: ICMS / Simples Nacional */}
+                        <div className="rounded-lg border border-stone-200/80 bg-stone-50/40 p-3 space-y-2.5">
+                          <span className="text-[10px] font-bold uppercase tracking-wider text-stone-500 block">
+                            2. ICMS / Simples Nacional
+                          </span>
+                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                            <div>
+                              <Label className="text-[11px] font-semibold text-stone-700">Origem</Label>
+                              <Select
+                                value={String(productForm.origin ?? "0")}
+                                onValueChange={(value) => setProductForm({ ...productForm, origin: value })}
+                              >
+                                <SelectTrigger className="mt-1 h-9 text-xs bg-white border-stone-200">
+                                  <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent>
+                                  <SelectItem value="0">0 - Nacional (exceto 3, 4, 5 e 8)</SelectItem>
+                                  <SelectItem value="1">1 - Estrangeira (Importação Direta)</SelectItem>
+                                  <SelectItem value="2">2 - Estrangeira (Adq. Mercado Interno)</SelectItem>
+                                  <SelectItem value="3">3 - Nacional (Conteúdo Import. &gt; 40% e ≤ 70%)</SelectItem>
+                                  <SelectItem value="4">4 - Nacional (Processos Produtivos Básicos)</SelectItem>
+                                  <SelectItem value="5">5 - Nacional (Conteúdo Import. ≤ 40%)</SelectItem>
+                                  <SelectItem value="6">6 - Estrangeira (Imp. Direta sem similar nacional)</SelectItem>
+                                  <SelectItem value="7">7 - Estrangeira (Merc. Interno sem similar nacional)</SelectItem>
+                                  <SelectItem value="8">8 - Nacional (Conteúdo Import. &gt; 70%)</SelectItem>
+                                </SelectContent>
+                              </Select>
+                            </div>
+                            <div>
+                              <Label className="text-[11px] font-semibold text-stone-700">CFOP Padrão</Label>
+                              <Input
+                                list="pm-cfop-presets"
+                                value={productForm.cfop}
+                                onChange={(e) => setProductForm({ ...productForm, cfop: e.target.value })}
+                                placeholder="5101, 5102 ou 5405"
+                                className="mt-1 h-9 text-xs bg-white font-mono"
+                              />
+                            </div>
+                            <div>
+                              <Label className="text-[11px] font-semibold text-stone-700">CSOSN / CST ICMS</Label>
+                              <Input
+                                list="pm-csosn-presets"
+                                value={productForm.csosn}
+                                onChange={(e) => setProductForm({ ...productForm, csosn: e.target.value })}
+                                placeholder="102 ou 500"
+                                className="mt-1 h-9 text-xs bg-white font-mono"
+                              />
+                              <datalist id="pm-csosn-presets">
+                                <option value="101">101 - Tributada Simples Nacional com permissão de crédito</option>
+                                <option value="102">102 - Tributada Simples Nacional sem permissão de crédito</option>
+                                <option value="103">103 - Isenção do ICMS no Simples Nacional (faixa receita)</option>
+                                <option value="201">201 - Tributada SN com permissão de crédito e cobrança por ST</option>
+                                <option value="202">202 - Tributada SN sem permissão de crédito e cobrança por ST</option>
+                                <option value="203">203 - Isenção do ICMS no SN (faixa) com cobrança por ST</option>
+                                <option value="300">300 - Imune (Simples Nacional)</option>
+                                <option value="400">400 - Não tributada pelo Simples Nacional</option>
+                                <option value="500">500 - ICMS cobrado anteriormente por ST ou antecipação</option>
+                                <option value="900">900 - Outros (Simples Nacional)</option>
+                                <option value="00">00 - Tributada integralmente (Regime Normal)</option>
+                                <option value="10">10 - Tributada e com cobrança do ICMS por ST (Normal)</option>
+                                <option value="20">20 - Com redução de base de cálculo (Normal)</option>
+                                <option value="30">30 - Isenta ou não tributada e com cobrança por ST (Normal)</option>
+                                <option value="40">40 - Isenta (Normal)</option>
+                                <option value="41">41 - Não tributada (Normal)</option>
+                                <option value="50">50 - Suspensão (Normal)</option>
+                                <option value="51">51 - Diferimento (Normal)</option>
+                                <option value="60">60 - ICMS cobrado anteriormente por ST (Normal)</option>
+                                <option value="70">70 - Com redução de base de cálculo e cobrança por ST (Normal)</option>
+                                <option value="90">90 - Outras (Regime Normal)</option>
+                              </datalist>
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* Subgrupo 3: PIS & COFINS */}
+                        <div className="rounded-lg border border-stone-200/80 bg-stone-50/40 p-3 space-y-2.5">
+                          <span className="text-[10px] font-bold uppercase tracking-wider text-stone-500 block">
+                            3. PIS &amp; COFINS
+                          </span>
+                          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                            <div>
+                              <Label className="text-[11px] font-semibold text-stone-700">CST PIS</Label>
+                              <Input
+                                list="pm-pis-cofins-presets"
+                                value={productForm.cst_pis}
+                                onChange={(e) => setProductForm({ ...productForm, cst_pis: e.target.value })}
+                                placeholder="49, 04 ou 01"
+                                className="mt-1 h-9 text-xs bg-white font-mono"
+                              />
+                            </div>
+                            <div>
+                              <Label className="text-[11px] font-semibold text-stone-700">Alíq. PIS (%)</Label>
+                              <Input
+                                type="number"
+                                step="0.01"
+                                min="0"
+                                value={productForm.aliq_pis}
+                                onChange={(e) => setProductForm({ ...productForm, aliq_pis: e.target.value })}
+                                placeholder="0,00 ou 0,65"
+                                className="mt-1 h-9 text-xs bg-white font-mono"
+                              />
+                            </div>
+                            <div>
+                              <Label className="text-[11px] font-semibold text-stone-700">CST COFINS</Label>
+                              <Input
+                                list="pm-pis-cofins-presets"
+                                value={productForm.cst_cofins}
+                                onChange={(e) => setProductForm({ ...productForm, cst_cofins: e.target.value })}
+                                placeholder="49, 04 ou 01"
+                                className="mt-1 h-9 text-xs bg-white font-mono"
+                              />
+                            </div>
+                            <div>
+                              <Label className="text-[11px] font-semibold text-stone-700">Alíq. COFINS (%)</Label>
+                              <Input
+                                type="number"
+                                step="0.01"
+                                min="0"
+                                value={productForm.aliq_cofins}
+                                onChange={(e) => setProductForm({ ...productForm, aliq_cofins: e.target.value })}
+                                placeholder="0,00 ou 3,00"
+                                className="mt-1 h-9 text-xs bg-white font-mono"
+                              />
+                            </div>
+                          </div>
+                          <datalist id="pm-pis-cofins-presets">
+                            <option value="01">01 - Operação Tributável com Alíquota Básica</option>
+                            <option value="02">02 - Operação Tributável com Alíquota Diferenciada</option>
+                            <option value="03">03 - Operação Tributável com Alíquota por Unidade de Medida</option>
+                            <option value="04">04 - Operação Tributável Monofásica (Revenda a Alíquota Zero)</option>
+                            <option value="05">05 - Operação Tributável por Substituição Tributária</option>
+                            <option value="06">06 - Operação Tributável a Alíquota Zero</option>
+                            <option value="07">07 - Operação Isenta da Contribuição</option>
+                            <option value="08">08 - Operação sem Incidência da Contribuição</option>
+                            <option value="09">09 - Operação com Suspensão da Contribuição</option>
+                            <option value="49">49 - Outras Operações de Saída (Simples Nacional)</option>
+                            <option value="99">99 - Outras Operações</option>
+                          </datalist>
+                        </div>
+
+                        <datalist id="pm-cfop-presets">
+                          <option value="5101">5101 - Venda de produção do estabelecimento</option>
+                          <option value="5102">5102 - Venda de mercadoria adquirida ou recebida de terceiros</option>
+                          <option value="5103">5103 - Venda de produção do estab., efetuada fora do estab.</option>
+                          <option value="5104">5104 - Venda de mercadoria adq. de terceiros, efetuada fora do estab.</option>
+                          <option value="5401">5401 - Venda de produção com ST (substituto)</option>
+                          <option value="5403">5403 - Venda de mercadoria com ST (substituto)</option>
+                          <option value="5405">5405 - Venda de mercadoria com ST (substituído)</option>
+                          <option value="5656">5656 - Venda de combustível/lubrificante a consumidor final</option>
+                          <option value="5910">5910 - Remessa em bonificação, doação ou brinde</option>
+                          <option value="5929">5929 - Lançamento efetuado em decorrência de emissão de cupom/NFC-e</option>
+                          <option value="5949">5949 - Outra saída de mercadoria ou prestação de serviço não especificada</option>
+                        </datalist>
+                      </div>
+                    </div>
+                  )}
+                </div>
               </div>
 
               {/* Rodapé Fixo */}

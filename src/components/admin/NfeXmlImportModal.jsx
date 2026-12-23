@@ -1,0 +1,453 @@
+import React, { useState, useMemo } from "react";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogFooter,
+} from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
+import { FileCode2, Upload, CheckCircle2, AlertCircle, Link2, Receipt } from "lucide-react";
+import { toast } from "sonner";
+import { parseNfeXml } from "@/services/nfeXmlParser";
+import { fetchSupplierMappings, importNfeStockAndPayables } from "@/services/stockService";
+
+function formatMoney(val) {
+  return `R$ ${Number(val || 0).toFixed(2).replace(".", ",")}`;
+}
+
+function formatCnpj(doc) {
+  const digits = String(doc || "").replace(/\D/g, "");
+  if (digits.length === 14) {
+    return digits.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, "$1.$2.$3/$4-$5");
+  }
+  return doc || "-";
+}
+
+export default function NfeXmlImportModal({
+  open,
+  onOpenChange,
+  tenantId,
+  products = [],
+  operatorName = null,
+  onSuccess,
+}) {
+  const [fileName, setFileName] = useState("");
+  const [parsedNfe, setParsedNfe] = useState(null);
+  const [itemSelections, setItemSelections] = useState([]);
+  const [loadingXml, setLoadingXml] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+
+  const [updateCost, setUpdateCost] = useState(true);
+  const [updateMissingFiscalFields, setUpdateMissingFiscalFields] = useState(true);
+  const [createPayables, setCreatePayables] = useState(true);
+  const [accountCode, setAccountCode] = useState("bank");
+
+  const productsById = useMemo(() => {
+    const map = {};
+    for (const p of products) map[String(p.id)] = p;
+    return map;
+  }, [products]);
+
+  const resetState = () => {
+    setFileName("");
+    setParsedNfe(null);
+    setItemSelections([]);
+  };
+
+  const handleClose = (nextOpen) => {
+    if (!nextOpen && !submitting) {
+      resetState();
+    }
+    onOpenChange(nextOpen);
+  };
+
+  const handleFileChange = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setLoadingXml(true);
+    try {
+      const xmlText = await file.text();
+      const parsed = parseNfeXml(xmlText);
+
+      let mappings = [];
+      if (tenantId && parsed.supplier?.document) {
+        try {
+          mappings = await fetchSupplierMappings(tenantId, parsed.supplier.document);
+        } catch (mapErr) {
+          console.warn("[NfeXmlImportModal] Nao foi possivel carregar vinculos salvos:", mapErr);
+        }
+      }
+
+      const mappingByCode = new Map();
+      for (const m of mappings) {
+        mappingByCode.set(String(m.supplier_product_code), m);
+      }
+
+      const productByBarcode = new Map();
+      for (const p of products) {
+        if (p.barcode) productByBarcode.set(String(p.barcode).trim(), p);
+      }
+
+      const initialRows = parsed.items.map((item) => {
+        const saved = mappingByCode.get(String(item.supplierProductCode));
+        const byEan = item.ean ? productByBarcode.get(String(item.ean).trim()) : null;
+        const matchedProductId = saved?.product_id
+          ? String(saved.product_id)
+          : byEan
+          ? String(byEan.id)
+          : "";
+
+        return {
+          lineNumber: item.lineNumber,
+          supplierProductCode: item.supplierProductCode,
+          supplierProductName: item.name,
+          ean: item.ean,
+          ncm: item.ncm,
+          cest: item.cest,
+          cfop: item.cfop,
+          csosn: item.csosn,
+          origin: item.origin,
+          xmlUnit: item.unit,
+          savedUnit: saved?.supplier_unit || "",
+          quantity: item.quantity,
+          unitCost: item.unitCost,
+          totalCost: item.totalCost,
+          productId: matchedProductId,
+          conversionFactor: saved?.conversion_factor
+            ? String(saved.conversion_factor)
+            : String(item.suggestedConversionFactor || 1),
+          matchedFromSaved: Boolean(saved?.product_id),
+          include: true,
+        };
+      });
+
+      setFileName(file.name);
+      setParsedNfe(parsed);
+      setItemSelections(initialRows);
+    } catch (err) {
+      console.error("[NfeXmlImportModal] Erro ao ler XML:", err);
+      toast.error(err.message || "Falha ao ler arquivo XML da NF-e.");
+    } finally {
+      setLoadingXml(false);
+      e.target.value = "";
+    }
+  };
+
+  const updateRow = (index, patch) => {
+    setItemSelections((prev) =>
+      prev.map((row, idx) => (idx === index ? { ...row, ...patch } : row))
+    );
+  };
+
+  const linkedCount = useMemo(
+    () => itemSelections.filter((r) => r.include && r.productId).length,
+    [itemSelections]
+  );
+
+  const handleConfirm = async () => {
+    if (!tenantId || !parsedNfe) return;
+    setSubmitting(true);
+    try {
+      const result = await importNfeStockAndPayables({
+        tenantId,
+        parsedNfe,
+        itemSelections,
+        existingProductsById: productsById,
+        updateCost,
+        updateMissingFiscalFields,
+        createPayables,
+        accountCode,
+        operatorName,
+      });
+
+      toast.success(
+        `NF-e ${parsedNfe.invoiceNumber} importada! ${result.importedItemsCount} item(ns) no estoque` +
+          (result.payablesCreated > 0
+            ? ` e ${result.payablesCreated} parcela(s) lançada(s) no Financeiro.`
+            : ".")
+      );
+      resetState();
+      onOpenChange(false);
+      if (onSuccess) await onSuccess();
+    } catch (err) {
+      console.error("[NfeXmlImportModal] Erro na importacao:", err);
+      toast.error(err.message || "Erro ao importar XML da NF-e.");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={handleClose}>
+      <DialogContent className="max-w-5xl max-h-[92vh] overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            <FileCode2 className="w-5 h-5 text-emerald-600" />
+            Importar XML de Compra (NF-e 4.00)
+          </DialogTitle>
+        </DialogHeader>
+
+        {!parsedNfe ? (
+          <div className="py-8">
+            <label className="flex flex-col items-center justify-center border-2 border-dashed border-gray-300 rounded-xl p-10 cursor-pointer hover:border-emerald-500 hover:bg-emerald-50/40 transition-colors">
+              <Upload className="w-10 h-10 text-emerald-600 mb-3" />
+              <span className="text-sm font-semibold text-gray-800">
+                {loadingXml ? "Lendo XML..." : "Clique para selecionar o arquivo .xml da NF-e"}
+              </span>
+              <span className="text-xs text-gray-500 mt-1">
+                O sistema extrai fornecedor, itens, conversão de embalagem e duplicatas (&lt;dup&gt;) automaticamente.
+              </span>
+              <input
+                type="file"
+                accept=".xml,text/xml,application/xml"
+                className="hidden"
+                onChange={handleFileChange}
+                disabled={loadingXml}
+              />
+            </label>
+          </div>
+        ) : (
+          <div className="space-y-5">
+            {/* Resumo da NF-e */}
+            <div className="rounded-xl border bg-gray-50 p-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
+              <div className="space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Badge variant="outline" className="bg-white">
+                    NF-e {parsedNfe.invoiceNumber || "-"} • Série {parsedNfe.serie || "1"}
+                  </Badge>
+                  <span className="text-xs text-gray-500">{fileName}</span>
+                </div>
+                <div className="font-semibold text-gray-900">
+                  {parsedNfe.supplier.fantasyName || parsedNfe.supplier.name}
+                </div>
+                <div className="text-xs text-gray-500">
+                  CNPJ: {formatCnpj(parsedNfe.supplier.document)} • {parsedNfe.items.length} item(ns)
+                </div>
+              </div>
+
+              <div className="flex items-center gap-4">
+                <div className="text-right">
+                  <div className="text-xs text-gray-500">Valor Total da Nota</div>
+                  <div className="text-lg font-bold text-gray-900">
+                    {formatMoney(parsedNfe.totals.invoiceTotal)}
+                  </div>
+                </div>
+                <Button variant="outline" size="sm" onClick={resetState} disabled={submitting}>
+                  Trocar XML
+                </Button>
+              </div>
+            </div>
+
+            {/* Itens da Nota */}
+            <div className="border rounded-xl overflow-x-auto">
+              <table className="w-full text-xs sm:text-sm">
+                <thead className="bg-gray-50 border-b text-gray-600 text-xs uppercase">
+                  <tr>
+                    <th className="px-3 py-2.5 text-center">Importar</th>
+                    <th className="px-3 py-2.5 text-left">Item na NF-e</th>
+                    <th className="px-3 py-2.5 text-left min-w-[230px]">Vincular ao Produto</th>
+                    <th className="px-3 py-2.5 text-center w-24">Fator Conv.</th>
+                    <th className="px-3 py-2.5 text-right">Entrada Final</th>
+                    <th className="px-3 py-2.5 text-right">Custo Unit. Final</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y">
+                  {itemSelections.map((row, idx) => {
+                    const linkedProduct = row.productId ? productsById[row.productId] : null;
+                    const factor = Math.max(0.0001, Number(row.conversionFactor) || 1);
+                    const effectiveQty = row.quantity * factor;
+                    const effectiveUnitCost = row.unitCost / factor;
+
+                    return (
+                      <tr key={`${row.supplierProductCode}-${idx}`} className={!row.include ? "opacity-50" : ""}>
+                        <td className="px-3 py-3 text-center">
+                          <input
+                            type="checkbox"
+                            checked={row.include}
+                            onChange={(e) => updateRow(idx, { include: e.target.checked })}
+                            className="h-4 w-4 accent-emerald-600"
+                          />
+                        </td>
+
+                        <td className="px-3 py-3">
+                          <div className="font-medium text-gray-900 leading-snug">
+                            {row.supplierProductName}
+                          </div>
+                          <div className="text-xs text-gray-500 mt-0.5 flex flex-wrap gap-2">
+                            <span>Cód: {row.supplierProductCode}</span>
+                            <span>• {row.quantity} {row.xmlUnit}</span>
+                            <span>• {formatMoney(row.unitCost)}/{row.xmlUnit}</span>
+                            {row.ncm && <span>• NCM {row.ncm}</span>}
+                          </div>
+                        </td>
+
+                        <td className="px-3 py-3">
+                          <select
+                            className="w-full h-9 rounded-md border border-input bg-white px-2 text-xs"
+                            value={row.productId}
+                            onChange={(e) => updateRow(idx, { productId: e.target.value })}
+                            disabled={!row.include}
+                          >
+                            <option value="">-- Selecione o produto --</option>
+                            {products.map((p) => (
+                              <option key={p.id} value={p.id}>
+                                {p.name} ({p.unit})
+                              </option>
+                            ))}
+                          </select>
+                          {row.matchedFromSaved && row.productId && (
+                            <div className="text-[11px] text-emerald-700 flex items-center gap-1 mt-1">
+                              <Link2 className="w-3 h-3" />
+                              Vínculo automático salvo
+                            </div>
+                          )}
+                          {row.include &&
+                            row.savedUnit &&
+                            row.savedUnit.toUpperCase() !== String(row.xmlUnit || "").toUpperCase() && (
+                              <div className="text-[11px] text-amber-700 font-medium flex items-center gap-1 mt-1">
+                                <AlertCircle className="w-3 h-3 shrink-0" />
+                                Unidade mudou ({row.savedUnit} → {row.xmlUnit}). Confira o fator!
+                              </div>
+                            )}
+                          {row.include &&
+                            linkedProduct &&
+                            String(row.xmlUnit || "").toUpperCase() !==
+                              String(linkedProduct.unit || "UN").toUpperCase() &&
+                            Number(row.conversionFactor) === 1 && (
+                              <div className="text-[11px] text-amber-700 flex items-center gap-1 mt-1">
+                                <AlertCircle className="w-3 h-3 shrink-0" />
+                                Nota em {row.xmlUnit} e produto em {linkedProduct.unit}. Ajuste o fator se necessário.
+                              </div>
+                            )}
+                          {row.include && !row.productId && (
+                            <div className="text-[11px] text-amber-600 flex items-center gap-1 mt-1">
+                              <AlertCircle className="w-3 h-3" />
+                              Selecione para importar este item
+                            </div>
+                          )}
+                        </td>
+
+                        <td className="px-3 py-3">
+                          <Input
+                            type="number"
+                            step="0.001"
+                            min="0.001"
+                            className="h-9 text-center text-xs"
+                            value={row.conversionFactor}
+                            onChange={(e) => updateRow(idx, { conversionFactor: e.target.value })}
+                            disabled={!row.include}
+                            title={`Quantas ${linkedProduct?.unit || "UN"} tem em 1 ${row.xmlUnit}`}
+                          />
+                        </td>
+
+                        <td className="px-3 py-3 text-right font-semibold text-emerald-700 whitespace-nowrap">
+                          +{Number.isInteger(effectiveQty) ? effectiveQty : effectiveQty.toFixed(2)}{" "}
+                          {linkedProduct?.unit || "UN"}
+                        </td>
+
+                        <td className="px-3 py-3 text-right text-gray-800 whitespace-nowrap">
+                          {formatMoney(effectiveUnitCost)}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+
+            {/* Parcelas / Duplicatas e Opções */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="rounded-xl border p-4 space-y-2">
+                <div className="text-xs font-semibold uppercase text-gray-500 flex items-center gap-1.5">
+                  <Receipt className="w-4 h-4 text-blue-600" />
+                  Parcelas / Duplicatas (&lt;dup&gt;)
+                </div>
+                {parsedNfe.installments.length > 0 ? (
+                  <div className="space-y-1.5">
+                    {parsedNfe.installments.map((dup) => (
+                      <div
+                        key={dup.number}
+                        className="flex items-center justify-between text-xs bg-gray-50 rounded-md px-3 py-1.5"
+                      >
+                        <span>
+                          Parcela <strong>{dup.number}</strong> • Venc:{" "}
+                          {dup.dueDate ? dup.dueDate.split("-").reverse().join("/") : "Hoje"}
+                        </span>
+                        <strong>{formatMoney(dup.amount)}</strong>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-xs text-gray-500">
+                    Nenhuma tag &lt;dup&gt; no XML. Será lançada 1 despesa no valor total (
+                    {formatMoney(parsedNfe.totals.invoiceTotal)}) se ativado.
+                  </p>
+                )}
+              </div>
+
+              <div className="rounded-xl border p-4 space-y-3">
+                <label className="flex items-center justify-between text-xs sm:text-sm cursor-pointer">
+                  <span>Atualizar custo unitário (CMV) dos produtos</span>
+                  <Switch checked={updateCost} onCheckedChange={setUpdateCost} />
+                </label>
+
+                <label className="flex items-center justify-between text-xs sm:text-sm cursor-pointer">
+                  <span>Preencher NCM/CEST/CFOP/EAN vazios</span>
+                  <Switch
+                    checked={updateMissingFiscalFields}
+                    onCheckedChange={setUpdateMissingFiscalFields}
+                  />
+                </label>
+
+                <label className="flex items-center justify-between text-xs sm:text-sm cursor-pointer">
+                  <span>Lançar parcelas no Financeiro (A pagar)</span>
+                  <Switch checked={createPayables} onCheckedChange={setCreatePayables} />
+                </label>
+
+                {createPayables && (
+                  <div className="pt-1">
+                    <Label className="text-xs">Conta prevista para pagamento</Label>
+                    <select
+                      className="w-full h-9 mt-1 rounded-md border border-input bg-white px-2 text-xs"
+                      value={accountCode}
+                      onChange={(e) => setAccountCode(e.target.value)}
+                    >
+                      <option value="bank">Banco / Pix</option>
+                      <option value="safe">Cofre</option>
+                      <option value="drawer">Gaveta</option>
+                    </select>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+
+        <DialogFooter>
+          <Button type="button" variant="outline" onClick={() => handleClose(false)} disabled={submitting}>
+            Cancelar
+          </Button>
+          {parsedNfe && (
+            <Button
+              type="button"
+              className="bg-emerald-600 hover:bg-emerald-700 text-white"
+              onClick={handleConfirm}
+              disabled={submitting || linkedCount === 0}
+            >
+              <CheckCircle2 className="w-4 h-4 mr-2" />
+              {submitting
+                ? "Importando..."
+                : `Confirmar Importação (${linkedCount} ${linkedCount === 1 ? "item" : "itens"})`}
+            </Button>
+          )}
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}

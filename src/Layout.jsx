@@ -1,7 +1,7 @@
 import React from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { createPageUrl } from "@/utils";
-import { LayoutDashboard, Package, ShoppingBag, Settings, LogOut, Image as ImageIcon, Tag, BarChart, Folder, Users, Monitor, Layers, Flame, Lock, CreditCard, ExternalLink, RefreshCw, Bike, ChevronRight, ChevronDown, UtensilsCrossed, Wallet, CircleDollarSign, Sparkles, Loader2 } from "lucide-react";
+import { LayoutDashboard, Package, Boxes, ShoppingBag, Settings, LogOut, Image as ImageIcon, Tag, BarChart, Folder, Users, Monitor, Layers, Flame, Lock, CreditCard, ExternalLink, RefreshCw, Bike, ChevronRight, ChevronDown, UtensilsCrossed, Wallet, CircleDollarSign, Sparkles, Loader2 } from "lucide-react";
 import { Settings as SettingsEntity } from "@/entities/Settings";
 import { supabase, isSupabaseConfigured } from "@/lib/supabase";
 import { isRealtimeChannelActive } from "@/lib/realtimeHub";
@@ -99,6 +99,12 @@ const navigationItems = [
     pageKey: "Products",
     url: createPageUrl("Products"),
     icon: Package,
+  },
+  {
+    title: "Estoque",
+    pageKey: "Stock",
+    url: createPageUrl("Stock"),
+    icon: Boxes,
   },
   {
     title: "Categorias",

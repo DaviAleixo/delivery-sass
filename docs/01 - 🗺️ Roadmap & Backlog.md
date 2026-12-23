@@ -24,11 +24,12 @@
 - [ ] ⚡ **Happy Hour Automático & "Modo Dia de Chuva" (`Products`, `Menu.jsx`)**:
   - [ ] Regras programadas por dia/horário para alteração automática de preços/descontos (ex.: Chopp com valor promocional das 17h às 20h) e botão rápido de **"Movimento Baixo"** no painel para ativar oferta relâmpago em 1 clique.
 
-- [ ] 🧾 **Dados Fiscais nos Produtos, Controle de Estoque & Relatório CMV para Contabilidade (`products`, `Reports.jsx`)**:
-  - [ ] **Cadastro Fiscal no Produto**: Adicionar campos fiscais essenciais (`NCM`, `CEST`, `CFOP`, `CSOSN/CST`, `Origem`, `Unidade`) e `Preço de Custo` (mesmo sem emissão de NFC-e/NF-e ativa).
-  - [ ] **Controle de Estoque (Fase 1)**: Saldo atual, estoque mínimo, movimentações (entrada/saída/perda) e baixa automática nas vendas (Delivery, PDV e Salão).
-  - [ ] **Relatório Contábil / CMV**: Exportação mensal (Excel/CSV/PDF) com Produto, NCM/CEST/CFOP, Qtd Vendida, Faturamento, **CMV (Custo da Mercadoria Vendida)**, Margem e Estoque Final para envio direto à contabilidade.
-  - [ ] **Fase 2 (Futura)**: Importação de XML de NF-e de compra (entrada automática de estoque + atualização de custo) e Ficha Técnica para drinks/pratos.
+- [x] 🧾 **Dados Fiscais nos Produtos, Controle de Estoque & Relatório CMV para Contabilidade (`feat/estoque-cmv`, `products`, `Stock.jsx`, `Reports.jsx`)**:
+  - [x] **Parte 1 — Banco & Cadastro no Produto (`20261219_stock_and_fiscal_part1.sql`, `Products.jsx`, `sanitizers.js`, `storage.js`)**: Migration salva e aplicada em Homologação (`zecuwijuiqsaoeafonsv`) com colunas opcionais (`track_stock`, `unit`, `stock_qty`, `min_stock_qty`, `cost_price`, `barcode`, `ncm`, `cest`, `cfop`, `csosn`, `origin`, `cst_ibs_cbs`, `c_class_trib`), tabelas `stock_movements` e `stock_supplier_mappings` com RLS multi-tenant, e seção recolhível **"Estoque & Dados Fiscais (Opcional)"** em `Products.jsx`.
+  - [x] **Parte 2 — Entrada Manual, Baixa Automática na Venda & Link com Financeiro (`20261219_stock_and_fiscal_part2.sql`, `stockService.js`, `Stock.jsx`, `pages.config.js`, `Layout.jsx`)**: RPCs `register_stock_entry` (com link opcional para `financial_entries`) e `register_stock_adjustment`, trigger de baixa automática com `unit_cost` para CMV na tabela `orders`, serviço puro `stockService.js` e tela de gestão `Stock.jsx` aplicados em Homologação (`zecuwijuiqsaoeafonsv`).
+  - [x] **Parte 3 — Importador de XML de Compra (`nfeXmlParser.js`, `NfeXmlImportModal.jsx`, `stockService.js`)**: Leitura de XML NF-e 4.00 no navegador + vínculo persistido em `stock_supplier_mappings` + conversão `CX → UN` + lançamento automático das parcelas `<dup>` no Financeiro.
+  - [x] **Parte 4 — Relatório Contábil / CMV & Inventário (`20261219_stock_and_fiscal_part4.sql`, `stockService.js`, `reportExportBuilder.js`, `ReportsCenterTab.jsx`)**: RPCs `get_accounting_cmv_report` e `get_stock_inventory_report` aplicadas em Homologação (`zecuwijuiqsaoeafonsv`) + exportação Excel/CSV na Central de Relatórios (`Reports.jsx`).
+  - [x] **Ficha Técnica (Composição) & Guarda de Unidade no XML (`20261220_stock_recipe_and_unit_guard.sql`, `ProductRecipeModal.jsx`, `NfeXmlImportModal.jsx`)**: Tabela `product_stock_recipes` com baixa automática proporcional de insumos na venda (e estorno ao cancelar), além de coluna `supplier_unit` em `stock_supplier_mappings` com alertas visuais quando o fornecedor muda a embalagem ou a unidade da NF-e difere do produto.
 
 - [x] 🧹 **Faxina Automática de Tabelas Temporárias (`20261214_cleanup_ephemeral_logs.sql`, `daily-backup.yml`)**:
   - [x] Criada a função `public.cleanup_ephemeral_logs()` em Produção (`jqwtnzdsaivbjudvjhld`) e Homologação (`zecuwijuiqsaoeafonsv`) para remover `print_jobs` finalizados (> 15 dias) e `whatsapp_otp_codes` expirados (> 2 dias), com `REVOKE` de acesso público (`service_role`/PostgreSQL apenas).
@@ -44,6 +45,24 @@
   - [ ] **Banco (`tenants`)**: Adicionar coluna `plan_tier` (`'delivery' | 'salao_pdv' | 'completo'`), mantendo `'completo'` liberado durante os **7 dias grátis (trial)** e preservando o plano das lojas atuais.
   - [ ] **Regras de Acesso (`planPermissions.js` + `Layout.jsx`)**: Liberar módulos conforme o plano (Delivery: cardápio/kanban/cupons/cashback delivery/1 impressora; Salão & PDV: + PDV/Mesas/QR Code/Múltiplos Setores/Clientes; Completo: + KDS/Gestão de Caixa/Fechamento Cego/Financeiro), exibindo cadeado/tela de upgrade nos bloqueados.
   - [ ] **Asaas & SuperAdmin**: Exibir os 3 cards de planos em [[01 - 🗺️ Roadmap & Backlog|SubscriptionTab.jsx]] / tela de bloqueio com assinatura/upgrade automático via `asaas`, e seletor manual de plano no Drawer do [[01 - 🗺️ Roadmap & Backlog|SuperAdmin.jsx]].
+
+- [ ] 📊 **DRE Gerencial Completo (`Reports.jsx`, `financial_entries`, `get_accounting_cmv_report`)**:
+  - [ ] Cruzar em uma única visão mensal: Faturamento Líquido - Impostos - CMV das Vendas (`stock_movements` / `product_stock_recipes`) - Despesas Operacionais do Financeiro = **Lucro Líquido Real do Mês**.
+
+- [ ] 🛒 **Bipador de Código de Barras & Balança no PDV (`PDV.jsx`, `products.barcode`)**:
+  - [ ] Leitura rápida por leitor USB (EAN-13) direto no PDV Balcão e suporte a etiquetas de balança (peso/preço) para restaurantes por quilo, açaí e empórios/bares.
+
+- [ ] 🧩 **Ficha Técnica para Complementos & Adicionais (`product_stock_recipes`, `Complements.jsx`)**:
+  - [ ] Estender a baixa automática de insumos na venda também para adicionais/complementos pagos (ex.: `+1 carne`, `bacon extra`, `borda recheada`).
+
+- [ ] 🧾 **Emissão Fiscal NFC-e (`feat/fiscal-nfce`, Add-on +R$ 70/mês) (ver [[02 - 💡 Ideias & Brainstorm]])**:
+  - [ ] Configuração na loja (Certificado A1 `.pfx` + senha + CSC/Token SEFAZ + Série/Número), Edge Function `emit-nfce` via API Fiscal (Nuvem Fiscal / PlugNotas / Focus NFe) e impressão do DANFE NFC-e no `desktop-spooler`.
+
+- [ ] 🛵 **Integração iFood / aiqfome no Worker Satélite (`Orders.jsx`, `Stock.jsx`) (ver [[02 - 💡 Ideias & Brainstorm]])**:
+  - [ ] Receber pedidos dos marketplaces direto no mesmo Kanban, KDS, impressora e baixa de estoque unificada.
+
+- [ ] 💻 **Modo Offline Definitivo: App Desktop Electron `.exe` + SQLite Local (`feat/desktop-electron`) (ver [[02 - 💡 Ideias & Brainstorm]])**:
+  - [ ] Empacotar React + Spooler + SQLite local em um único `PedeMuleke-Setup.exe` com sincronização em background para o Supabase.
 
 - [x] 🛟 **Backup & Restauração por Empresa no Painel SuperAdmin (`tenant-backup`, `TenantBackupSection.jsx`, `SuperAdmin.jsx`, `restore-company.js`)**:
   - [x] Criada a Edge Function `tenant-backup` ([supabase/functions/tenant-backup/index.ts](file:///c:/Users/Davi/Projetos/PedeMuleke/supabase/functions/tenant-backup/index.ts)) e implantada em Produção (`jqwtnzdsaivbjudvjhld`) e Homologação (`zecuwijuiqsaoeafonsv`), restrita a `super_admin`.

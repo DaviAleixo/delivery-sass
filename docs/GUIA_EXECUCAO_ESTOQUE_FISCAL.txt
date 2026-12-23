@@ -1,0 +1,100 @@
+================================================================================
+PEDEMULEKE — ROTEIRO PASSO A PASSO: ESTOQUE + XML + FINANCEIRO + CMV + FISCAL
+================================================================================
+Branch recomendada: feat/estoque-cmv (saindo da staging)
+Banco de testes: Homologacao (zecuwijuiqsaoeafonsv) -> so subir para Prod (jqwtnzdsaivbjudvjhld) apos validar tudo!
+Arquivo XML de teste pronto: docs/exemplos/nfe-compra-bar-exemplo.xml
+
+--------------------------------------------------------------------------------
+REGRAS DE ARQUITETURA (NAO QUEBRAR O PROJETO)
+--------------------------------------------------------------------------------
+1. Banco (PostgreSQL / Supabase):
+   - Toda acao critica (entrada de compra, baixa na venda, calculo de CMV) deve ficar em RPCs atomicas (@Transactional) com checagem is_authorized_for_tenant(p_tenant_id).
+2. Servicos (src/services/):
+   - Toda regra de negocio e parser de XML (nfeXmlParser.js, stockService.js) deve ficar em JS puro, sem depender de React/UI, para poder reaproveitar no futuro (ex: Node ou App Garcom).
+3. Telas (React):
+   - Apenas interface chamando os servicos.
+   - Campos de Estoque e Dados Fiscais sao OPCIONAIS (track_stock = false por padrao) para nao travar lojistas que nao querem controlar estoque agora.
+4. Obsidian:
+   - Atualizar docs/01 - 🗺️ Roadmap & Backlog.md ao concluir cada parte.
+
+--------------------------------------------------------------------------------
+PARTE 1 — BANCO DE DADOS + CADASTRO NO PRODUTO (FISCAL & ESTOQUE OPCIONAL)
+--------------------------------------------------------------------------------
+O que vai ser criado:
+- Colunas em `products`:
+  * track_stock (BOOLEAN DEFAULT false)
+  * unit (TEXT DEFAULT 'UN' — UN, KG, LT)
+  * stock_qty (NUMERIC DEFAULT 0)
+  * min_stock_qty (NUMERIC DEFAULT 0)
+  * cost_price (NUMERIC DEFAULT 0)
+  * ncm (TEXT), cest (TEXT), cfop (TEXT), csosn (TEXT), origin (TEXT DEFAULT '0')
+  * cst_ibs_cbs (TEXT), c_class_trib (TEXT) -- campos Reforma 2027
+- Tabela `stock_movements`:
+  * id, tenant_id, product_id, movement_type ('entry' | 'sale' | 'loss' | 'adjustment'),
+    quantity, unit_cost, total_cost, reference_type, reference_id, notes, created_at
+- Tabela `stock_supplier_mappings`:
+  * lembra o vinculo entre codigo do produto no XML do fornecedor e product_id da loja
+- Tela `Products.jsx` / modal de produto:
+  * Aba/secao recolhivel "Estoque & Dados Fiscais (Opcional)" + Edicao rapida em lote.
+
+[PROMPT PRONTO PARA COLAR NA NOVA CONVERSA — PARTE 1]:
+"Estamos no projeto PedeMuleke (c:\Users\Davi\Projetos\PedeMuleke). Crie a branch `feat/estoque-cmv` a partir da `staging`. Implemente APENAS a Parte 1 do arquivo `docs/GUIA_EXECUCAO_ESTOQUE_FISCAL.txt`: migration em Homologacao (`zecuwijuiqsaoeafonsv`) com as colunas opcionais de estoque/fiscal em `products`, tabelas `stock_movements` e `stock_supplier_mappings` com RLS multi-tenant, e a aba opcional 'Estoque & Fiscal' no cadastro de produto. Ao finalizar, rode `npm run build` e me avise para eu testar."
+
+--------------------------------------------------------------------------------
+PARTE 2 — ENTRADA MANUAL, BAIXA AUTOMATICA NA VENDA & LINK COM FINANCEIRO
+--------------------------------------------------------------------------------
+O que vai ser criado:
+- RPC `register_stock_entry`:
+  * Da entrada no estoque (com fator de conversao, ex: 1 CX = 12 UN).
+  * Atualiza cost_price (ultimo custo ou custo medio ponderado).
+  * Grava em `stock_movements`.
+  * Se `create_financial_entry = true`, lanca automaticamente a despesa/parcelas em `financial_entries`!
+- RPC / Trigger de baixa automatica na venda:
+  * Quando pedido e criado/confirmado (Delivery, PDV, Mesa), para cada item cujo produto tem `track_stock = true`, desconta `stock_qty` e grava movimentacao `'sale'` com o `unit_cost` do momento (base exata do CMV).
+- Tela nova de Estoque (`Stock.jsx` no menu lateral):
+  * Lista saldos, alerta de estoque minimo, botao "Entrada Manual" e "Registrar Perda/Ajuste".
+
+[PROMPT PRONTO PARA COLAR — PARTE 2]:
+"Continuando na branch `feat/estoque-cmv` conforme `docs/GUIA_EXECUCAO_ESTOQUE_FISCAL.txt`, implemente a Parte 2: RPC `register_stock_entry` (com link opcional para `financial_entries`), baixa automatica na venda para itens com `track_stock = true` gravando `unit_cost` para CMV, servico `src/services/stockService.js` e a tela de gestao de estoque (saldos, entrada manual, perda/ajuste). Aplique no banco de Homologacao e valide com `npm run build`."
+
+--------------------------------------------------------------------------------
+PARTE 3 — IMPORTADOR DE XML DE COMPRA (SEM BACKEND NODE)
+--------------------------------------------------------------------------------
+O que vai ser criado:
+- Servico puro `src/services/nfeXmlParser.js`:
+  * Usa `DOMParser` nativo do navegador para ler XML NF-e 4.00.
+  * Extrai fornecedor, numero da nota, itens (`cProd`, `xProd`, `NCM`, `CEST`, `CFOP`, `uCom`, `qCom`, `vUnCom`) e parcelas/boletos (`<dup>`).
+- Modal "Importar XML de Compra" na tela de Estoque:
+  * Usuario sobe o XML (testar com `docs/exemplos/nfe-compra-bar-exemplo.xml`).
+  * Vincula cada item ao produto do cardapio (sistema salva em `stock_supplier_mappings` para nao precisar vincular de novo na proxima compra!).
+  * Informa Fator de Conversao (ex: 1 CX = 12 UN) e confirma -> chama `register_stock_entry` (atualiza estoque + custo + lanca boletos no Financeiro).
+
+[PROMPT PRONTO PARA COLAR — PARTE 3]:
+"Continuando na branch `feat/estoque-cmv` conforme `docs/GUIA_EXECUCAO_ESTOQUE_FISCAL.txt`, implemente a Parte 3: parser puro `src/services/nfeXmlParser.js` e o modal 'Importar XML de Compra' na tela de Estoque com vinculo automatico salvo em `stock_supplier_mappings`, fator de conversao de unidade (CX -> UN) e lancamento das parcelas `<dup>` no Financeiro. Teste usando `docs/exemplos/nfe-compra-bar-exemplo.xml` e rode `npm run build`."
+
+--------------------------------------------------------------------------------
+PARTE 4 — RELATORIO CONTABIL (CMV + INVENTARIO PARA CONTABILIDADE)
+--------------------------------------------------------------------------------
+O que vai ser criado:
+- RPC SQL `get_accounting_cmv_report(p_tenant_id, p_start_date, p_end_date)`:
+  * Agrega no Postgres: Produto, NCM, CEST, CFOP, CSOSN, Unidade, Qtd Vendida, Valor Vendido, Custo Unitario, CMV Total, Lucro Bruto e Estoque Final.
+- RPC SQL `get_stock_inventory_report(p_tenant_id)`:
+  * Posicao valorizada do estoque (Qtd x Custo) para fechamento de balanco / Bloco H.
+- Exportacao Excel/CSV na `Central de Relatorios` (`Reports.jsx`).
+
+[PROMPT PRONTO PARA COLAR — PARTE 4]:
+"Continuando na branch `feat/estoque-cmv` conforme `docs/GUIA_EXECUCAO_ESTOQUE_FISCAL.txt`, implemente a Parte 4: RPCs de agregacao `get_accounting_cmv_report` e `get_stock_inventory_report` em Homologacao e os botoes de exportacao Excel/CSV na Central de Relatorios (`Reports.jsx`). Valide com `npm run build`."
+
+--------------------------------------------------------------------------------
+PROXIMAS ETAPAS FUTURAS (EM OUTRAS BRANCHES, QUANDO QUISER)
+--------------------------------------------------------------------------------
+- Branch `feat/fiscal-nfce`:
+  * Escolher API Fiscal (Nuvem Fiscal, Focus NFe ou PlugNotas).
+  * Configuracao na loja: Certificado A1 (.pfx) + senha + CSC/Token SEFAZ + Serie/Numero.
+  * Edge Function `emit-nfce` + impressao do cupom fiscal (DANFE NFC-e) no `desktop-spooler`.
+  * Cobrar como Add-on (+ R$ 70/mes por CNPJ).
+
+- Branch `feat/desktop-electron` (v2 Desktop estilo PDV Legal):
+  * Empacotar o React + Spooler + SQLite local num unico `PedeMuleke-Setup.exe` (Electron) com sincronizacao em background para o Supabase.
+================================================================================

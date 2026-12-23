@@ -1,0 +1,927 @@
+import React, { useState, useEffect, useMemo, useCallback } from "react";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
+import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogFooter,
+} from "@/components/ui/dialog";
+import {
+  Boxes,
+  Plus,
+  RefreshCw,
+  Search,
+  AlertTriangle,
+  PackageCheck,
+  TrendingUp,
+  ArrowDownCircle,
+  ArrowUpCircle,
+  SlidersHorizontal,
+  History,
+  DollarSign,
+  FileCode2,
+  Layers,
+} from "lucide-react";
+import { toast } from "sonner";
+import { useTenant } from "@/lib/TenantContext";
+import { useAuth } from "@/lib/AuthContext";
+import NfeXmlImportModal from "@/components/admin/NfeXmlImportModal";
+import ProductRecipeModal from "@/components/admin/ProductRecipeModal";
+import {
+  fetchStockDashboardData,
+  fetchProductRecipes,
+  registerStockEntry,
+  registerStockAdjustment,
+  toggleProductStockTracking,
+} from "@/services/stockService";
+
+function formatMoney(val) {
+  return `R$ ${Number(val || 0).toFixed(2).replace(".", ",")}`;
+}
+
+function formatQty(val, unit = "UN") {
+  const num = Number(val || 0);
+  const formatted = Number.isInteger(num) ? String(num) : num.toFixed(3).replace(/\.?0+$/, "");
+  return `${formatted} ${unit}`;
+}
+
+function formatDateTime(iso) {
+  if (!iso) return "-";
+  try {
+    return new Date(iso).toLocaleString("pt-BR", {
+      day: "2-digit",
+      month: "2-digit",
+      year: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+  } catch {
+    return iso;
+  }
+}
+
+const MOVEMENT_BADGE = {
+  entry: { label: "Entrada", className: "bg-emerald-100 text-emerald-800 border-emerald-200" },
+  sale: { label: "Venda", className: "bg-blue-100 text-blue-800 border-blue-200" },
+  loss: { label: "Perda", className: "bg-red-100 text-red-800 border-red-200" },
+  adjustment: { label: "Ajuste", className: "bg-amber-100 text-amber-800 border-amber-200" },
+};
+
+export default function Stock() {
+  const { tenant, tenantId } = useTenant();
+  const { user } = useAuth();
+  const activeTenantId =
+    tenantId ||
+    tenant?.id ||
+    user?.tenant_id ||
+    (typeof window !== "undefined" ? localStorage.getItem("current_tenant_id") : null) ||
+    "a0000000-0000-0000-0000-000000000001";
+
+  const [loading, setLoading] = useState(true);
+  const [products, setProducts] = useState([]);
+  const [movements, setMovements] = useState([]);
+  const [summary, setSummary] = useState({
+    totalProducts: 0,
+    totalTrackedProducts: 0,
+    lowStockCount: 0,
+    outOfStockCount: 0,
+    alertCount: 0,
+    totalInventoryCostValue: 0,
+    totalRetailValue: 0,
+  });
+
+  const [searchTerm, setSearchTerm] = useState("");
+  const [filterMode, setFilterMode] = useState("all"); // all | tracked | alert | untracked
+  const [activeTab, setActiveTab] = useState("balances");
+
+  // Modal de Importacao XML
+  const [xmlModalOpen, setXmlModalOpen] = useState(false);
+
+  // Modal de Ficha Tecnica (Composicao)
+  const [recipes, setRecipes] = useState([]);
+  const [recipeModalProduct, setRecipeModalProduct] = useState(null);
+
+  // Modal de Entrada
+  const [entryModalOpen, setEntryModalOpen] = useState(false);
+  const [entrySubmitting, setEntrySubmitting] = useState(false);
+  const [entryForm, setEntryForm] = useState({
+    productId: "",
+    quantity: "1",
+    conversionFactor: "1",
+    unitCost: "",
+    notes: "",
+    updateCost: true,
+    createFinancialEntry: false,
+    financialStatus: "paid",
+    accountCode: "bank",
+    dueDate: new Date().toISOString().slice(0, 10),
+  });
+
+  // Modal de Perda / Ajuste
+  const [adjustModalOpen, setAdjustModalOpen] = useState(false);
+  const [adjustSubmitting, setAdjustSubmitting] = useState(false);
+  const [adjustForm, setAdjustForm] = useState({
+    productId: "",
+    mode: "loss",
+    quantity: "",
+    notes: "",
+  });
+
+  const loadData = useCallback(async () => {
+    if (!activeTenantId) return;
+    setLoading(true);
+    try {
+      const [data, recipeRows] = await Promise.all([
+        fetchStockDashboardData(activeTenantId),
+        fetchProductRecipes(activeTenantId).catch(() => []),
+      ]);
+      setProducts(data.products);
+      setMovements(data.movements);
+      setSummary(data.summary);
+      setRecipes(recipeRows || []);
+    } catch (err) {
+      console.error("[Stock] Erro ao carregar dados:", err);
+      toast.error(err.message || "Erro ao carregar dados de estoque.");
+    } finally {
+      setLoading(false);
+    }
+  }, [activeTenantId]);
+
+  useEffect(() => {
+    loadData();
+  }, [loadData]);
+
+  const productMap = useMemo(() => {
+    const map = new Map();
+    for (const p of products) map.set(String(p.id), p);
+    return map;
+  }, [products]);
+
+  const recipesByProduct = useMemo(() => {
+    const map = new Map();
+    for (const r of recipes) {
+      const key = String(r.parent_product_id);
+      if (!map.has(key)) map.set(key, []);
+      map.get(key).push(r);
+    }
+    return map;
+  }, [recipes]);
+
+  const filteredProducts = useMemo(() => {
+    const term = searchTerm.trim().toLowerCase();
+    return products.filter((p) => {
+      if (filterMode === "tracked" && !p.track_stock) return false;
+      if (filterMode === "untracked" && p.track_stock) return false;
+      if (filterMode === "alert") {
+        if (!p.track_stock) return false;
+        const isAlert = p.stock_qty <= 0 || (p.min_stock_qty > 0 && p.stock_qty <= p.min_stock_qty);
+        if (!isAlert) return false;
+      }
+      if (!term) return true;
+      return (
+        (p.name || "").toLowerCase().includes(term) ||
+        (p.barcode || "").toLowerCase().includes(term) ||
+        (p.ncm || "").toLowerCase().includes(term)
+      );
+    });
+  }, [products, searchTerm, filterMode]);
+
+  const openEntryModal = (product = null) => {
+    const defaultProd = product || products.find((p) => p.track_stock) || products[0] || null;
+    setEntryForm({
+      productId: defaultProd ? String(defaultProd.id) : "",
+      quantity: "1",
+      conversionFactor: "1",
+      unitCost: defaultProd && defaultProd.cost_price > 0 ? String(defaultProd.cost_price) : "",
+      notes: "",
+      updateCost: true,
+      createFinancialEntry: false,
+      financialStatus: "paid",
+      accountCode: "bank",
+      dueDate: new Date().toISOString().slice(0, 10),
+    });
+    setEntryModalOpen(true);
+  };
+
+  const openAdjustModal = (product, defaultMode = "loss") => {
+    setAdjustForm({
+      productId: String(product.id),
+      mode: defaultMode,
+      quantity: defaultMode === "set_balance" ? String(product.stock_qty) : "",
+      notes: "",
+    });
+    setAdjustModalOpen(true);
+  };
+
+  const handleToggleTracking = async (product) => {
+    if (!activeTenantId) return;
+    const nextValue = !product.track_stock;
+    try {
+      await toggleProductStockTracking(activeTenantId, product.id, nextValue);
+      toast.success(
+        nextValue
+          ? `Controle de estoque ativado para "${product.name}".`
+          : `Controle de estoque desativado para "${product.name}".`
+      );
+      await loadData();
+    } catch (err) {
+      toast.error(err.message || "Erro ao alterar controle de estoque.");
+    }
+  };
+
+  const entryPreview = useMemo(() => {
+    const qty = Math.max(0, Number(entryForm.quantity) || 0);
+    const factor = Math.max(0, Number(entryForm.conversionFactor) || 1);
+    const rawUnitCost = Math.max(0, Number(entryForm.unitCost) || 0);
+    const effectiveQty = qty * factor;
+    const totalCost = qty * rawUnitCost;
+    const effectiveUnitCost = factor > 0 ? rawUnitCost / factor : rawUnitCost;
+    return { effectiveQty, totalCost, effectiveUnitCost };
+  }, [entryForm]);
+
+  const handleEntrySubmit = async (e) => {
+    e.preventDefault();
+    if (!activeTenantId) return;
+    setEntrySubmitting(true);
+    try {
+      const res = await registerStockEntry({
+        tenantId: activeTenantId,
+        productId: entryForm.productId,
+        quantity: Number(entryForm.quantity),
+        conversionFactor: Number(entryForm.conversionFactor) || 1,
+        unitCost: Number(entryForm.unitCost) || 0,
+        notes: entryForm.notes,
+        updateCost: entryForm.updateCost,
+        createFinancialEntry: entryForm.createFinancialEntry,
+        financialStatus: entryForm.financialStatus,
+        accountCode: entryForm.accountCode,
+        dueDate: entryForm.dueDate,
+        operatorName: user?.email || user?.name || "Admin",
+      });
+      toast.success(
+        `Entrada registrada! Novo saldo: ${res?.new_stock_qty ?? "-"}` +
+          (entryForm.createFinancialEntry ? " (despesa lançada no Financeiro)" : "")
+      );
+      setEntryModalOpen(false);
+      await loadData();
+    } catch (err) {
+      toast.error(err.message || "Erro ao registrar entrada de estoque.");
+    } finally {
+      setEntrySubmitting(false);
+    }
+  };
+
+  const handleAdjustSubmit = async (e) => {
+    e.preventDefault();
+    if (!activeTenantId) return;
+    setAdjustSubmitting(true);
+    try {
+      const res = await registerStockAdjustment({
+        tenantId: activeTenantId,
+        productId: adjustForm.productId,
+        mode: adjustForm.mode,
+        quantity: Number(adjustForm.quantity),
+        notes: adjustForm.notes,
+      });
+      toast.success(`Saldo atualizado para ${res?.new_stock_qty ?? "-"}.`);
+      setAdjustModalOpen(false);
+      await loadData();
+    } catch (err) {
+      toast.error(err.message || "Erro ao registrar ajuste de estoque.");
+    } finally {
+      setAdjustSubmitting(false);
+    }
+  };
+
+  const selectedEntryProduct = productMap.get(String(entryForm.productId));
+  const selectedAdjustProduct = productMap.get(String(adjustForm.productId));
+
+  return (
+    <div className="p-4 md:p-6 max-w-7xl mx-auto space-y-6">
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold text-gray-900 flex items-center gap-2">
+            <Boxes className="w-6 h-6 text-emerald-600" />
+            Estoque &amp; Custos (CMV)
+          </h1>
+          <p className="text-sm text-gray-500 mt-0.5">
+            Saldos em tempo real, entrada com fator de conversão, perdas e vínculo automático ao Financeiro.
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <Button variant="outline" onClick={loadData} disabled={loading}>
+            <RefreshCw className={`w-4 h-4 mr-2 ${loading ? "animate-spin" : ""}`} />
+            Atualizar
+          </Button>
+          <Button
+            variant="outline"
+            className="border-emerald-200 text-emerald-700 hover:bg-emerald-50"
+            onClick={() => setXmlModalOpen(true)}
+          >
+            <FileCode2 className="w-4 h-4 mr-2" />
+            Importar XML
+          </Button>
+          <Button
+            className="bg-emerald-600 hover:bg-emerald-700 text-white"
+            onClick={() => openEntryModal(null)}
+            disabled={products.length === 0}
+          >
+            <Plus className="w-4 h-4 mr-2" />
+            Nova Entrada
+          </Button>
+        </div>
+      </div>
+
+      {/* KPIs */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <Card>
+          <CardHeader className="pb-2">
+            <CardTitle className="text-xs font-medium text-gray-500 uppercase flex items-center justify-between">
+              Itens Controlados
+              <PackageCheck className="w-4 h-4 text-emerald-600" />
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold text-gray-900">{summary.totalTrackedProducts}</div>
+            <p className="text-xs text-gray-500 mt-1">de {summary.totalProducts} produtos cadastrados</p>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader className="pb-2">
+            <CardTitle className="text-xs font-medium text-gray-500 uppercase flex items-center justify-between">
+              Alertas de Reposição
+              <AlertTriangle className={`w-4 h-4 ${summary.alertCount > 0 ? "text-amber-500" : "text-gray-400"}`} />
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className={`text-2xl font-bold ${summary.alertCount > 0 ? "text-amber-600" : "text-gray-900"}`}>
+              {summary.alertCount}
+            </div>
+            <p className="text-xs text-gray-500 mt-1">
+              {summary.outOfStockCount} zerado(s) • {summary.lowStockCount} baixo(s)
+            </p>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader className="pb-2">
+            <CardTitle className="text-xs font-medium text-gray-500 uppercase flex items-center justify-between">
+              Capital em Estoque (Custo)
+              <DollarSign className="w-4 h-4 text-blue-600" />
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold text-gray-900">{formatMoney(summary.totalInventoryCostValue)}</div>
+            <p className="text-xs text-gray-500 mt-1">Baseado no custo unitário (CMV)</p>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader className="pb-2">
+            <CardTitle className="text-xs font-medium text-gray-500 uppercase flex items-center justify-between">
+              Potencial de Venda
+              <TrendingUp className="w-4 h-4 text-emerald-600" />
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold text-emerald-700">{formatMoney(summary.totalRetailValue)}</div>
+            <p className="text-xs text-gray-500 mt-1">Valor estimado ao preço de cardápio</p>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Tabs */}
+      <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
+        <TabsList>
+          <TabsTrigger value="balances" className="gap-2">
+            <Boxes className="w-4 h-4" />
+            Saldos por Produto
+          </TabsTrigger>
+          <TabsTrigger value="movements" className="gap-2">
+            <History className="w-4 h-4" />
+            Movimentações ({movements.length})
+          </TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="balances" className="space-y-4">
+          {/* Filtros */}
+          <div className="flex flex-col md:flex-row gap-3 justify-between">
+            <div className="relative flex-1 max-w-md">
+              <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <Input
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                placeholder="Buscar por nome, SKU ou código de barras..."
+                className="pl-9"
+              />
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {[
+                { key: "all", label: "Todos" },
+                { key: "tracked", label: "Controlados" },
+                { key: "alert", label: `Em Alerta (${summary.alertCount})` },
+                { key: "untracked", label: "Sem Controle" },
+              ].map((opt) => (
+                <Button
+                  key={opt.key}
+                  size="sm"
+                  variant={filterMode === opt.key ? "default" : "outline"}
+                  onClick={() => setFilterMode(opt.key)}
+                >
+                  {opt.label}
+                </Button>
+              ))}
+            </div>
+          </div>
+
+          {/* Tabela */}
+          <Card>
+            <CardContent className="p-0 overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead className="bg-gray-50 border-b text-gray-600 text-xs uppercase">
+                  <tr>
+                    <th className="text-left px-4 py-3 font-semibold">Produto</th>
+                    <th className="text-center px-3 py-3 font-semibold">Controlar</th>
+                    <th className="text-right px-3 py-3 font-semibold">Saldo Atual</th>
+                    <th className="text-right px-3 py-3 font-semibold">Mínimo</th>
+                    <th className="text-right px-3 py-3 font-semibold">Custo Unit.</th>
+                    <th className="text-right px-3 py-3 font-semibold">Total Custo</th>
+                    <th className="text-right px-3 py-3 font-semibold">Margem Est.</th>
+                    <th className="text-right px-4 py-3 font-semibold">Ações</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y">
+                  {filteredProducts.length === 0 ? (
+                    <tr>
+                      <td colSpan={8} className="text-center py-10 text-gray-500">
+                        {loading ? "Carregando estoque..." : "Nenhum produto encontrado para este filtro."}
+                      </td>
+                    </tr>
+                  ) : (
+                    filteredProducts.map((product) => {
+                      const isZero = product.track_stock && product.stock_qty <= 0;
+                      const isLow =
+                        product.track_stock &&
+                        !isZero &&
+                        product.min_stock_qty > 0 &&
+                        product.stock_qty <= product.min_stock_qty;
+
+                      const stockValue = Math.max(0, product.stock_qty) * Math.max(0, product.cost_price);
+                      const marginPct =
+                        product.price > 0 && product.cost_price > 0
+                          ? ((product.price - product.cost_price) / product.price) * 100
+                          : null;
+
+                      return (
+                        <tr key={product.id} className="hover:bg-gray-50/70">
+                          <td className="px-4 py-3">
+                            <div className="font-medium text-gray-900">{product.name}</div>
+                            <div className="text-xs text-gray-500 flex flex-wrap gap-2 mt-0.5">
+                              <span>Unidade: {product.unit}</span>
+                              {product.barcode && <span>• EAN: {product.barcode}</span>}
+                              {product.ncm && <span>• NCM: {product.ncm}</span>}
+                            </div>
+                          </td>
+
+                          <td className="px-3 py-3 text-center">
+                            <Switch
+                              checked={product.track_stock}
+                              onCheckedChange={() => handleToggleTracking(product)}
+                            />
+                          </td>
+
+                          <td className="px-3 py-3 text-right">
+                            {product.track_stock ? (
+                              <Badge
+                                variant="outline"
+                                className={
+                                  isZero
+                                    ? "bg-red-50 text-red-700 border-red-200"
+                                    : isLow
+                                    ? "bg-amber-50 text-amber-700 border-amber-200"
+                                    : "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                }
+                              >
+                                {formatQty(product.stock_qty, product.unit)}
+                              </Badge>
+                            ) : (
+                              <span className="text-xs text-gray-400">Não controlado</span>
+                            )}
+                          </td>
+
+                          <td className="px-3 py-3 text-right text-gray-600">
+                            {product.min_stock_qty > 0 ? formatQty(product.min_stock_qty, product.unit) : "-"}
+                          </td>
+
+                          <td className="px-3 py-3 text-right font-medium text-gray-800">
+                            {product.cost_price > 0 ? formatMoney(product.cost_price) : "-"}
+                          </td>
+
+                          <td className="px-3 py-3 text-right text-gray-700">
+                            {product.track_stock && stockValue > 0 ? formatMoney(stockValue) : "-"}
+                          </td>
+
+                          <td className="px-3 py-3 text-right">
+                            {marginPct !== null ? (
+                              <span
+                                className={`text-xs font-semibold ${
+                                  marginPct >= 50
+                                    ? "text-emerald-700"
+                                    : marginPct >= 25
+                                    ? "text-blue-700"
+                                    : "text-amber-700"
+                                }`}
+                              >
+                                {marginPct.toFixed(1)}%
+                              </span>
+                            ) : (
+                              <span className="text-xs text-gray-400">-</span>
+                            )}
+                          </td>
+
+                          <td className="px-4 py-3 text-right">
+                            <div className="inline-flex items-center gap-1.5">
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                className="h-8 px-2.5 text-emerald-700 border-emerald-200 hover:bg-emerald-50"
+                                onClick={() => openEntryModal(product)}
+                              >
+                                <ArrowUpCircle className="w-3.5 h-3.5 mr-1" />
+                                Entrada
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                className="h-8 px-2.5 text-gray-700"
+                                onClick={() => openAdjustModal(product, "loss")}
+                              >
+                                <SlidersHorizontal className="w-3.5 h-3.5 mr-1" />
+                                Ajuste
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                className={`h-8 px-2.5 ${
+                                  (recipesByProduct.get(String(product.id))?.length || 0) > 0
+                                    ? "text-blue-700 border-blue-200 bg-blue-50/60 hover:bg-blue-50"
+                                    : "text-gray-700"
+                                }`}
+                                onClick={() => setRecipeModalProduct(product)}
+                                title="Definir insumos consumidos na venda deste produto"
+                              >
+                                <Layers className="w-3.5 h-3.5 mr-1" />
+                                {(recipesByProduct.get(String(product.id))?.length || 0) > 0
+                                  ? `Ficha (${recipesByProduct.get(String(product.id)).length})`
+                                  : "Ficha"}
+                              </Button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        <TabsContent value="movements">
+          <Card>
+            <CardContent className="p-0 overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead className="bg-gray-50 border-b text-gray-600 text-xs uppercase">
+                  <tr>
+                    <th className="text-left px-4 py-3 font-semibold">Data</th>
+                    <th className="text-left px-3 py-3 font-semibold">Tipo</th>
+                    <th className="text-left px-3 py-3 font-semibold">Produto</th>
+                    <th className="text-right px-3 py-3 font-semibold">Quantidade</th>
+                    <th className="text-right px-3 py-3 font-semibold">Custo Unit.</th>
+                    <th className="text-right px-3 py-3 font-semibold">Total</th>
+                    <th className="text-left px-4 py-3 font-semibold">Observação</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y">
+                  {movements.length === 0 ? (
+                    <tr>
+                      <td colSpan={7} className="text-center py-10 text-gray-500">
+                        Nenhuma movimentação registrada ainda.
+                      </td>
+                    </tr>
+                  ) : (
+                    movements.map((mov) => {
+                      const prod = productMap.get(String(mov.product_id));
+                      const badge = MOVEMENT_BADGE[mov.movement_type] || MOVEMENT_BADGE.adjustment;
+                      const isPositive = mov.quantity > 0;
+
+                      return (
+                        <tr key={mov.id} className="hover:bg-gray-50/70">
+                          <td className="px-4 py-3 text-xs text-gray-500 whitespace-nowrap">
+                            {formatDateTime(mov.created_at)}
+                          </td>
+                          <td className="px-3 py-3">
+                            <Badge variant="outline" className={badge.className}>
+                              {badge.label}
+                            </Badge>
+                          </td>
+                          <td className="px-3 py-3 font-medium text-gray-900">
+                            {prod?.name || `Produto #${mov.product_id}`}
+                          </td>
+                          <td
+                            className={`px-3 py-3 text-right font-semibold whitespace-nowrap ${
+                              isPositive ? "text-emerald-700" : "text-red-600"
+                            }`}
+                          >
+                            {isPositive ? "+" : ""}
+                            {formatQty(mov.quantity, prod?.unit || "UN")}
+                          </td>
+                          <td className="px-3 py-3 text-right text-gray-600">
+                            {mov.unit_cost > 0 ? formatMoney(mov.unit_cost) : "-"}
+                          </td>
+                          <td className="px-3 py-3 text-right text-gray-700 font-medium">
+                            {mov.total_cost > 0 ? formatMoney(mov.total_cost) : "-"}
+                          </td>
+                          <td className="px-4 py-3 text-xs text-gray-500 max-w-xs truncate">
+                            {mov.notes || mov.reference_type || "-"}
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </CardContent>
+          </Card>
+        </TabsContent>
+      </Tabs>
+
+      {/* Modal: Entrada de Estoque */}
+      <Dialog open={entryModalOpen} onOpenChange={setEntryModalOpen}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <ArrowUpCircle className="w-5 h-5 text-emerald-600" />
+              Registrar Entrada de Estoque
+            </DialogTitle>
+          </DialogHeader>
+
+          <form onSubmit={handleEntrySubmit} className="space-y-4">
+            <div className="space-y-1.5">
+              <Label>Produto</Label>
+              <select
+                className="w-full h-10 rounded-md border border-input bg-background px-3 py-2 text-sm"
+                value={entryForm.productId}
+                onChange={(e) => setEntryForm((prev) => ({ ...prev, productId: e.target.value }))}
+                required
+              >
+                <option value="">Selecione um produto...</option>
+                {products.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name} ({formatQty(p.stock_qty, p.unit)})
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="space-y-1.5">
+                <Label>Qtd. Comprada</Label>
+                <Input
+                  type="number"
+                  step="0.001"
+                  min="0.001"
+                  value={entryForm.quantity}
+                  onChange={(e) => setEntryForm((prev) => ({ ...prev, quantity: e.target.value }))}
+                  required
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <Label>Fator Conversão</Label>
+                <Input
+                  type="number"
+                  step="0.001"
+                  min="0.001"
+                  value={entryForm.conversionFactor}
+                  onChange={(e) => setEntryForm((prev) => ({ ...prev, conversionFactor: e.target.value }))}
+                  title="Ex.: 12 se você comprou 1 caixa com 12 unidades"
+                  required
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <Label>Custo (por qtd.)</Label>
+                <Input
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  placeholder="0,00"
+                  value={entryForm.unitCost}
+                  onChange={(e) => setEntryForm((prev) => ({ ...prev, unitCost: e.target.value }))}
+                />
+              </div>
+            </div>
+
+            <div className="rounded-lg bg-emerald-50 border border-emerald-200 p-3 text-xs text-emerald-900 space-y-1">
+              <div className="flex justify-between">
+                <span>Entrada efetiva no estoque:</span>
+                <strong>
+                  +{formatQty(entryPreview.effectiveQty, selectedEntryProduct?.unit || "UN")}
+                </strong>
+              </div>
+              <div className="flex justify-between">
+                <span>Custo unitário por {selectedEntryProduct?.unit || "UN"}:</span>
+                <strong>{formatMoney(entryPreview.effectiveUnitCost)}</strong>
+              </div>
+              <div className="flex justify-between">
+                <span>Total da compra:</span>
+                <strong>{formatMoney(entryPreview.totalCost)}</strong>
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label>Observação / Nota</Label>
+              <Input
+                placeholder="Ex.: Compra fornecedor, NF 1042..."
+                value={entryForm.notes}
+                onChange={(e) => setEntryForm((prev) => ({ ...prev, notes: e.target.value }))}
+              />
+            </div>
+
+            <div className="space-y-2.5 pt-1 border-t">
+              <label className="flex items-center justify-between text-sm cursor-pointer">
+                <span>Atualizar custo unitário (CMV) do produto</span>
+                <Switch
+                  checked={entryForm.updateCost}
+                  onCheckedChange={(checked) => setEntryForm((prev) => ({ ...prev, updateCost: checked }))}
+                />
+              </label>
+
+              <label className="flex items-center justify-between text-sm cursor-pointer">
+                <span>Lançar despesa no Financeiro</span>
+                <Switch
+                  checked={entryForm.createFinancialEntry}
+                  onCheckedChange={(checked) =>
+                    setEntryForm((prev) => ({ ...prev, createFinancialEntry: checked }))
+                  }
+                />
+              </label>
+
+              {entryForm.createFinancialEntry && (
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-2 bg-gray-50 p-3 rounded-lg border">
+                  <div className="space-y-1">
+                    <Label className="text-xs">Status</Label>
+                    <select
+                      className="w-full h-9 rounded-md border border-input bg-white px-2 text-xs"
+                      value={entryForm.financialStatus}
+                      onChange={(e) => setEntryForm((prev) => ({ ...prev, financialStatus: e.target.value }))}
+                    >
+                      <option value="paid">Pago agora</option>
+                      <option value="pending">A pagar (Pendente)</option>
+                    </select>
+                  </div>
+                  <div className="space-y-1">
+                    <Label className="text-xs">Conta</Label>
+                    <select
+                      className="w-full h-9 rounded-md border border-input bg-white px-2 text-xs"
+                      value={entryForm.accountCode}
+                      onChange={(e) => setEntryForm((prev) => ({ ...prev, accountCode: e.target.value }))}
+                    >
+                      <option value="bank">Banco / Pix</option>
+                      <option value="safe">Cofre</option>
+                      <option value="drawer">Gaveta</option>
+                    </select>
+                  </div>
+                  <div className="space-y-1">
+                    <Label className="text-xs">Vencimento</Label>
+                    <Input
+                      type="date"
+                      className="h-9 text-xs"
+                      value={entryForm.dueDate}
+                      onChange={(e) => setEntryForm((prev) => ({ ...prev, dueDate: e.target.value }))}
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setEntryModalOpen(false)}>
+                Cancelar
+              </Button>
+              <Button
+                type="submit"
+                className="bg-emerald-600 hover:bg-emerald-700 text-white"
+                disabled={entrySubmitting || !entryForm.productId}
+              >
+                {entrySubmitting ? "Salvando..." : "Confirmar Entrada"}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Modal: Perda / Ajuste de Saldo */}
+      <Dialog open={adjustModalOpen} onOpenChange={setAdjustModalOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <ArrowDownCircle className="w-5 h-5 text-amber-600" />
+              Perda ou Ajuste de Saldo
+            </DialogTitle>
+          </DialogHeader>
+
+          <form onSubmit={handleAdjustSubmit} className="space-y-4">
+            {selectedAdjustProduct && (
+              <div className="rounded-lg bg-gray-50 border p-3 text-sm">
+                <div className="font-semibold text-gray-900">{selectedAdjustProduct.name}</div>
+                <div className="text-xs text-gray-500 mt-0.5">
+                  Saldo atual: <strong>{formatQty(selectedAdjustProduct.stock_qty, selectedAdjustProduct.unit)}</strong>
+                </div>
+              </div>
+            )}
+
+            <div className="space-y-1.5">
+              <Label>Tipo de Movimentação</Label>
+              <select
+                className="w-full h-10 rounded-md border border-input bg-background px-3 py-2 text-sm"
+                value={adjustForm.mode}
+                onChange={(e) => setAdjustForm((prev) => ({ ...prev, mode: e.target.value }))}
+              >
+                <option value="loss">Registrar Perda / Quebra (Subtrair do saldo)</option>
+                <option value="set_balance">Ajuste de Balanço (Definir saldo exato)</option>
+              </select>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label>
+                {adjustForm.mode === "loss"
+                  ? `Quantidade perdida (${selectedAdjustProduct?.unit || "UN"})`
+                  : `Novo saldo contado (${selectedAdjustProduct?.unit || "UN"})`}
+              </Label>
+              <Input
+                type="number"
+                step="0.001"
+                min={adjustForm.mode === "loss" ? "0.001" : "0"}
+                value={adjustForm.quantity}
+                onChange={(e) => setAdjustForm((prev) => ({ ...prev, quantity: e.target.value }))}
+                required
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <Label>Motivo / Observação</Label>
+              <Input
+                placeholder="Ex.: Validade vencida, quebra na cozinha, balanço mensal..."
+                value={adjustForm.notes}
+                onChange={(e) => setAdjustForm((prev) => ({ ...prev, notes: e.target.value }))}
+              />
+            </div>
+
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setAdjustModalOpen(false)}>
+                Cancelar
+              </Button>
+              <Button type="submit" disabled={adjustSubmitting}>
+                {adjustSubmitting ? "Salvando..." : "Salvar Ajuste"}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      <NfeXmlImportModal
+        open={xmlModalOpen}
+        onOpenChange={setXmlModalOpen}
+        tenantId={activeTenantId}
+        products={products}
+        operatorName={user?.email || user?.name || "Admin"}
+        onSuccess={loadData}
+      />
+
+      <ProductRecipeModal
+        open={Boolean(recipeModalProduct)}
+        onOpenChange={(isOpen) => {
+          if (!isOpen) setRecipeModalProduct(null);
+        }}
+        tenantId={activeTenantId}
+        product={recipeModalProduct}
+        allProducts={products}
+        existingItems={
+          recipeModalProduct ? recipesByProduct.get(String(recipeModalProduct.id)) || [] : []
+        }
+        onSuccess={loadData}
+      />
+    </div>
+  );
+}
