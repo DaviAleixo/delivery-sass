@@ -55,6 +55,11 @@ export async function syncOfflineOutbox(tenantId = null) {
   let synced = 0;
 
   try {
+    const { data: { session } } = await supabase.auth.getSession();
+    if (!session?.user) {
+      return { synced: 0, remaining: (await getOfflineOutboxItems(tenantId)).length, needsAuth: true };
+    }
+
     const items = await getOfflineOutboxItems(tenantId);
     const pending = items.filter((it) => it.status === "pending" || it.status === "error");
 
@@ -141,13 +146,31 @@ export async function syncOfflineOutbox(tenantId = null) {
           error = retryRes.error;
         }
 
-        // 23505 = duplicate key (já sincronizado anteriormente — idempotente)
-        if (!error || error.code === "23505") {
+        // Se 23505 ocorreu por colisão de order_number (e não de id), gera novo order_number e re-tenta
+        const errMsg = `${error?.message || ""} ${error?.details || ""}`.toLowerCase();
+        if (error?.code === "23505" && targetTable === "orders" && errMsg.includes("order_number")) {
+          cleanPayload.order_number = Math.floor(100000 + Math.random() * 899999);
+          const retryNumRes = await supabase
+            .from(targetTable)
+            .insert([cleanPayload])
+            .select("id")
+            .single();
+          created = retryNumRes.data;
+          error = retryNumRes.error;
+        }
+
+        // 23505 na PK (id) = já sincronizado anteriormente — idempotente
+        const isDuplicateId =
+          error?.code === "23505" &&
+          (`${error?.message || ""} ${error?.details || ""}`.toLowerCase().includes("_pkey") ||
+            `${error?.message || ""} ${error?.details || ""}`.toLowerCase().includes("(id)="));
+
+        if (!error || isDuplicateId) {
           await removeOfflineOutboxItem(item.id);
           synced += 1;
-          if (typeof window !== "undefined" && targetTable === "orders") {
+          if (typeof window !== "undefined") {
             window.dispatchEvent(
-              new CustomEvent("db_event_orders", {
+              new CustomEvent(`db_event_${targetTable}`, {
                 detail: { type: "create", data: { ...item.payload, id: created?.id || item.id } },
               })
             );

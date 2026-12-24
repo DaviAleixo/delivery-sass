@@ -58,6 +58,37 @@ const PERSISTENT_CACHE_TABLES = new Set([
   "banners"
 ]);
 
+const QUEUEABLE_OFFLINE_TABLES = new Set([
+  "orders",
+  "shift_closings",
+  "coupons",
+  "customers",
+  "products",
+  "categories",
+]);
+
+async function mergePendingOutboxItems(collectionKey, items, tenantId) {
+  if (!QUEUEABLE_OFFLINE_TABLES.has(collectionKey)) return items;
+  try {
+    const outbox = await getOfflineOutboxItems(tenantId || getActiveTenantId());
+    const queued = outbox
+      .filter(
+        (entry) =>
+          (!entry.kind || entry.kind === "order_insert") &&
+          (entry.tableName || "orders") === collectionKey &&
+          entry.payload
+      )
+      .map((entry) => ({ ...entry.payload, _offlineQueued: true }));
+    if (queued.length === 0) return items;
+    const base = Array.isArray(items) ? items : [];
+    const seenIds = new Set(base.map((it) => String(it.id)));
+    const missing = queued.filter((q) => !seenIds.has(String(q.id)));
+    return missing.length > 0 ? [...missing, ...base] : base;
+  } catch {
+    return items;
+  }
+}
+
 // Tabelas elegíveis para espelhamento completo no IndexedDB (suporte offline)
 const OFFLINE_INDEXEDDB_TABLES = new Set([
   "settings",
@@ -601,6 +632,9 @@ export function createEntityModel(collectionKey, defaultData = []) {
                   if (!isVruum) data = [];
                 }
               }
+              if (QUEUEABLE_OFFLINE_TABLES.has(collectionKey)) {
+                data = await mergePendingOutboxItems(collectionKey, data, activeTenantId);
+              }
               memoryCache.set(cacheKey, { timestamp: Date.now(), data });
               setStoredLocalCache(collectionKey, data);
               setCollection(collectionKey, data);
@@ -621,19 +655,7 @@ export function createEntityModel(collectionKey, defaultData = []) {
         if (!Array.isArray(items) || items.length === 0) {
           items = getCollection(collectionKey, defaultData);
         }
-        if (collectionKey === "orders") {
-          const outbox = await getOfflineOutboxItems(getActiveTenantId());
-          const queuedOrders = outbox
-            .filter((entry) => (!entry.kind || entry.kind === "order_insert") && (!entry.tableName || entry.tableName === "orders") && entry.payload)
-            .map((entry) => ({ ...entry.payload, _offlineQueued: true }));
-          if (queuedOrders.length > 0) {
-            const seenIds = new Set(items.map((it) => String(it.id)));
-            const missing = queuedOrders.filter((qo) => !seenIds.has(String(qo.id)));
-            if (missing.length > 0) {
-              items = [...missing, ...items];
-            }
-          }
-        }
+        items = await mergePendingOutboxItems(collectionKey, items, getActiveTenantId());
         if (sort) items = sortItems(items, sort);
         if (limit && limit > 0) items = items.slice(0, limit);
         memoryCache.set(cacheKey, { timestamp: Date.now(), data: items });
@@ -748,6 +770,9 @@ export function createEntityModel(collectionKey, defaultData = []) {
                   if (!isVruum) data = [];
                 }
               }
+              if (QUEUEABLE_OFFLINE_TABLES.has(collectionKey)) {
+                data = await mergePendingOutboxItems(collectionKey, data, filterQuery.tenant_id || activeTenantId);
+              }
               memoryCache.set(cacheKey, { timestamp: Date.now(), data });
               return data;
             }
@@ -763,19 +788,7 @@ export function createEntityModel(collectionKey, defaultData = []) {
         if (!Array.isArray(items) || items.length === 0) {
           items = getCollection(collectionKey, defaultData);
         }
-        if (collectionKey === "orders") {
-          const outbox = await getOfflineOutboxItems(getActiveTenantId());
-          const queuedOrders = outbox
-            .filter((entry) => (!entry.kind || entry.kind === "order_insert") && (!entry.tableName || entry.tableName === "orders") && entry.payload)
-            .map((entry) => ({ ...entry.payload, _offlineQueued: true }));
-          if (queuedOrders.length > 0) {
-            const seenIds = new Set(items.map((it) => String(it.id)));
-            const missing = queuedOrders.filter((qo) => !seenIds.has(String(qo.id)));
-            if (missing.length > 0) {
-              items = [...missing, ...items];
-            }
-          }
-        }
+        items = await mergePendingOutboxItems(collectionKey, items, getActiveTenantId());
         items = items.filter((item) => matchQuery(item, query));
         if (sort) items = sortItems(items, sort);
         if (limit && limit > 0) items = items.slice(0, limit);
@@ -852,7 +865,7 @@ export function createEntityModel(collectionKey, defaultData = []) {
 
       let queuedOffline = false;
       const isOfflineNow = typeof navigator !== "undefined" && navigator.onLine === false;
-      const isQueueableTable = collectionKey === "orders" || collectionKey === "shift_closings";
+      const isQueueableTable = QUEUEABLE_OFFLINE_TABLES.has(collectionKey);
 
       if (isQueueableTable && isOfflineNow) {
         await enqueueOfflineOrder(newItem, {
