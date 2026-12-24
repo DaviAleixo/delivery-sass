@@ -33,7 +33,7 @@ function resolveIconPath() {
   if (app.isPackaged) {
     return path.join(process.resourcesPath, "icon.png");
   }
-  return path.join(__dirname, "..", "public", "icons", "icon-512x512.png");
+  return path.join(__dirname, "..", "public", "imgs", "mascote.png");
 }
 
 function startSpooler() {
@@ -96,6 +96,17 @@ function createWindow() {
   });
 
   mainWindow.loadURL(resolveAppUrl());
+
+  mainWindow.webContents.on("did-fail-load", (_event, errorCode, _errorDesc, validatedURL) => {
+    // Se falhar apenas por estar offline no primeiro acesso (antes do cache offline), mostra tela amigável
+    if (errorCode === -106 || errorCode === -105) {
+      const targetUrl = JSON.stringify(validatedURL || resolveAppUrl());
+      mainWindow.loadURL(
+        "data:text/html;charset=utf-8," +
+          encodeURIComponent(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>PedeMuleke</title><style>body{margin:0;font-family:system-ui,-apple-system,sans-serif;background:#001222;color:#fff;display:flex;align-items:center;justify-content:center;height:100vh;text-align:center;padding:24px}h2{margin:0 0 8px}p{color:#94a3b8;max-width:420px;line-height:1.5;margin:0 0 20px}button{background:#00d16a;color:#001222;border:0;padding:12px 22px;border-radius:8px;font-weight:700;cursor:pointer;font-size:14px}</style></head><body><div><h2>Sem conexão no primeiro acesso</h2><p>Conecte-se à internet na primeira vez para carregar os dados da sua loja. Depois disso, o PDV e as Mesas funcionam normalmente mesmo offline.</p><button onclick="location.href=${targetUrl}">Tentar novamente</button></div></body></html>`)
+      );
+    }
+  });
 
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
     if (url.startsWith("http://") || url.startsWith("https://")) {

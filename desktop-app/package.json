@@ -31,7 +31,7 @@
         ]
       },
       {
-        "from": "../public/icons/icon-512x512.png",
+        "from": "../public/imgs/mascote.png",
         "to": "icon.png"
       }
     ],
@@ -45,7 +45,7 @@
           ]
         }
       ],
-      "icon": "../public/icons/icon-512x512.png"
+      "icon": "../public/imgs/mascote.png"
     },
     "nsis": {
       "oneClick": true,
