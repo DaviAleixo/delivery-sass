@@ -269,26 +269,7 @@ export default function MenuPage() {
       const currentTenantId = tenant?.id || tenantId;
       if (!currentTenantId) return;
 
-      if (isDemoStore) {
-        const subtotal = stampedItems.reduce(
-          (acc, it) => acc + Number(it.total_price ?? it.price ?? 0) * Number(it.quantity ?? 1),
-          0
-        );
-        const demoDiscount = Number(orderData.discount_amount || 0);
-        createdOrder = {
-          ...orderData,
-          id: deterministicOrderId || `demo-order-${Date.now()}`,
-          order_number: Math.floor(100 + Math.random() * 899),
-          tenant_id: activeTenantId,
-          order_type: resolvedOrderType,
-          table_number: effectiveTableNumber,
-          items: stampedItems,
-          total_amount: Math.max(0, subtotal - demoDiscount),
-          status: "confirmado",
-          payment_status: "pending_delivery",
-          is_demo: true,
-        };
-      } else if (isSupabaseConfigured() && supabase) {
+      if (isSupabaseConfigured() && supabase) {
         const tokenEntries = JSON.parse(localStorage.getItem("vrumburguer_recent_orders_tokens") || "[]");
         if (!Array.isArray(tokenEntries) || tokenEntries.length === 0) {
           setRecentOrders([]);
@@ -325,26 +306,7 @@ export default function MenuPage() {
         return;
       }
 
-      if (isDemoStore) {
-        const subtotal = stampedItems.reduce(
-          (acc, it) => acc + Number(it.total_price ?? it.price ?? 0) * Number(it.quantity ?? 1),
-          0
-        );
-        const demoDiscount = Number(orderData.discount_amount || 0);
-        createdOrder = {
-          ...orderData,
-          id: deterministicOrderId || `demo-order-${Date.now()}`,
-          order_number: Math.floor(100 + Math.random() * 899),
-          tenant_id: activeTenantId,
-          order_type: resolvedOrderType,
-          table_number: effectiveTableNumber,
-          items: stampedItems,
-          total_amount: Math.max(0, subtotal - demoDiscount),
-          status: "confirmado",
-          payment_status: "pending_delivery",
-          is_demo: true,
-        };
-      } else if (isSupabaseConfigured() && supabase) {
+      if (isSupabaseConfigured() && supabase) {
         const currentTenantId = tenant?.id || tenantId;
         if (!currentTenantId) {
           setActiveGuestOrder(null);
@@ -431,26 +393,7 @@ export default function MenuPage() {
       const pathSlug = segments.length > 0 && !RESERVED.includes(segments[0].toLowerCase()) ? segments[0].toLowerCase() : null;
 
       let currentTenant = tenant;
-      if (isDemoStore) {
-        const subtotal = stampedItems.reduce(
-          (acc, it) => acc + Number(it.total_price ?? it.price ?? 0) * Number(it.quantity ?? 1),
-          0
-        );
-        const demoDiscount = Number(orderData.discount_amount || 0);
-        createdOrder = {
-          ...orderData,
-          id: deterministicOrderId || `demo-order-${Date.now()}`,
-          order_number: Math.floor(100 + Math.random() * 899),
-          tenant_id: activeTenantId,
-          order_type: resolvedOrderType,
-          table_number: effectiveTableNumber,
-          items: stampedItems,
-          total_amount: Math.max(0, subtotal - demoDiscount),
-          status: "confirmado",
-          payment_status: "pending_delivery",
-          is_demo: true,
-        };
-      } else if (isSupabaseConfigured() && supabase) {
+      if (isSupabaseConfigured() && supabase) {
         try {
           let tenantQuery = supabase.from("tenants").select("*");
           if (pathSlug === "vrumm" || pathSlug === "vruum-burguer") {
