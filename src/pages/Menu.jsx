@@ -1374,7 +1374,8 @@ export default function MenuPage() {
                 {!urlMesa && (
                   <UserProfileSheet 
                     open={isUserProfileOpen} 
-                    onOpenChange={setIsUserProfileOpen} 
+                    onOpenChange={setIsUserProfileOpen}
+                    isDemo={isDemoStore} 
                     tenantId={
                       cart?.[0]?.tenant_id ||
                       products?.[0]?.tenant_id ||

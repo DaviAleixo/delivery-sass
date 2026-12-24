@@ -273,7 +273,7 @@ function AddressForm({ address, onSave, onCancel, dark = false }) {
   );
 }
 
-export default function UserProfileSheet({ dark = false, trigger, open, onOpenChange, tenantId: propTenantId }) {
+export default function UserProfileSheet({ dark = false, trigger, open, onOpenChange, tenantId: propTenantId, isDemo = false }) {
   const { tenant } = useTenant();
   const activeTenantId = propTenantId || tenant?.id || getActiveTenantId();
   const [user, setUser] = useState(null);
@@ -1271,6 +1271,30 @@ export default function UserProfileSheet({ dark = false, trigger, open, onOpenCh
                 <LogOut className="w-4 h-4" />
                 <span>Sair da Conta</span>
               </Button>
+            </div>
+          ) : isDemo ? (
+            <div className="space-y-4 text-center py-4">
+              <div className={`w-12 h-12 rounded-xl flex items-center justify-center mx-auto border ${
+                dark
+                  ? "bg-stone-800 border-stone-700 text-emerald-400"
+                  : "bg-emerald-50 border-emerald-200 text-emerald-700"
+              }`}>
+                <Sparkles className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className={`font-bold text-lg tracking-tight ${dark ? "text-white" : "text-stone-900"}`}>
+                  Modo Demonstração
+                </h3>
+                <p className={`text-xs mt-1.5 leading-relaxed max-w-[290px] mx-auto ${dark ? "text-stone-400" : "text-stone-500"}`}>
+                  O acesso de cliente via SMS fica desativado nesta loja modelo. Crie sua loja grátis para testar o login, cashback e histórico de pedidos com seus clientes.
+                </p>
+              </div>
+              <a
+                href="/login?signup=1"
+                className="w-full h-11 rounded-xl bg-[#00d16a] hover:bg-[#00e274] text-[#001222] font-bold text-sm inline-flex items-center justify-center transition-colors"
+              >
+                Criar minha loja grátis
+              </a>
             </div>
           ) : (
             /* Formulário de Autenticação Executivo via SMS OTP */
