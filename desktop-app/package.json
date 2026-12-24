@@ -10,6 +10,7 @@
   "build": {
     "appId": "com.pedemuleke.desktop",
     "productName": "PedeMuleke",
+    "afterPack": "./scripts/set-icon.js",
     "directories": {
       "output": "dist-electron"
     },
@@ -45,11 +46,13 @@
           ]
         }
       ],
-      "icon": "../public/imgs/mascote.png"
+      "icon": "build/icon.ico"
     },
     "nsis": {
       "oneClick": true,
       "perMachine": false,
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico",
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
       "shortcutName": "PedeMuleke",
@@ -58,6 +61,7 @@
   },
   "devDependencies": {
     "electron": "^33.2.0",
-    "electron-builder": "^25.1.8"
+    "electron-builder": "^25.1.8",
+    "rcedit": "^5.0.2"
   }
 }
