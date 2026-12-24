@@ -758,6 +758,20 @@ export default function OrderModal({
       }
     }
 
+    if (!isDemo && coupon.first_order_only && isSupabaseConfigured() && supabase && couponTenantId) {
+      try {
+        const { data: isFirstOrder, error: firstErr } = await supabase.rpc("check_customer_first_order", {
+          p_tenant_id: couponTenantId,
+          p_phone: cleanPhone || null,
+          p_email: activeUser?.email || null,
+        });
+        if (!firstErr && isFirstOrder === false) {
+          setCouponError("Este cupom é válido apenas para a primeira compra na loja.");
+          return;
+        }
+      } catch {}
+    }
+
     const totalWithDelivery = orderType === 'delivery' ? subtotal + deliveryFee : subtotal;
     if (coupon.min_order_value > totalWithDelivery) {
       setCouponError(`Pedido mínimo de R$ ${coupon.min_order_value.toFixed(2)} necessário.`);

@@ -70,6 +70,7 @@ export default function CouponsPage() {
     usage_limit: "",
     start_date: "",
     end_date: "",
+    first_order_only: false,
     active: true,
   });
 
@@ -114,6 +115,7 @@ export default function CouponsPage() {
         end_date: couponForm.end_date
           ? new Date(couponForm.end_date + "T23:59:59").toISOString()
           : null,
+        first_order_only: Boolean(couponForm.first_order_only),
       };
 
       if (editingCoupon) {
@@ -180,6 +182,7 @@ export default function CouponsPage() {
       usage_limit: "",
       start_date: "",
       end_date: "",
+      first_order_only: false,
       active: true,
     });
     setEditingCoupon(null);
@@ -203,6 +206,7 @@ export default function CouponsPage() {
       usage_limit: coupon.usage_limit ? coupon.usage_limit.toString() : "",
       start_date: coupon.start_date ? format(new Date(coupon.start_date), "yyyy-MM-dd") : "",
       end_date: coupon.end_date ? format(new Date(coupon.end_date), "yyyy-MM-dd") : "",
+      first_order_only: Boolean(coupon.first_order_only),
       active: coupon.active,
     });
     setEditingCoupon(coupon);
@@ -718,6 +722,21 @@ export default function CouponsPage() {
                         className="mt-1.5"
                       />
                     </div>
+                  </div>
+
+                  {/* Apenas 1ª Compra */}
+                  <div className="flex items-center justify-between pt-3 border-t border-stone-100">
+                    <div>
+                      <p className="font-semibold text-sm text-gray-800">Apenas na 1ª compra</p>
+                      <p className="text-xs text-gray-500">
+                        Válido somente para clientes que ainda não fizeram nenhum pedido nesta loja.
+                      </p>
+                    </div>
+                    <Switch
+                      checked={Boolean(couponForm.first_order_only)}
+                      onCheckedChange={(checked) => setCouponForm({ ...couponForm, first_order_only: checked })}
+                      className="data-[state=checked]:bg-[#047857]"
+                    />
                   </div>
 
                   {/* Ativo */}
