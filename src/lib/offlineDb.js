@@ -12,6 +12,27 @@ const STORE_OUTBOX = "offline_outbox";
 
 export const OUTBOX_CHANGED_EVENT = "pedemuleke_outbox_changed";
 
+const LOCAL_SQLITE_BASE = "http://127.0.0.1:9100";
+
+async function sqliteRequest(path, options = {}) {
+  if (typeof window === "undefined" || typeof fetch !== "function") return null;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 600);
+  try {
+    const res = await fetch(`${LOCAL_SQLITE_BASE}${path}`, {
+      ...options,
+      headers: { "Content-Type": "application/json", ...(options.headers || {}) },
+      signal: controller.signal,
+    });
+    if (!res.ok) return null;
+    return await res.json();
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 let dbPromise = null;
 
 function isIndexedDbAvailable() {
@@ -67,6 +88,11 @@ export async function saveOfflineCatalog(tenantId, collection, data) {
   const safeTenant = tenantId || "global";
   const cacheKey = `${safeTenant}:${collection}`;
 
+  sqliteRequest("/sqlite/catalog/save", {
+    method: "POST",
+    body: JSON.stringify({ tenantId: safeTenant, tableName: collection, items: data }),
+  }).catch(() => {});
+
   return new Promise((resolve) => {
     try {
       const tx = db.transaction(STORE_CATALOG, "readwrite");
@@ -94,7 +120,7 @@ export async function getOfflineCatalog(tenantId, collection) {
   const safeTenant = tenantId || "global";
   const cacheKey = `${safeTenant}:${collection}`;
 
-  return new Promise((resolve) => {
+  const idbData = await new Promise((resolve) => {
     try {
       const tx = db.transaction(STORE_CATALOG, "readonly");
       const store = tx.objectStore(STORE_CATALOG);
@@ -105,6 +131,16 @@ export async function getOfflineCatalog(tenantId, collection) {
       resolve(null);
     }
   });
+
+  if (Array.isArray(idbData) && idbData.length > 0) return idbData;
+
+  const sqliteRes = await sqliteRequest(
+    `/sqlite/catalog/get?tenantId=${encodeURIComponent(safeTenant)}&tableName=${encodeURIComponent(collection)}`
+  );
+  if (sqliteRes?.success && Array.isArray(sqliteRes.items)) {
+    return sqliteRes.items;
+  }
+  return idbData;
 }
 
 export async function enqueueOfflineOrder(orderPayload, meta = {}) {
@@ -123,6 +159,11 @@ export async function enqueueOfflineOrder(orderPayload, meta = {}) {
     created_at: new Date().toISOString(),
     ...meta,
   };
+
+  sqliteRequest("/sqlite/outbox/enqueue", {
+    method: "POST",
+    body: JSON.stringify(entry),
+  }).catch(() => {});
 
   return new Promise((resolve) => {
     try {
@@ -164,6 +205,14 @@ export async function enqueueOfflineRpc(rpcName, rpcParams, meta = {}) {
     ...meta,
   };
 
+  sqliteRequest("/sqlite/outbox/enqueue", {
+    method: "POST",
+    body: JSON.stringify({
+      ...entry,
+      payload: { rpcName: entry.rpcName, rpcParams: entry.rpcParams },
+    }),
+  }).catch(() => {});
+
   return new Promise((resolve) => {
     try {
       const tx = db.transaction(STORE_OUTBOX, "readwrite");
@@ -182,29 +231,48 @@ export async function enqueueOfflineRpc(rpcName, rpcParams, meta = {}) {
 
 export async function getOfflineOutboxItems(tenantId = null) {
   const db = await openOfflineDb();
-  if (!db) return [];
+  const idbItems = db
+    ? await new Promise((resolve) => {
+        try {
+          const tx = db.transaction(STORE_OUTBOX, "readonly");
+          const store = tx.objectStore(STORE_OUTBOX);
+          const req = store.getAll();
+          req.onsuccess = () => {
+            const all = Array.isArray(req.result) ? req.result : [];
+            const filtered = tenantId
+              ? all.filter((item) => item.tenant_id === tenantId)
+              : all;
+            filtered.sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)));
+            resolve(filtered);
+          };
+          req.onerror = () => resolve([]);
+        } catch {
+          resolve([]);
+        }
+      })
+    : [];
 
-  return new Promise((resolve) => {
-    try {
-      const tx = db.transaction(STORE_OUTBOX, "readonly");
-      const store = tx.objectStore(STORE_OUTBOX);
-      const req = store.getAll();
-      req.onsuccess = () => {
-        const all = Array.isArray(req.result) ? req.result : [];
-        const filtered = tenantId
-          ? all.filter((item) => item.tenant_id === tenantId)
-          : all;
-        filtered.sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)));
-        resolve(filtered);
-      };
-      req.onerror = () => resolve([]);
-    } catch {
-      resolve([]);
-    }
-  });
+  if (idbItems.length > 0) return idbItems;
+
+  const q = tenantId ? `?tenantId=${encodeURIComponent(tenantId)}` : "";
+  const sqliteRes = await sqliteRequest(`/sqlite/outbox/list${q}`);
+  if (sqliteRes?.success && Array.isArray(sqliteRes.items)) {
+    return sqliteRes.items.map((row) =>
+      row.kind === "rpc" && row.payload?.rpcName
+        ? { ...row, rpcName: row.payload.rpcName, rpcParams: row.payload.rpcParams }
+        : row
+    );
+  }
+  return idbItems;
 }
 
 export async function updateOfflineOutboxItem(id, patch) {
+  if (patch?.last_error) {
+    sqliteRequest("/sqlite/outbox/mark-failed", {
+      method: "POST",
+      body: JSON.stringify({ id: String(id), error: patch.last_error }),
+    }).catch(() => {});
+  }
   const db = await openOfflineDb();
   if (!db || !id) return false;
 
@@ -232,6 +300,12 @@ export async function updateOfflineOutboxItem(id, patch) {
 }
 
 export async function removeOfflineOutboxItem(id) {
+  if (id) {
+    sqliteRequest("/sqlite/outbox/mark-synced", {
+      method: "POST",
+      body: JSON.stringify({ id: String(id) }),
+    }).catch(() => {});
+  }
   const db = await openOfflineDb();
   if (!db || !id) return false;
 

@@ -47,6 +47,7 @@ function startSpooler() {
   const userDataDir = app.getPath("userData");
   const configFile = path.join(userDataDir, "spooler-config.json");
   const hubFile = path.join(userDataDir, "spooler-local-hub.json");
+  const sqliteFile = path.join(userDataDir, "pedemuleke.sqlite");
 
   spoolerProcess = spawn(process.execPath, [entry], {
     env: {
@@ -55,6 +56,7 @@ function startSpooler() {
       PORT: process.env.SPOOLER_PORT || "9100",
       SPOOLER_CONFIG_FILE: configFile,
       SPOOLER_HUB_FILE: hubFile,
+      SPOOLER_SQLITE_FILE: sqliteFile,
     },
     stdio: "ignore",
     windowsHide: true,

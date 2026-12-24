@@ -6,6 +6,7 @@ import { fileURLToPath } from "url";
 import { listWindowsPrinters, sendTextToPrinter } from "./printerService.js";
 import { formatOrderToThermalText } from "./ticketFormatter.js";
 import { createLocalHubStore } from "./localHubStore.js";
+import { createSqliteStore } from "./sqliteStore.js";
 
 const DEFAULT_SUPABASE_URL = "https://jqwtnzdsaivbjudvjhld.supabase.co";
 const DEFAULT_SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InplY3V3aWp1aXFzYW9lYWZvbnN2Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTE2MjUwMTMsImV4cCI6MjEwNzIwMTAxM30.MtFRYa2nlrIDWqVWHj2WVlIwjmpuj8d_O8Xv5TG_x3I";
@@ -25,7 +26,10 @@ try {
 const PORT = process.env.PORT || 9100;
 const CONFIG_FILE = process.env.SPOOLER_CONFIG_FILE || path.join(appDir, "spooler-config.json");
 const HUB_FILE = process.env.SPOOLER_HUB_FILE || path.join(path.dirname(CONFIG_FILE), "spooler-local-hub.json");
+const SQLITE_FILE = process.env.SPOOLER_SQLITE_FILE || path.join(path.dirname(CONFIG_FILE), "pedemuleke.sqlite");
 const localHubStore = createLocalHubStore(HUB_FILE);
+const sqliteStore = createSqliteStore(SQLITE_FILE);
+sqliteStore.init().catch((err) => console.warn("[SQLite] Falha ao inicializar:", err?.message));
 
 function loadConfig() {
   try {
@@ -329,6 +333,98 @@ const server = http.createServer(async (req, res) => {
       count: localHubStore.count(),
       orders: localHubStore.getAll().slice(-50).reverse(),
     });
+  }
+
+  // 1c. Rotas do Banco SQLite Local (Etapa 1 Offline-First)
+  if (req.method === "GET" && pathname === "/sqlite/status") {
+    try {
+      const tenantId = urlObj.searchParams.get("tenantId") || null;
+      const status = await sqliteStore.getStatus(tenantId);
+      return reply(200, { success: true, ...status });
+    } catch (err) {
+      return reply(500, { success: false, error: err?.message || "Erro SQLite" });
+    }
+  }
+
+  if (req.method === "GET" && pathname === "/sqlite/catalog/get") {
+    try {
+      const tenantId = urlObj.searchParams.get("tenantId");
+      const tableName = urlObj.searchParams.get("tableName");
+      const items = await sqliteStore.getCatalog(tenantId, tableName);
+      return reply(200, { success: true, items: Array.isArray(items) ? items : null });
+    } catch (err) {
+      return reply(500, { success: false, error: err?.message || "Erro ao ler catálogo SQLite" });
+    }
+  }
+
+  if (req.method === "POST" && pathname === "/sqlite/catalog/save") {
+    let body = "";
+    req.on("data", chunk => body += chunk);
+    req.on("end", async () => {
+      try {
+        const { tenantId, tableName, items } = JSON.parse(body || "{}");
+        await sqliteStore.saveCatalog(tenantId, tableName, items);
+        return reply(200, { success: true });
+      } catch (err) {
+        return reply(500, { success: false, error: err?.message || "Erro ao salvar catálogo SQLite" });
+      }
+    });
+    return;
+  }
+
+  if (req.method === "GET" && pathname === "/sqlite/outbox/list") {
+    try {
+      const tenantId = urlObj.searchParams.get("tenantId") || null;
+      const items = await sqliteStore.listOutbox(tenantId);
+      return reply(200, { success: true, items });
+    } catch (err) {
+      return reply(500, { success: false, error: err?.message || "Erro ao listar fila SQLite" });
+    }
+  }
+
+  if (req.method === "POST" && pathname === "/sqlite/outbox/enqueue") {
+    let body = "";
+    req.on("data", chunk => body += chunk);
+    req.on("end", async () => {
+      try {
+        const entry = JSON.parse(body || "{}");
+        await sqliteStore.enqueueOutbox(entry);
+        return reply(200, { success: true });
+      } catch (err) {
+        return reply(500, { success: false, error: err?.message || "Erro ao enfileirar no SQLite" });
+      }
+    });
+    return;
+  }
+
+  if (req.method === "POST" && pathname === "/sqlite/outbox/mark-synced") {
+    let body = "";
+    req.on("data", chunk => body += chunk);
+    req.on("end", async () => {
+      try {
+        const { id } = JSON.parse(body || "{}");
+        await sqliteStore.markOutboxSynced(id);
+        return reply(200, { success: true });
+      } catch (err) {
+        return reply(500, { success: false, error: err?.message || "Erro ao confirmar sync SQLite" });
+      }
+    });
+    return;
+  }
+
+  if (req.method === "POST" && pathname === "/sqlite/outbox/mark-failed") {
+    let body = "";
+    req.on("data", chunk => body += chunk);
+    req.on("end", async () => {
+      try {
+        const { id, error } = JSON.parse(body || "{}");
+        await sqliteStore.markOutboxFailed(id, error);
+        return reply(200, { success: true });
+      } catch (err) {
+        return reply(500, { success: false, error: err?.message || "Erro ao registrar falha SQLite" });
+      }
+    });
+    return;
   }
 
   // 1b. Rotas de Pareamento Autonomo na Nuvem (Etapa 2)

@@ -24,9 +24,10 @@
 - [ ] 💳 **Integração Pix Online via Pagar.me (StoneCo) (`Settings.jsx`, `PixOnlineModal.jsx`, Edge Functions)**:
   - [ ] Adicionar o **Pagar.me (StoneCo)** como opção de gateway de **Pix Online** nas configurações de pagamentos da loja (ao lado do Mercado Pago), permitindo gerar **QR Code / Copia e Cola** no cardápio digital e confirmar pedidos automaticamente via webhook.
 
-- [x] 🖥️ **Aplicativo Desktop Windows (.exe) com Spooler Embutido (`desktop-app/main.js`, `desktop-app/package.json`)**:
-  - [x] Criada a estrutura Electron + `electron-builder` em `desktop-app/` para abrir o painel em janela nativa, rodar o `desktop-spooler` embutido via `ELECTRON_RUN_AS_NODE=1` e manter ícone na bandeja do Windows (*System Tray*).
-  - [ ] Gerar o instalador (`cd desktop-app && npm install && npm run dist`) e subir `PedeMuleke-Setup-1.0.0.exe` para `downloads/` no Cloudflare R2.
+- [x] 🖥️ **Aplicativo Desktop Windows (.exe) com Spooler Embutido & SQLite Local — Etapa 1 (`desktop-app/`, `desktop-spooler/sqliteStore.js`, `src/lib/offlineDb.js`)**:
+  - [x] Criada a estrutura Electron + `electron-builder` em `desktop-app/` para abrir o painel em janela nativa, rodar o `desktop-spooler` embutido via `ELECTRON_RUN_AS_NODE=1` e manter ícone do mascote (`icon.ico`) embutido no `.exe` e na bandeja do Windows.
+  - [x] **SQLite Local (`sqliteStore.js` + `sql.js`)**: Criado banco SQLite local em `%APPDATA%\PedeMuleke\pedemuleke.sqlite` com tabelas `catalog_cache` e `offline_outbox`, rotas `/sqlite/*` no `desktop-spooler/server.js` e integração transparente em [offlineDb.js](file:///c:/Users/Davi/Projetos/PedeMuleke/src/lib/offlineDb.js).
+  - [ ] **Etapa 2 & 3 (Futuras)**: Modo "Caixa Mestre na Rede Local" (garçons no Wi-Fi interno sem internet) + `electron-updater` automático via R2 + upload do `PedeMuleke-Setup-1.0.0.exe` para `downloads/` no R2.
 
 - [ ] ⚡ **Happy Hour Automático & "Modo Dia de Chuva" (`Products`, `Menu.jsx`)**:
   - [ ] Regras programadas por dia/horário para alteração automática de preços/descontos (ex.: Chopp com valor promocional das 17h às 20h) e botão rápido de **"Movimento Baixo"** no painel para ativar oferta relâmpago em 1 clique.
