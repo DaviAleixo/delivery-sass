@@ -21,6 +21,9 @@
 - [ ] 💸 **Pagar & Dividir Conta da Mesa pelo QR Code via PIX (`Menu.jsx`, `Tables.jsx`, Mercado Pago)**:
   - [ ] Permitir que o cliente na mesa (`?mesa=X`) visualize a conta em tempo real, escolha pagar tudo, dividir por pessoa ou pagar apenas sua comanda individual via **PIX automático**, quitando/atualizando a mesa automaticamente no painel.
 
+- [ ] 💳 **Integração Pix Online via Pagar.me (StoneCo) (`Settings.jsx`, `PixOnlineModal.jsx`, Edge Functions)**:
+  - [ ] Adicionar o **Pagar.me (StoneCo)** como opção de gateway de **Pix Online** nas configurações de pagamentos da loja (ao lado do Mercado Pago), permitindo gerar **QR Code / Copia e Cola** no cardápio digital e confirmar pedidos automaticamente via webhook.
+
 - [ ] ⚡ **Happy Hour Automático & "Modo Dia de Chuva" (`Products`, `Menu.jsx`)**:
   - [ ] Regras programadas por dia/horário para alteração automática de preços/descontos (ex.: Chopp com valor promocional das 17h às 20h) e botão rápido de **"Movimento Baixo"** no painel para ativar oferta relâmpago em 1 clique.
 
@@ -50,10 +53,9 @@
   - [x] Adicionado o bloco **Backup & Restauração da Loja** no Drawer 360° do [[01 - 🗺️ Roadmap & Backlog|SuperAdmin.jsx]] via [TenantBackupSection.jsx](file:///c:/Users/Davi/Projetos/PedeMuleke/src/components/superadmin/TenantBackupSection.jsx) para exportar `.json` na hora ou subir qualquer `.json` por empresa (inclusive os gerados no R2) com validação de loja e opção de incluir pedidos/cashback.
   - [x] Criado também o script CLI [restore-company.js](file:///c:/Users/Davi/Projetos/PedeMuleke/scripts/restore-company.js) com modo `--dry-run` e `--apply` por `tenant_id`.
 
-- [ ] 🎟️ **Cupom Exclusivo de Primeira Compra na Loja (`Coupons`, `OrderModal.jsx`, `UserProfileSheet.jsx`, `create_public_order`)**:
-  - [ ] **Banco de Dados (`coupons`)**: Adicionar coluna booleana `first_order_only` (`BOOLEAN DEFAULT false`) na tabela `coupons` e atualizar a validação no servidor (`validate_coupon` / `create_public_order`) para checar se o cliente já possui pedidos anteriores não cancelados naquela loja (`orders` por `tenant_id` + telefone/usuário).
-  - [ ] **Regra Anti-Abuso**: Exigir cliente autenticado via WhatsApp (ou histórico vinculado ao telefone normalizado) para impedir uso repetido trocando apenas o nome no checkout.
-  - [ ] **Painel Admin & Cardápio**: Adicionar toggle _"Válido apenas na 1ª compra do cliente"_ no cadastro/edição de cupons e badge explicativa em [[01 - 🗺️ Roadmap & Backlog|couponDisplay.js]], [[01 - 🗺️ Roadmap & Backlog|UserProfileSheet.jsx]] e [[01 - 🗺️ Roadmap & Backlog|OrderModal.jsx]].
+- [x] 🎟️ **Cupom Exclusivo de Primeira Compra na Loja (`Coupons.jsx`, `OrderModal.jsx`, `storage.js`, `20261224_coupon_first_order_only.sql`)**:
+  - [x] **Banco de Dados (`coupons`)**: Adicionada coluna `first_order_only` (`BOOLEAN NOT NULL DEFAULT false`) e criada a RPC `check_customer_first_order(p_tenant_id, p_phone, p_email)` em Produção (`jqwtnzdsaivbjudvjhld`) e Homologação (`zecuwijuiqsaoeafonsv`).
+  - [x] **Painel Admin & Checkout**: Adicionado switch _"Apenas na 1ª compra"_ em [[01 - 🗺️ Roadmap & Backlog|Coupons.jsx]] e validação automática no [[01 - 🗺️ Roadmap & Backlog|OrderModal.jsx]] (exigindo cliente cadastrado via SMS nas lojas reais e liberado na loja `demo`).
 
 - [x] 🚀 **Auto-Cadastro de Lojas ("Crie sua Conta") com Confirmação por E-mail, 7 Dias Grátis & Auto-Checkout Asaas (`AdminLogin.jsx`, `Layout.jsx`, `admin-login/index.ts`, `asaas/index.ts`)**:
   - [x] Adicionado fluxo em 2 passos na tela de login ([[01 - 🗺️ Roadmap & Backlog|AdminLogin.jsx]]) para o empreendedor criar sua própria loja com código/link personalizado, WhatsApp, cidade, e-mail, senha e aceite dos Termos/Privacidade.
