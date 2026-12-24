@@ -1,4 +1,5 @@
 const { app, BrowserWindow, Tray, Menu, nativeImage, shell } = require("electron");
+const { autoUpdater } = require("electron-updater");
 const { spawn } = require("child_process");
 const path = require("path");
 const fs = require("fs");
@@ -187,6 +188,14 @@ if (!gotLock) {
     startSpooler();
     createWindow();
     createTray();
+
+    if (app.isPackaged) {
+      try {
+        autoUpdater.autoDownload = true;
+        autoUpdater.autoInstallOnAppQuit = true;
+        autoUpdater.checkForUpdatesAndNotify().catch(() => {});
+      } catch {}
+    }
   });
 
   app.on("before-quit", () => {

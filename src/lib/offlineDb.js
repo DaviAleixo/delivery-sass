@@ -12,14 +12,31 @@ const STORE_OUTBOX = "offline_outbox";
 
 export const OUTBOX_CHANGED_EVENT = "pedemuleke_outbox_changed";
 
-const LOCAL_SQLITE_BASE = "http://127.0.0.1:9100";
+const DEFAULT_LOCAL_HUB_BASE = "http://127.0.0.1:9100";
+const LAN_HUB_STORAGE_KEY = "pedemuleke_lan_hub_url";
+
+export function getLocalHubBaseUrl() {
+  if (typeof window === "undefined") return DEFAULT_LOCAL_HUB_BASE;
+  const saved = String(localStorage.getItem(LAN_HUB_STORAGE_KEY) || "").trim().replace(/\/+$/, "");
+  return saved || DEFAULT_LOCAL_HUB_BASE;
+}
+
+export function setLocalHubBaseUrl(url) {
+  if (typeof window === "undefined") return;
+  const clean = String(url || "").trim().replace(/\/+$/, "");
+  if (!clean || clean === DEFAULT_LOCAL_HUB_BASE) {
+    localStorage.removeItem(LAN_HUB_STORAGE_KEY);
+  } else {
+    localStorage.setItem(LAN_HUB_STORAGE_KEY, clean);
+  }
+}
 
 async function sqliteRequest(path, options = {}) {
   if (typeof window === "undefined" || typeof fetch !== "function") return null;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 600);
   try {
-    const res = await fetch(`${LOCAL_SQLITE_BASE}${path}`, {
+    const res = await fetch(`${getLocalHubBaseUrl()}${path}`, {
       ...options,
       headers: { "Content-Type": "application/json", ...(options.headers || {}) },
       signal: controller.signal,

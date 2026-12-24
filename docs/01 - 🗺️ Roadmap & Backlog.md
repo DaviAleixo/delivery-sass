@@ -28,7 +28,8 @@
   - [x] Criada a estrutura Electron + `electron-builder` em `desktop-app/` para abrir o painel em janela nativa, rodar o `desktop-spooler` embutido via `ELECTRON_RUN_AS_NODE=1` e manter ícone do mascote (`icon.ico`) embutido no `.exe` e na bandeja do Windows.
   - [x] **SQLite Local (`sqliteStore.js` + `sql.js`)**: Criado banco SQLite local em `%APPDATA%\PedeMuleke\pedemuleke.sqlite` com tabelas `catalog_cache` e `offline_outbox`, rotas `/sqlite/*` no `desktop-spooler/server.js` e integração transparente em [offlineDb.js](file:///c:/Users/Davi/Projetos/PedeMuleke/src/lib/offlineDb.js).
   - [x] **Etapa 2 — Pré-carregamento Offline (`offlinePreload.js`, `Layout.jsx`)**: Após o login da loja, pré-carrega em segundo plano os chunks (`PDV`, `Tables`, `Orders`, `KDS`, `CashManagement`, `Products`) no `sw.js` e aquece o catálogo/mesas no IndexedDB + SQLite local.
-  - [ ] **Etapa 3 (Futura)**: Modo "Caixa Mestre na Rede Local" (garçons no Wi-Fi interno sem internet) + `electron-updater` automático via R2 + upload do `PedeMuleke-Setup-1.0.0.exe` para `downloads/` no R2.
+  - [x] **Etapa 3 — Rede Local do Salão & Auto-Update (`desktop-spooler/server.js`, `SpoolerManagerModal.jsx`, `electron-updater`)**: Spooler liberado na rede local (`0.0.0.0:9100` + `/network/info`), conector de IP do Caixa Mestre no [[01 - 🗺️ Roadmap & Backlog|SpoolerManagerModal.jsx]] para tablets de garçons no Wi-Fi sem internet, e `electron-updater` configurado para `downloads/` no Cloudflare R2.
+  - [ ] Subir `PedeMuleke-Setup-1.0.0.exe` e `latest.yml` gerados em `desktop-app/dist-electron/` para `downloads/` no Cloudflare R2.
 
 - [ ] ⚡ **Happy Hour Automático & "Modo Dia de Chuva" (`Products`, `Menu.jsx`)**:
   - [ ] Regras programadas por dia/horário para alteração automática de preços/descontos (ex.: Chopp com valor promocional das 17h às 20h) e botão rápido de **"Movimento Baixo"** no painel para ativar oferta relâmpago em 1 clique.

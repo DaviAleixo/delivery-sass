@@ -1,5 +1,6 @@
 import http from "http";
 import fs from "fs";
+import os from "os";
 import path from "path";
 import readline from "readline";
 import { fileURLToPath } from "url";
@@ -332,6 +333,29 @@ const server = http.createServer(async (req, res) => {
       success: true,
       count: localHubStore.count(),
       orders: localHubStore.getAll().slice(-50).reverse(),
+    });
+  }
+
+  if (req.method === "GET" && pathname === "/network/info") {
+    const interfaces = os.networkInterfaces();
+    const addresses = [];
+    for (const [ifaceName, list] of Object.entries(interfaces || {})) {
+      for (const info of list || []) {
+        if (info.family === "IPv4" && !info.internal) {
+          addresses.push({
+            interface: ifaceName,
+            ip: info.address,
+            url: `http://${info.address}:${PORT}`,
+          });
+        }
+      }
+    }
+    return reply(200, {
+      success: true,
+      port: Number(PORT),
+      localUrl: `http://127.0.0.1:${PORT}`,
+      lanAddresses: addresses,
+      primaryLanUrl: addresses[0]?.url || null,
     });
   }
 
@@ -696,7 +720,7 @@ server.on("error", (err) => {
   }
 });
 
-server.listen(PORT, "127.0.0.1", async () => {
+server.listen(PORT, "0.0.0.0", async () => {
   console.log("");
   console.log("===============================================================");
   console.log("   🟢 PEDEMULEKE SPOOLER v2.0 - IMPRESSAO AUTOMATICA           ");
