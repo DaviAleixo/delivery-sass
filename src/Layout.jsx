@@ -14,6 +14,7 @@ import { Button } from "@/components/ui/button";
 import PrinterNavbarControl from "@/components/admin/PrinterNavbarControl";
 import FirstLoginContractModal from "@/components/admin/FirstLoginContractModal";
 import OfflineSyncBanner from "@/components/admin/OfflineSyncBanner";
+import { scheduleOfflinePreload } from "@/lib/offlinePreload";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -178,6 +179,12 @@ export default function Layout({ children, currentPageName }) {
     loadSettings();
     setIsCheckingAuth(false);
   }, [location.pathname, currentPageName]);
+
+  React.useEffect(() => {
+    if (!isPublicPage && isAdminAuthenticated && user?.tenant_id && user?.role !== "super_admin") {
+      scheduleOfflinePreload(user.tenant_id);
+    }
+  }, [isPublicPage, isAdminAuthenticated, user?.tenant_id, user?.role]);
 
   const pathSegments = location.pathname.split("/").filter(Boolean);
   const RESERVED_LIST = new Set(["menu", "dashboard", "orders", "pedidos", "pdv", "kds", "deliverydrivers", "clients", "products", "categories", "banners", "coupons", "complements", "reports", "settings", "superadmin", "adminlogin", "login", "myorders", "printorder", "home", "api"]);
