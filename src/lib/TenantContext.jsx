@@ -93,6 +93,22 @@ export function TenantProvider({ children }) {
 
         let { data, error } = await query.maybeSingle();
 
+        // Se o usuário estiver logado em outra loja, a RLS de `tenants` oculta lojas terceiras (ex: /demo/menu);
+        // nesse caso faz fallback para a view pública `tenants_public`.
+        if ((!data || error) && sourceTable === "tenants") {
+          let pubQuery = supabase.from("tenants_public").select("*");
+          if (slugToSearch === "vrumm" || slugToSearch === "vruum-burguer") {
+            pubQuery = pubQuery.or("slug.eq.vruum-burguer,slug.eq.vrumm,id.eq.a0000000-0000-0000-0000-000000000001");
+          } else {
+            pubQuery = pubQuery.eq("slug", slugToSearch);
+          }
+          const pubRes = await pubQuery.maybeSingle();
+          if (!pubRes.error && pubRes.data) {
+            data = pubRes.data;
+            error = null;
+          }
+        }
+
         if (!error && data) {
           setTenant(data);
           setTenantNotFound(false);
