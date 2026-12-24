@@ -17,6 +17,14 @@ export function lazyWithRetry(importer) {
         // Só recarrega automaticamente se não recarregou nos últimos 15 segundos
         if (!lastReload || now - lastReload > 15000) {
           sessionStorage.setItem(RELOAD_STORAGE_KEY, String(now));
+          try {
+            if ("caches" in window) {
+              const keys = await caches.keys();
+              await Promise.all(
+                keys.filter((k) => k.startsWith("pedemuleke-admin-")).map((k) => caches.delete(k))
+              );
+            }
+          } catch {}
           window.location.reload();
           return new Promise(() => {});
         }
