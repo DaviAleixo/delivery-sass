@@ -38,6 +38,9 @@ base44/.app.jsonc
 supabase/.temp
 
 # Backups & Binaries
+desktop-app/dist-electron
+desktop-app/*.exe
+desktop-app/*.zip
 backups/
 *.sql.gz
 public/*.zip

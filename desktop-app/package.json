@@ -1,0 +1,62 @@
+{
+  "name": "pedemuleke-desktop",
+  "version": "1.0.0",
+  "description": "Aplicativo Desktop PedeMuleke (Painel Admin + Impressão Térmica Integrada)",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win nsis"
+  },
+  "build": {
+    "appId": "com.pedemuleke.desktop",
+    "productName": "PedeMuleke",
+    "directories": {
+      "output": "dist-electron"
+    },
+    "files": [
+      "main.js",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "../desktop-spooler",
+        "to": "spooler",
+        "filter": [
+          "**/*",
+          "!node_modules/**",
+          "!*.exe",
+          "!*.zip",
+          "!spooler-config.json",
+          "!spooler-local-hub.json"
+        ]
+      },
+      {
+        "from": "../public/icons/icon-512x512.png",
+        "to": "icon.png"
+      }
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "../public/icons/icon-512x512.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "PedeMuleke",
+      "artifactName": "PedeMuleke-Setup-${version}.${ext}"
+    }
+  },
+  "devDependencies": {
+    "electron": "^33.2.0",
+    "electron-builder": "^25.1.8"
+  }
+}
