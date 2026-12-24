@@ -74,6 +74,7 @@ export default function MenuPage() {
   const segments = typeof window !== "undefined" ? window.location.pathname.split("/").filter(Boolean) : [];
   const RESERVED_SEGMENTS = ["menu", "dashboard", "orders", "pdv", "adminlogin", "login", "superadmin"];
   const routeSlug = segments.length > 0 && !RESERVED_SEGMENTS.includes(segments[0].toLowerCase()) ? segments[0].toLowerCase() : null;
+  const isDemoStore = routeSlug === "demo" || String(tenant?.slug || "").toLowerCase() === "demo";
   const isVruumRoute = !routeSlug || routeSlug === "vrumm" || routeSlug === "vruum-burguer";
 
   const resolvedInitialStoreName = tenant?.name
@@ -268,7 +269,26 @@ export default function MenuPage() {
       const currentTenantId = tenant?.id || tenantId;
       if (!currentTenantId) return;
 
-      if (isSupabaseConfigured() && supabase) {
+      if (isDemoStore) {
+        const subtotal = stampedItems.reduce(
+          (acc, it) => acc + Number(it.total_price ?? it.price ?? 0) * Number(it.quantity ?? 1),
+          0
+        );
+        const demoDiscount = Number(orderData.discount_amount || 0);
+        createdOrder = {
+          ...orderData,
+          id: deterministicOrderId || `demo-order-${Date.now()}`,
+          order_number: Math.floor(100 + Math.random() * 899),
+          tenant_id: activeTenantId,
+          order_type: resolvedOrderType,
+          table_number: effectiveTableNumber,
+          items: stampedItems,
+          total_amount: Math.max(0, subtotal - demoDiscount),
+          status: "confirmado",
+          payment_status: "pending_delivery",
+          is_demo: true,
+        };
+      } else if (isSupabaseConfigured() && supabase) {
         const tokenEntries = JSON.parse(localStorage.getItem("vrumburguer_recent_orders_tokens") || "[]");
         if (!Array.isArray(tokenEntries) || tokenEntries.length === 0) {
           setRecentOrders([]);
@@ -305,7 +325,26 @@ export default function MenuPage() {
         return;
       }
 
-      if (isSupabaseConfigured() && supabase) {
+      if (isDemoStore) {
+        const subtotal = stampedItems.reduce(
+          (acc, it) => acc + Number(it.total_price ?? it.price ?? 0) * Number(it.quantity ?? 1),
+          0
+        );
+        const demoDiscount = Number(orderData.discount_amount || 0);
+        createdOrder = {
+          ...orderData,
+          id: deterministicOrderId || `demo-order-${Date.now()}`,
+          order_number: Math.floor(100 + Math.random() * 899),
+          tenant_id: activeTenantId,
+          order_type: resolvedOrderType,
+          table_number: effectiveTableNumber,
+          items: stampedItems,
+          total_amount: Math.max(0, subtotal - demoDiscount),
+          status: "confirmado",
+          payment_status: "pending_delivery",
+          is_demo: true,
+        };
+      } else if (isSupabaseConfigured() && supabase) {
         const currentTenantId = tenant?.id || tenantId;
         if (!currentTenantId) {
           setActiveGuestOrder(null);
@@ -392,7 +431,26 @@ export default function MenuPage() {
       const pathSlug = segments.length > 0 && !RESERVED.includes(segments[0].toLowerCase()) ? segments[0].toLowerCase() : null;
 
       let currentTenant = tenant;
-      if (isSupabaseConfigured() && supabase) {
+      if (isDemoStore) {
+        const subtotal = stampedItems.reduce(
+          (acc, it) => acc + Number(it.total_price ?? it.price ?? 0) * Number(it.quantity ?? 1),
+          0
+        );
+        const demoDiscount = Number(orderData.discount_amount || 0);
+        createdOrder = {
+          ...orderData,
+          id: deterministicOrderId || `demo-order-${Date.now()}`,
+          order_number: Math.floor(100 + Math.random() * 899),
+          tenant_id: activeTenantId,
+          order_type: resolvedOrderType,
+          table_number: effectiveTableNumber,
+          items: stampedItems,
+          total_amount: Math.max(0, subtotal - demoDiscount),
+          status: "confirmado",
+          payment_status: "pending_delivery",
+          is_demo: true,
+        };
+      } else if (isSupabaseConfigured() && supabase) {
         try {
           let tenantQuery = supabase.from("tenants").select("*");
           if (pathSlug === "vrumm" || pathSlug === "vruum-burguer") {
@@ -793,7 +851,26 @@ export default function MenuPage() {
       const resolvedOrderType = isTableOrder ? "dine_in" : (orderData.order_type || "delivery");
       let createdOrder = null;
 
-      if (isSupabaseConfigured() && supabase) {
+      if (isDemoStore) {
+        const subtotal = stampedItems.reduce(
+          (acc, it) => acc + Number(it.total_price ?? it.price ?? 0) * Number(it.quantity ?? 1),
+          0
+        );
+        const demoDiscount = Number(orderData.discount_amount || 0);
+        createdOrder = {
+          ...orderData,
+          id: deterministicOrderId || `demo-order-${Date.now()}`,
+          order_number: Math.floor(100 + Math.random() * 899),
+          tenant_id: activeTenantId,
+          order_type: resolvedOrderType,
+          table_number: effectiveTableNumber,
+          items: stampedItems,
+          total_amount: Math.max(0, subtotal - demoDiscount),
+          status: "confirmado",
+          payment_status: "pending_delivery",
+          is_demo: true,
+        };
+      } else if (isSupabaseConfigured() && supabase) {
         const { data: rpcOrder, error: rpcOrderErr } = await supabase.rpc("create_public_order", {
           p_tenant_id: activeTenantId,
           p_customer_name: orderData.customer_name || (isTableOrder ? `Mesa ${effectiveTableNumber}` : "Cliente"),
@@ -1240,7 +1317,30 @@ export default function MenuPage() {
   const hasBanners = Boolean(banners && banners.length > 0);
 
   return (
-    <div className="min-h-screen bg-white text-[#171717] selection:bg-[#047857] selection:text-white">
+    <div
+      className="min-h-screen bg-white text-[#171717] selection:bg-[#047857] selection:text-white"
+      style={{ fontFamily: "'Adyen', Helvetica, Arial, sans-serif" }}
+    >
+      {isDemoStore && (
+        <div className="w-full bg-[#001222] text-white border-b border-emerald-500/30 px-3 py-2 text-xs sm:text-sm">
+          <div className="container mx-auto max-w-6xl flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="inline-flex items-center rounded-full bg-[#00d16a]/15 border border-[#00d16a]/40 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-[#00d16a] shrink-0">
+                Modo Demonstração
+              </span>
+              <span className="truncate text-slate-200">
+                Teste pedidos à vontade — use o cupom <strong className="text-white">DEMO10</strong> para 10% OFF.
+              </span>
+            </div>
+            <Link
+              to="/login?signup=1"
+              className="inline-flex items-center rounded-md bg-[#00d16a] px-3 py-1 text-xs font-semibold text-[#001222] hover:bg-[#00e274] transition-colors shrink-0"
+            >
+              Criar minha loja grátis
+            </Link>
+          </div>
+        </div>
+      )}
       {/* Header Clean Retail com Barra Superior e Navbar com base reta */}
       <header ref={headerRef} className="sticky top-0 z-40 bg-white transition-all">
         {/* Barra Superior Dinâmica (Verde escuro #044e3a quando Aberto) - Oculta quando acessado via QR Code de Mesa */}

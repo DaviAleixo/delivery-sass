@@ -660,7 +660,10 @@ export default function AdminLoginPage() {
   };
 
   return (
-    <div className="relative min-h-screen overflow-hidden bg-[#f8faf9] flex flex-col items-center justify-center p-5 sm:p-6 md:p-10">
+    <div
+      className="relative min-h-screen overflow-hidden bg-[#f8faf9] flex flex-col items-center justify-center p-5 sm:p-6 md:p-10"
+      style={{ fontFamily: "'Adyen', Helvetica, Arial, sans-serif" }}
+    >
       {/* Background mobile */}
       <div
         aria-hidden="true"

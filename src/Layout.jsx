@@ -902,8 +902,14 @@ export default function Layout({ children, currentPageName }) {
     const isAppLikePage = currentPageName === "PDV";
 
     return (
-      <SidebarProvider className={cn("w-full bg-[#F7F9F8]", isAppLikePage ? "h-screen overflow-hidden" : "min-h-screen")}>
-        <div className={cn("flex w-full bg-[#F7F9F8]", isAppLikePage ? "h-screen overflow-hidden" : "min-h-screen")}>
+      <SidebarProvider
+        className={cn("w-full bg-[#F7F9F8]", isAppLikePage ? "h-screen overflow-hidden" : "min-h-screen")}
+        style={{ fontFamily: "'Adyen', Helvetica, Arial, sans-serif" }}
+      >
+        <div
+          className={cn("flex w-full bg-[#F7F9F8]", isAppLikePage ? "h-screen overflow-hidden" : "min-h-screen")}
+          style={{ fontFamily: "'Adyen', Helvetica, Arial, sans-serif" }}
+        >
           <Sidebar className="border-r border-gray-200/80 bg-white text-stone-900">
             {user?.role === "super_admin" && (
               <div className="p-2 bg-slate-900 border-b border-slate-800 flex items-center justify-between text-xs text-slate-200">
