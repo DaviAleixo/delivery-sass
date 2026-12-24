@@ -1831,6 +1831,7 @@ export default function MenuPage() {
         onClose={() => setShowOrderModal(false)}
         cart={cart}
         total={getCartTotal()}
+        isDemo={isDemoStore}
         deliveryFee={settings?.delivery_fee ?? tenant?.delivery_fee ?? 0}
         minOrderValue={minOrderValue}
         deliveryTime={tenant?.delivery_time || settings?.delivery_time || "40-50 min"}

@@ -242,7 +242,8 @@ export default function OrderModal({
   initialTableNumber = "",
   onSubmit,
   isSubmitting = false,
-  isVrumm = false
+  isVrumm = false,
+  isDemo = false
 }) {
   const storeCity = deliveryRules?.address_city || "";
   const storeState = deliveryRules?.address_state || "MG";
@@ -818,6 +819,7 @@ export default function OrderModal({
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (isDemo) return;
     if (isSubmitting || isBelowMinOrder) return;
     if (!validateForm()) return;
 
@@ -2399,6 +2401,13 @@ export default function OrderModal({
                 </span>
               </div>
             )}
+            {isDemo && (
+              <div className="mb-2.5 rounded-xl border border-emerald-200 bg-emerald-50/90 px-3 py-2 text-[11px] sm:text-xs text-emerald-900 flex items-center justify-between gap-2">
+                <span>
+                  <strong>Modo Demonstração:</strong> pedidos reais e SMS ficam desativados aqui.
+                </span>
+              </div>
+            )}
             <div className="flex gap-2.5">
               <Button 
                 type="button" 
@@ -2409,41 +2418,50 @@ export default function OrderModal({
               >
                 Voltar
               </Button>
-              <Button
-                type="submit"
-                className={`flex-2 h-12 rounded-2xl ${
-                  isBelowMinOrder
-                    ? "bg-stone-200 text-stone-500 cursor-not-allowed shadow-none hover:bg-stone-200"
-                    : isDineIn
-                      ? "bg-emerald-600 hover:bg-emerald-700 shadow-emerald-600/30 text-white"
-                      : (isVrumm
-                          ? "bg-gradient-to-r from-red-600 to-red-700 hover:from-red-700 hover:to-red-800 shadow-red-600/30 text-white"
-                          : "bg-[#047857] hover:bg-[#036348] shadow-[#047857]/30 text-white")
-                } font-black text-xs sm:text-sm shadow-lg active:scale-[0.98] transition-all`}
-                disabled={
-                  isSubmitting || 
-                  isBelowMinOrder || 
-                  (orderType === 'delivery' && isDeliveryBlocked) ||
-                  (isDineIn && !tableNumber?.trim())
-                }
-              >
-                {isSubmitting 
-                  ? "Enviando..." 
-                  : isBelowMinOrder
-                    ? `Mínimo: R$ ${numericMinOrder.toFixed(2).replace('.', ',')} (Faltam R$ ${missingForMinOrder.toFixed(2).replace('.', ',')})`
-                    : isDineIn
-                      ? "Enviar Pedido para a Cozinha"
-                      : (orderType === 'delivery' && isDeliveryBlocked ? (isCityBlocked ? "Cidade Não Atendida" : "Bairro Não Atendido") : "Confirmar Pedido")}
-              </Button>
+              {isDemo ? (
+                <a
+                  href="/login?signup=1"
+                  className="flex-[2] h-12 rounded-2xl bg-[#00d16a] hover:bg-[#00e274] text-[#001222] font-black text-xs sm:text-sm shadow-lg shadow-[#00d16a]/25 active:scale-[0.98] transition-all inline-flex items-center justify-center text-center px-4"
+                >
+                  Criar minha loja grátis
+                </a>
+              ) : (
+                <Button
+                  type="submit"
+                  className={`flex-2 h-12 rounded-2xl ${
+                    isBelowMinOrder
+                      ? "bg-stone-200 text-stone-500 cursor-not-allowed shadow-none hover:bg-stone-200"
+                      : isDineIn
+                        ? "bg-emerald-600 hover:bg-emerald-700 shadow-emerald-600/30 text-white"
+                        : (isVrumm
+                            ? "bg-gradient-to-r from-red-600 to-red-700 hover:from-red-700 hover:to-red-800 shadow-red-600/30 text-white"
+                            : "bg-[#047857] hover:bg-[#036348] shadow-[#047857]/30 text-white")
+                  } font-black text-xs sm:text-sm shadow-lg active:scale-[0.98] transition-all`}
+                  disabled={
+                    isSubmitting || 
+                    isBelowMinOrder || 
+                    (orderType === 'delivery' && isDeliveryBlocked) ||
+                    (isDineIn && !tableNumber?.trim())
+                  }
+                >
+                  {isSubmitting 
+                    ? "Enviando..." 
+                    : isBelowMinOrder
+                      ? `Mínimo: R$ ${numericMinOrder.toFixed(2).replace('.', ',')} (Faltam R$ ${missingForMinOrder.toFixed(2).replace('.', ',')})`
+                      : isDineIn
+                        ? "Enviar Pedido para a Cozinha"
+                        : (orderType === 'delivery' && isDeliveryBlocked ? (isCityBlocked ? "Cidade Não Atendida" : "Bairro Não Atendido") : "Confirmar Pedido")}
+                </Button>
+              )}
             </div>
           </div>
         </form>
       </DialogContent>
       </Dialog>
 
-      {/* Modal de Autenticação via WhatsApp OTP */}
+      {/* Modal de Autenticação via WhatsApp OTP (desativado no modo demonstração) */}
       <WhatsAppAuthModal
-        isOpen={showAuthModal}
+        isOpen={!isDemo && showAuthModal}
         onClose={() => setShowAuthModal(false)}
         title={authModalTitle}
         initialPhone={customerData.customer_phone}
