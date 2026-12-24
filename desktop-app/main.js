@@ -1,8 +1,9 @@
-const { app, BrowserWindow, Tray, Menu, nativeImage, shell } = require("electron");
+const { app, BrowserWindow, Tray, Menu, nativeImage, shell, protocol, net } = require("electron");
 const { autoUpdater } = require("electron-updater");
 const { spawn } = require("child_process");
 const path = require("path");
 const fs = require("fs");
+const { pathToFileURL } = require("url");
 
 const DEFAULT_APP_URL = "https://pedemuleke.com/login";
 let mainWindow = null;
@@ -35,6 +36,41 @@ function resolveIconPath() {
     return path.join(process.resourcesPath, "icon.png");
   }
   return path.join(__dirname, "..", "public", "imgs", "mascote.png");
+}
+
+function resolveWebDistDir() {
+  if (app.isPackaged) {
+    return path.join(process.resourcesPath, "web-dist");
+  }
+  return path.join(__dirname, "..", "dist");
+}
+
+function setupOfflineWebFallback() {
+  const webDistDir = resolveWebDistDir();
+  if (!fs.existsSync(webDistDir)) return;
+
+  protocol.handle("https", async (request) => {
+    try {
+      return await net.fetch(request, { bypassCustomProtocolHandlers: true });
+    } catch (err) {
+      try {
+        const urlObj = new URL(request.url);
+        if (urlObj.hostname === "pedemuleke.com" || urlObj.hostname.endsWith(".pedemuleke.com")) {
+          let reqPath = decodeURIComponent(urlObj.pathname || "/");
+          if (reqPath === "/" || !path.extname(reqPath)) {
+            reqPath = "/index.html";
+          }
+          const safeRel = path.normalize(reqPath).replace(/^(\.\.[\/\\])+/, "").replace(/^[\/\\]+/, "");
+          let filePath = path.join(webDistDir, safeRel);
+          if (!fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
+            filePath = path.join(webDistDir, "index.html");
+          }
+          return await net.fetch(pathToFileURL(filePath).toString());
+        }
+      } catch {}
+      throw err;
+    }
+  });
 }
 
 function startSpooler() {
@@ -185,6 +221,7 @@ if (!gotLock) {
   });
 
   app.whenReady().then(() => {
+    setupOfflineWebFallback();
     startSpooler();
     createWindow();
     createTray();

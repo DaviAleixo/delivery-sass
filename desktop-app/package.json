@@ -40,6 +40,10 @@
       {
         "from": "../public/imgs/mascote.png",
         "to": "icon.png"
+      },
+      {
+        "from": "../dist",
+        "to": "web-dist"
       }
     ],
     "win": {
