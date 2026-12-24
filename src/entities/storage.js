@@ -734,12 +734,13 @@ export function createEntityModel(collectionKey, defaultData = []) {
 
             if (!error && data !== null && data !== undefined) {
               if (MULTI_TENANT_COLLECTIONS.has(collectionKey) && Array.isArray(data)) {
-                if (activeTenantId) {
-                  const isVruum = activeTenantId === "a0000000-0000-0000-0000-000000000001";
+                const targetTenantId = filterQuery.tenant_id || activeTenantId;
+                if (targetTenantId) {
+                  const isVruum = targetTenantId === "a0000000-0000-0000-0000-000000000001";
                   data = data.filter(item => {
                     if (!item) return false;
-                    if (isVruum) return !item.tenant_id || item.tenant_id === activeTenantId;
-                    return item.tenant_id === activeTenantId;
+                    if (isVruum) return !item.tenant_id || item.tenant_id === targetTenantId;
+                    return item.tenant_id === targetTenantId;
                   });
                 } else {
                   const routeSlug = getRouteTenantSlug();
