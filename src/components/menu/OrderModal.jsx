@@ -717,18 +717,23 @@ export default function OrderModal({
     setAppliedCoupon(null);
 
     const activeUser = userOverride || user;
-    if (!activeUser || !activeUser.id) {
+    if (!isDemo && (!activeUser || !activeUser.id)) {
       setCouponError("Cupons de desconto são exclusivos para clientes cadastrados.");
       return;
     }
 
-    const coupons = await Coupon.filter({ code: codeToUse.toUpperCase(), active: true });
+    const couponTenantId = propTenantId || cart?.[0]?.tenant_id || deliveryRules?.tenant_id || getActiveTenantId();
+    const coupons = await Coupon.filter(
+      couponTenantId
+        ? { tenant_id: couponTenantId, code: codeToUse.toUpperCase(), active: true }
+        : { code: codeToUse.toUpperCase(), active: true }
+    );
     const coupon = coupons[0];
 
     if (!coupon) { setCouponError("Cupom inválido ou inativo."); return; }
     if (coupon.end_date && new Date(coupon.end_date) < new Date()) { setCouponError("Este cupom expirou."); return; }
 
-    const cleanPhone = (activeUser.phone || customerData.customer_phone || "").replace(/\D/g, "");
+    const cleanPhone = (activeUser?.phone || customerData.customer_phone || "").replace(/\D/g, "");
     if (coupon.usage_limit && (cleanPhone || user?.email)) {
       let usageCount = 0;
       if (isSupabaseConfigured() && supabase) {
@@ -1328,17 +1333,19 @@ export default function OrderModal({
                       </div>
                     </div>
 
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setAuthModalTitle(user ? "Trocar de Conta" : "Acessar Conta por SMS");
-                        setShowAuthModal(true);
-                      }}
-                      className="text-xs font-semibold text-emerald-700 hover:text-emerald-800 flex items-center gap-1.5 cursor-pointer transition-colors"
-                    >
-                      <PhoneCall className="w-3.5 h-3.5" />
-                      <span>{user ? "Trocar conta" : "Já tem conta? Entrar"}</span>
-                    </button>
+                    {!isDemo && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAuthModalTitle(user ? "Trocar de Conta" : "Acessar Conta por SMS");
+                          setShowAuthModal(true);
+                        }}
+                        className="text-xs font-semibold text-emerald-700 hover:text-emerald-800 flex items-center gap-1.5 cursor-pointer transition-colors"
+                      >
+                        <PhoneCall className="w-3.5 h-3.5" />
+                        <span>{user ? "Trocar conta" : "Já tem conta? Entrar"}</span>
+                      </button>
+                    )}
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -2054,7 +2061,7 @@ export default function OrderModal({
                         Cupom de Desconto
                       </span>
                     </div>
-                    {!user && (
+                    {!user && !isDemo && (
                       <span className="text-[10px] font-semibold text-stone-500 bg-stone-100 border border-stone-200/90 px-2 py-0.5 rounded-full">
                         Clientes Cadastrados
                       </span>
@@ -2080,7 +2087,7 @@ export default function OrderModal({
                   {couponError && (
                     <div className="space-y-1 pt-1">
                       <p className="text-rose-600 text-xs font-semibold">{couponError}</p>
-                      {!user && (
+                      {!user && !isDemo && (
                         <button
                           type="button"
                           onClick={() => {
@@ -2363,6 +2370,16 @@ export default function OrderModal({
                         {isCustomerLoggedIn ? (
                           <div className="text-[11px] text-emerald-800 bg-emerald-50/80 border border-emerald-200/70 rounded-xl px-3 py-2 font-medium">
                             <span>Você acumulará <strong>R$ {((Math.max(0, subtotal - discountAmount - effectiveCashbackDiscount) * cashbackRate) / 100).toFixed(2).replace('.', ',')}</strong> ({cashbackRate}%) nesta compra!</span>
+                          </div>
+                        ) : isDemo ? (
+                          <div className="text-[11px] text-emerald-900 bg-emerald-50/80 border border-emerald-200/80 rounded-xl px-3 py-2 font-medium">
+                            <span>
+                              No cardápio real, seu cliente acumularia{" "}
+                              <strong>
+                                R$ {((Math.max(0, subtotal - discountAmount) * cashbackRate) / 100).toFixed(2).replace('.', ',')} ({cashbackRate}%)
+                              </strong>{" "}
+                              de cashback nesta compra.
+                            </span>
                           </div>
                         ) : (
                           <button
