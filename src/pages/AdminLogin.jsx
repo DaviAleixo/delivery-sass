@@ -41,9 +41,31 @@ function maskEmail(email = "") {
 }
 
 export default function AdminLoginPage() {
-  const [storeSlug, setStoreSlug] = useState("");
-  const [username, setUsername] = useState("");
+  const [storeSlug, setStoreSlug] = useState(() => {
+    if (typeof window === "undefined") return "";
+    if (localStorage.getItem("pedemuleke_login_remember") === "false") return "";
+    try {
+      const saved = JSON.parse(localStorage.getItem("pedemuleke_remembered_account") || "null");
+      return saved?.storeSlug || "";
+    } catch {
+      return "";
+    }
+  });
+  const [username, setUsername] = useState(() => {
+    if (typeof window === "undefined") return "";
+    if (localStorage.getItem("pedemuleke_login_remember") === "false") return "";
+    try {
+      const saved = JSON.parse(localStorage.getItem("pedemuleke_remembered_account") || "null");
+      return saved?.username || "";
+    } catch {
+      return "";
+    }
+  });
   const [password, setPassword] = useState("");
+  const [rememberMe, setRememberMe] = useState(() => {
+    if (typeof window === "undefined") return true;
+    return localStorage.getItem("pedemuleke_login_remember") !== "false";
+  });
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
   const [successMessage, setSuccessMessage] = useState("");
@@ -603,6 +625,20 @@ export default function AdminLoginPage() {
             return;
           }
 
+          const persistRememberedAccount = () => {
+            try {
+              localStorage.setItem("pedemuleke_login_remember", rememberMe ? "true" : "false");
+              if (rememberMe) {
+                localStorage.setItem(
+                  "pedemuleke_remembered_account",
+                  JSON.stringify({ storeSlug: cleanStore, username: cleanUser })
+                );
+              } else {
+                localStorage.removeItem("pedemuleke_remembered_account");
+              }
+            } catch {}
+          };
+
           if (cleanStore === "superadmin" || cleanStore === "master" || prof.role === "super_admin") {
             const sessionUser = {
               id: prof.id,
@@ -613,6 +649,7 @@ export default function AdminLoginPage() {
               permissions: ["*"],
             };
 
+            persistRememberedAccount();
             localStorage.setItem("admin_auth", "authenticated");
             localStorage.setItem("admin_user", JSON.stringify(sessionUser));
             navigate(createPageUrl("SuperAdmin"), { replace: true });
@@ -630,6 +667,7 @@ export default function AdminLoginPage() {
             permissions: Array.isArray(prof.permissions) ? prof.permissions : [],
           };
 
+          persistRememberedAccount();
           localStorage.setItem("admin_auth", "authenticated");
           localStorage.setItem("admin_user", JSON.stringify(sessionUser));
 
@@ -1263,7 +1301,9 @@ export default function AdminLoginPage() {
                     </Label>
                     <Input
                       id="username"
+                      name="username"
                       type="text"
+                      autoComplete="username"
                       placeholder="Seu usuário"
                       value={username}
                       onChange={(e) => setUsername(e.target.value)}
@@ -1294,7 +1334,9 @@ export default function AdminLoginPage() {
                     <div className="relative">
                       <Input
                         id="password"
+                        name="password"
                         type={showPassword ? "text" : "password"}
+                        autoComplete="current-password"
                         placeholder="••••••••"
                         value={password}
                         onChange={(e) => setPassword(e.target.value)}
@@ -1311,6 +1353,26 @@ export default function AdminLoginPage() {
                       </button>
                     </div>
                   </div>
+
+                  {/* Lembrar de mim */}
+                  <label className="flex items-center gap-2.5 cursor-pointer select-none pt-0.5">
+                    <input
+                      type="checkbox"
+                      checked={rememberMe}
+                      onChange={(e) => {
+                        const checked = e.target.checked;
+                        setRememberMe(checked);
+                        try {
+                          localStorage.setItem("pedemuleke_login_remember", checked ? "true" : "false");
+                          if (!checked) localStorage.removeItem("pedemuleke_remembered_account");
+                        } catch {}
+                      }}
+                      className="h-4 w-4 rounded border-stone-300 text-[#16a34a] focus:ring-[#16a34a] accent-[#16a34a] cursor-pointer"
+                    />
+                    <span className="text-xs font-medium text-stone-600">
+                      Lembrar minha loja e usuário neste dispositivo
+                    </span>
+                  </label>
 
                   <Button
                     type="submit"
