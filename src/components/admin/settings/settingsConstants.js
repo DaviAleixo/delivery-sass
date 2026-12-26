@@ -124,6 +124,7 @@ export const ALL_ADMIN_SCREENS = [
   { key: "CashManagement", label: "Gestão de Caixa" },
   { key: "Financial", label: "Financeiro & Cofre" },
   { key: "Tables", label: "Salão & Mesas" },
+  { key: "Waiter", label: "App do Garçom (Salão Mobile)" },
   { key: "DeliveryDrivers", label: "Entregadores & Motoboys" },
   { key: "Clients", label: "Clientes" },
   { key: "Products", label: "Produtos & Cardápio" },
@@ -150,9 +151,9 @@ export const ROLE_PERMISSION_PRESETS = [
   },
   {
     id: "waiter",
-    label: "Garçom",
-    role: "operator",
-    permissions: ["Tables", "Orders"],
+    label: "Garçom (App Mobile)",
+    role: "garcom",
+    permissions: ["Waiter"],
   },
   {
     id: "manager",

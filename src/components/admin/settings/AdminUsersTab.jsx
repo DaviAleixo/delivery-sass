@@ -333,12 +333,23 @@ export default function AdminUsersTab({
                 <select
                   id="modal_role"
                   value={userFormData.role}
-                  onChange={(e) =>
-                    setUserFormData({ ...userFormData, role: e.target.value })
-                  }
+                  onChange={(e) => {
+                    const nextRole = e.target.value;
+                    if (nextRole === "garcom") {
+                      setUserFormData({
+                        ...userFormData,
+                        role: nextRole,
+                        access_type: "custom",
+                        permissions: ["Waiter"],
+                      });
+                    } else {
+                      setUserFormData({ ...userFormData, role: nextRole });
+                    }
+                  }}
                   className="mt-1 w-full bg-white border border-stone-300 rounded-xl px-3 py-2 text-sm text-stone-800 outline-none focus:border-purple-500 focus:ring-1 focus:ring-purple-500"
                 >
                   <option value="admin">Administrador (Adm)</option>
+                  <option value="garcom">Garçom (App Mobile)</option>
                   <option value="funcionario">Funcionário</option>
                 </select>
               </div>

@@ -105,10 +105,16 @@ export default function AdminLoginPage() {
     const redirectAuthenticatedUser = () => {
       if (parsed?.role === "super_admin") {
         navigate(createPageUrl("SuperAdmin"), { replace: true });
-      } else if (parsed?.tenant_slug) {
-        navigate(`/${parsed.tenant_slug}/Dashboard`, { replace: true });
+        return;
+      }
+      const perms = Array.isArray(parsed?.permissions) ? parsed.permissions : [];
+      const isWaiter = parsed?.role === "garcom" || (perms.length === 1 && perms[0] === "Waiter");
+      const isKdsOnly = perms.length === 1 && perms[0] === "KDS";
+      const page = isWaiter ? "garcom" : isKdsOnly ? "KDS" : "Dashboard";
+      if (parsed?.tenant_slug) {
+        navigate(`/${parsed.tenant_slug}/${page}`, { replace: true });
       } else if (parsed?.id) {
-        navigate(createPageUrl("Dashboard"), { replace: true });
+        navigate(isWaiter ? "/garcom" : createPageUrl(page), { replace: true });
       }
     };
 
@@ -746,8 +752,13 @@ export default function AdminLoginPage() {
           };
 
           const isVisual = prof.tenant_plan === "showcase" || prof.tenant_salon_mode === "showcase";
-          const targetPage = isVisual ? "Products" : "Dashboard";
-          const targetUrl = prof.tenant_slug ? `/${prof.tenant_slug}/${targetPage}` : createPageUrl(targetPage);
+          const perms = Array.isArray(prof.permissions) ? prof.permissions : [];
+          const isWaiter = prof.role === "garcom" || (perms.length === 1 && perms[0] === "Waiter");
+          const isKdsOnly = perms.length === 1 && perms[0] === "KDS";
+          const targetPage = isWaiter ? "garcom" : isKdsOnly ? "KDS" : isVisual ? "Products" : "Dashboard";
+          const targetUrl = prof.tenant_slug
+            ? `/${prof.tenant_slug}/${targetPage}`
+            : (isWaiter ? "/garcom" : createPageUrl(targetPage));
 
           persistRememberedAccount();
           try {

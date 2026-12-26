@@ -187,7 +187,7 @@ export default function Layout({ children, currentPageName }) {
   }, [isPublicPage, isAdminAuthenticated, user?.tenant_id, user?.role]);
 
   const pathSegments = location.pathname.split("/").filter(Boolean);
-  const RESERVED_LIST = new Set(["menu", "dashboard", "orders", "pedidos", "pdv", "kds", "deliverydrivers", "clients", "products", "categories", "banners", "coupons", "complements", "reports", "settings", "superadmin", "adminlogin", "login", "myorders", "printorder", "home", "api"]);
+  const RESERVED_LIST = new Set(["menu", "dashboard", "orders", "pedidos", "pdv", "kds", "garcom", "waiter", "deliverydrivers", "clients", "products", "categories", "banners", "coupons", "complements", "reports", "settings", "superadmin", "adminlogin", "login", "myorders", "printorder", "home", "api"]);
   const routeStoreSlug = pathSegments.length > 0 && !RESERVED_LIST.has(pathSegments[0].toLowerCase()) ? pathSegments[0].toLowerCase() : null;
   const prettySlugName = routeStoreSlug ? routeStoreSlug.split("-").map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(" ") : null;
 
@@ -503,7 +503,7 @@ export default function Layout({ children, currentPageName }) {
   const loadSettings = async () => {
     try {
       const segments = location.pathname.split("/").filter(Boolean);
-      const RESERVED = new Set(["menu", "dashboard", "orders", "pedidos", "pdv", "tables", "kds", "deliverydrivers", "clients", "products", "categories", "banners", "coupons", "complements", "reports", "settings", "superadmin", "adminlogin", "login", "myorders", "printorder", "home", "api"]);
+      const RESERVED = new Set(["menu", "dashboard", "orders", "pedidos", "pdv", "tables", "garcom", "waiter", "kds", "deliverydrivers", "clients", "products", "categories", "banners", "coupons", "complements", "reports", "settings", "superadmin", "adminlogin", "login", "myorders", "printorder", "home", "api"]);
       const slugFromPath = segments.length > 0 && !RESERVED.has(segments[0].toLowerCase()) ? segments[0].toLowerCase() : null;
 
       // 🔒 Proteção Cross-Tenant: Bloqueia leitura e sobrescrita de configurações de outra loja no painel admin
@@ -876,8 +876,15 @@ export default function Layout({ children, currentPageName }) {
     const isKioskMode = searchParams.get("kiosk") === "true" || searchParams.get("mode") === "kiosk";
     const isKitchenOnlyUser = userPermissions.length === 1 && userPermissions[0] === "KDS";
     const isKioskKDS = currentPageName === "KDS" && (isKioskMode || isKitchenOnlyUser);
+    const isWaiterUser = user?.role === "garcom" || (userPermissions.length === 1 && userPermissions[0] === "Waiter");
 
-    if (isKioskKDS) {
+    if (isWaiterUser && currentPageName !== "Waiter") {
+      const targetSlug = user?.tenant_slug || localStorage.getItem("current_tenant_slug");
+      navigate(targetSlug ? `/${targetSlug}/garcom` : "/garcom", { replace: true });
+      return null;
+    }
+
+    if (isKioskKDS || currentPageName === "Waiter") {
       return (
         <div className="min-h-screen w-full bg-[#F7F9F8] overflow-x-hidden">
           {children}

@@ -9,6 +9,7 @@ export const PAGES = {
   "CashManagement": lazyWithRetry(() => import('./pages/CashManagement')),
   "Financial": lazyWithRetry(() => import('./pages/Financial')),
   "Tables": lazyWithRetry(() => import('./pages/Tables')),
+  "Waiter": lazyWithRetry(() => import('./pages/Waiter')),
   "KDS": lazyWithRetry(() => import('./pages/KDS')),
   "DeliveryDrivers": lazyWithRetry(() => import('./pages/DeliveryDrivers')),
   "Banners": lazyWithRetry(() => import('./pages/Banners')),

@@ -243,6 +243,12 @@ const AuthenticatedApp = () => {
           <PDVPage />
         </LayoutWrapper>
       } />
+      <Route path="/:slug/garcom" element={
+        <LayoutWrapper currentPageName="Waiter">
+          {Pages["Waiter"] ? React.createElement(Pages["Waiter"]) : <MainPage />}
+        </LayoutWrapper>
+      } />
+      <Route path="/garcom" element={<SlugRedirect targetPage="garcom" />} />
 
       {/* Mapeamento de todas as páginas do painel com prefixo do slug da loja (:slug/:path) */}
       {Object.entries(Pages)

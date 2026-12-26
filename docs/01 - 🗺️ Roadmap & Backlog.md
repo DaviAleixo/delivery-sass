@@ -44,6 +44,11 @@
   - [x] Criada a função `public.cleanup_ephemeral_logs()` em Produção (`jqwtnzdsaivbjudvjhld`) e Homologação (`zecuwijuiqsaoeafonsv`) para remover `print_jobs` finalizados (> 15 dias) e `whatsapp_otp_codes` expirados (> 2 dias), com `REVOKE` de acesso público (`service_role`/PostgreSQL apenas).
   - [x] Agendada execução diária automática no [[01 - 🗺️ Roadmap & Backlog|daily-backup.yml]] logo após o backup no R2.
 
+- [x] 📱 **App do Garçom PWA (`/:slug/garcom`) + Identificação do Garçom na Comanda (Homologação `feat/app-garcom`)**:
+  - [x] **Banco de Dados (`orders.waiter_name`)**: Coluna adicionada em Homologação (`zecuwijuiqsaoeafonsv`) via `20261226_waiter_app_and_waiter_name.sql`.
+  - [x] **Cadastro & Redirecionamento**: Cargo `garcom` em [[01 - 🗺️ Roadmap & Backlog|AdminUsersTab.jsx]] / `settingsConstants.js`, redirecionando automaticamente no [[01 - 🗺️ Roadmap & Backlog|AdminLogin.jsx]] para `/:slug/garcom` e travado em modo tela cheia no [Layout.jsx](file:///c:/Users/Davi/Projetos/PedeMuleke/src/Layout.jsx).
+  - [x] **Interface Mobile-First & Impressão**: Criada a tela [Waiter.jsx](file:///c:/Users/Davi/Projetos/PedeMuleke/src/pages/Waiter.jsx) sincronizada em tempo real com `Salão & Mesas` (`Tables.jsx`), `KDS` e Spooler, exibindo `Garçom: <nome>` em [ticketFormatter.js](file:///c:/Users/Davi/Projetos/PedeMuleke/desktop-spooler/ticketFormatter.js) e [PrintOrder.jsx](file:///c:/Users/Davi/Projetos/PedeMuleke/src/pages/PrintOrder.jsx).
+
 - [x] ⚡ **Escalabilidade: Bundle Único do Cardápio Público (`Menu.jsx`, `20261226_scalability_menu_bundle_and_reports_rpc.sql`)**:
   - [x] Consolidada a leitura pública do cardápio (loja via `tenants_public`, categorias, produtos disponíveis, adicionais, grupos/itens de complementos, banners e setores) na RPC `get_public_menu_bundle(p_slug)`, reduzindo 9+ consultas paralelas para 1 única chamada segura (sem `mp_access_token`) com fallback automático.
 

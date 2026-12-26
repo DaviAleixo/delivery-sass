@@ -151,6 +151,9 @@ export function formatOrderToThermalText(order, options = {}) {
     if (order.table_number) {
       lines.push(`Mesa/Local: ${cleanText(order.table_number)}`);
     }
+    if (order.waiter_name) {
+      lines.push(`Garcom: ${cleanText(order.waiter_name)}`);
+    }
     if (order.customer_name) {
       lines.push(`Cliente: ${cleanText(order.customer_name)}`);
     }
@@ -232,6 +235,9 @@ export function formatOrderToThermalText(order, options = {}) {
   if (orderType === "dine_in" || order.table_number) {
     lines.push("DADOS DA MESA:");
     lines.push(`Mesa: ${cleanText(order.table_number || "Salao")}`);
+    if (order.waiter_name) {
+      lines.push(`Garcom: ${cleanText(order.waiter_name)}`);
+    }
     if (order.customer_name) {
       lines.push(`Identificacao: ${cleanText(order.customer_name)}`);
     }
