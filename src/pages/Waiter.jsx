@@ -21,7 +21,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import {
-  Utensils,
+  UtensilsCrossed,
   RefreshCw,
   LogOut,
   Search,
@@ -31,8 +31,12 @@ import {
   ArrowLeft,
   UserCheck,
   Clock,
-  ShoppingBag,
+  Receipt,
   Users,
+  ArrowRightLeft,
+  Printer,
+  Percent,
+  CheckCircle2,
 } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
@@ -55,6 +59,19 @@ function getActiveTenantId(tenant, authUser) {
     localStorage.getItem("current_tenant_id") ||
     "a0000000-0000-0000-0000-000000000001"
   );
+}
+
+function formatMoney(v) {
+  return (Number(v) || 0).toFixed(2).replace(".", ",");
+}
+
+function formatElapsed(isoDate) {
+  if (!isoDate) return "";
+  const diffMin = Math.max(0, Math.floor((Date.now() - new Date(isoDate).getTime()) / 60000));
+  if (diffMin < 60) return `${diffMin}m`;
+  const h = Math.floor(diffMin / 60);
+  const m = diffMin % 60;
+  return `${h}h${m > 0 ? `${String(m).padStart(2, "0")}` : ""}`;
 }
 
 export default function WaiterPage() {
@@ -81,14 +98,22 @@ export default function WaiterPage() {
 
   // Views: "tables" | "table_detail" | "catalog"
   const [viewMode, setViewMode] = useState("tables");
-  const [filterStatus, setFilterStatus] = useState("all"); // all | available | occupied
+  const [filterStatus, setFilterStatus] = useState("all"); // all | available | occupied | bill_requested
   const [tableSearch, setTableSearch] = useState("");
 
-  // Selected table & open table dialog
+  // Selected table & modals
   const [selectedTableId, setSelectedTableId] = useState(null);
   const [openModalTable, setOpenModalTable] = useState(null);
   const [openCustomerName, setOpenCustomerName] = useState("");
   const [isOpeningTable, setIsOpeningTable] = useState(false);
+
+  // Comanda & Transfer & Split modals
+  const [isAddComandaOpen, setIsAddComandaOpen] = useState(false);
+  const [newComandaName, setNewComandaName] = useState("");
+  const [isTransferOpen, setIsTransferOpen] = useState(false);
+  const [transferTargetId, setTransferTargetId] = useState("");
+  const [isTransferring, setIsTransferring] = useState(false);
+  const [splitPeople, setSplitPeople] = useState(1);
 
   // Catalog & cart state
   const [selectedComandaName, setSelectedComandaName] = useState("");
@@ -102,7 +127,7 @@ export default function WaiterPage() {
     try {
       const [tbls, sess, ords, cats, prods, sectors, sets] = await Promise.all([
         RestaurantTable.list("table_number").catch(() => []),
-        TableSession.filter({ status: "open" }).catch(() => []),
+        TableSession.list("-opened_at", 150).catch(() => []),
         Order.list("-created_date", 250).catch(() => []),
         Category.list("order_index").catch(() => []),
         Product.filter({ available: true }).catch(() => []),
@@ -111,7 +136,11 @@ export default function WaiterPage() {
       ]);
 
       setTables(Array.isArray(tbls) ? tbls : []);
-      setSessions(Array.isArray(sess) ? sess : []);
+      setSessions(
+        Array.isArray(sess)
+          ? sess.filter((s) => s.status === "open" || s.status === "bill_requested")
+          : []
+      );
       setOrders(Array.isArray(ords) ? ords : []);
       setCategories(Array.isArray(cats) ? cats : []);
       setProducts(Array.isArray(prods) ? prods : []);
@@ -157,37 +186,85 @@ export default function WaiterPage() {
     };
   }, [activeTenantId, loadAllData]);
 
+  const serviceFeeRate = Number(settings?.table_service_fee_rate ?? 10);
+  const defaultFeeIncluded = Boolean(settings?.table_service_fee_default_included);
+
   const enrichedTables = useMemo(() => {
     return [...tables]
       .sort((a, b) => (parseInt(a.table_number, 10) || 0) - (parseInt(b.table_number, 10) || 0))
       .map((tbl) => {
         const activeSession = sessions.find(
           (s) =>
-            s.status === "open" &&
+            (s.status === "open" || s.status === "bill_requested") &&
             (s.table_id === tbl.id || String(s.table_number) === String(tbl.table_number))
         );
         const tableOrders = orders.filter((o) => {
           if (o.status === "cancelado") return false;
           if (activeSession && o.table_session_id === activeSession.id) return true;
-          if (!activeSession && tbl.status === "occupied" && String(o.table_number) === String(tbl.table_number) && o.order_type === "dine_in") {
+          if (
+            !activeSession &&
+            (tbl.status === "occupied" || tbl.status === "bill_requested") &&
+            String(o.table_number) === String(tbl.table_number) &&
+            o.order_type === "dine_in"
+          ) {
             return true;
           }
           return false;
         });
-        const total = tableOrders.reduce(
+
+        const subtotal = tableOrders.reduce(
           (acc, o) => acc + (Number(o.total_amount ?? o.total ?? 0) || 0),
           0
         );
-        const isOccupied = tbl.status === "occupied" || Boolean(activeSession);
+
+        const sessionFeePref = activeSession?.payment_details?.service_fee_included;
+        const includeServiceFee =
+          sessionFeePref !== undefined ? Boolean(sessionFeePref) : defaultFeeIncluded;
+        const serviceFeeAmount = includeServiceFee ? subtotal * (serviceFeeRate / 100) : 0;
+        const totalWithFee = subtotal + serviceFeeAmount;
+
+        // Agrupa consumo por comanda/pessoa
+        const comandasSet = new Set();
+        const savedComandas = activeSession?.payment_details?.comandas;
+        if (Array.isArray(savedComandas)) {
+          savedComandas.forEach((c) => {
+            if (c) comandasSet.add(String(c));
+          });
+        }
+        if (activeSession?.customer_name) comandasSet.add(activeSession.customer_name);
+
+        const byPersonMap = {};
+        tableOrders.forEach((o) => {
+          const pName = (o.customer_name || activeSession?.customer_name || "Comanda 01").trim();
+          comandasSet.add(pName);
+          if (!byPersonMap[pName]) byPersonMap[pName] = { name: pName, total: 0, count: 0 };
+          byPersonMap[pName].total += Number(o.total_amount ?? o.total ?? 0) || 0;
+          byPersonMap[pName].count += 1;
+        });
+
+        const comandasList = Array.from(comandasSet);
+        if (comandasList.length === 0 && activeSession) comandasList.push("Comanda 01");
+
+        const isBillRequested =
+          tbl.status === "bill_requested" || activeSession?.status === "bill_requested";
+        const isOccupied =
+          isBillRequested || tbl.status === "occupied" || Boolean(activeSession);
+
         return {
           ...tbl,
           isOccupied,
+          isBillRequested,
           activeSession: activeSession || null,
           tableOrders,
-          total,
+          subtotal,
+          includeServiceFee,
+          serviceFeeAmount,
+          totalWithFee,
+          comandasList,
+          byPerson: Object.values(byPersonMap),
         };
       });
-  }, [tables, sessions, orders]);
+  }, [tables, sessions, orders, defaultFeeIncluded, serviceFeeRate]);
 
   const selectedTable = useMemo(
     () => enrichedTables.find((t) => t.id === selectedTableId) || null,
@@ -198,6 +275,7 @@ export default function WaiterPage() {
     return enrichedTables.filter((t) => {
       if (filterStatus === "available" && t.isOccupied) return false;
       if (filterStatus === "occupied" && !t.isOccupied) return false;
+      if (filterStatus === "bill_requested" && !t.isBillRequested) return false;
       if (tableSearch.trim()) {
         const q = tableSearch.trim().toLowerCase();
         const numMatch = String(t.table_number || "").toLowerCase().includes(q);
@@ -248,11 +326,12 @@ export default function WaiterPage() {
       return;
     }
     setSelectedTableId(tbl.id);
-    setSelectedComandaName(tbl.activeSession?.customer_name || "Comanda 01");
+    setSelectedComandaName(tbl.comandasList[0] || tbl.activeSession?.customer_name || "Comanda 01");
+    setSplitPeople(1);
     setViewMode("table_detail");
   };
 
-  const handleConfirmOpenTable = async (e) => {
+  const handleOpenTable = async (e, goToCatalog = true) => {
     e?.preventDefault();
     if (!openModalTable) return;
     setIsOpeningTable(true);
@@ -289,7 +368,8 @@ export default function WaiterPage() {
           await runRpcWithOfflineQueue("create_table_comanda", {
             p_tenant_id: activeTenantId,
             p_session_id: newSession.id,
-            p_label: initialComanda,
+            p_name: initialComanda,
+            p_tenant_id_opt: undefined,
           }).catch(() => {});
         }
       } else {
@@ -313,12 +393,180 @@ export default function WaiterPage() {
       setOpenModalTable(null);
       setCart([]);
       await loadAllData(true);
-      setViewMode("catalog");
+      setViewMode(goToCatalog ? "catalog" : "table_detail");
     } catch (err) {
       console.error("[WaiterPage] Erro ao abrir mesa:", err);
       toast.error("Não foi possível abrir a mesa.");
     } finally {
       setIsOpeningTable(false);
+    }
+  };
+
+  const handleAddComanda = async (e) => {
+    e?.preventDefault();
+    if (!selectedTable) return;
+    const nextIdx = (selectedTable.comandasList?.length || 0) + 1;
+    const finalName = newComandaName.trim() || `Comanda ${String(nextIdx).padStart(2, "0")}`;
+    try {
+      const sess = selectedTable.activeSession;
+      if (sess?.id && !String(sess.id).startsWith("virtual_")) {
+        if (isSupabaseConfigured() && supabase) {
+          await runRpcWithOfflineQueue(
+            "create_table_comanda",
+            {
+              p_session_id: sess.id,
+              p_name: finalName,
+              p_tenant_id: activeTenantId,
+            },
+            { tenant_id: activeTenantId }
+          ).catch(() => {});
+        }
+        const currentComandas = Array.isArray(sess.payment_details?.comandas)
+          ? sess.payment_details.comandas
+          : [];
+        if (!currentComandas.some((c) => c.toLowerCase() === finalName.toLowerCase())) {
+          const updatedDetails = {
+            ...(typeof sess.payment_details === "object" && !Array.isArray(sess.payment_details)
+              ? sess.payment_details
+              : {}),
+            comandas: [...currentComandas, finalName],
+          };
+          await TableSession.update(sess.id, { payment_details: updatedDetails }).catch(() => {});
+        }
+      }
+      setSelectedComandaName(finalName);
+      setNewComandaName("");
+      setIsAddComandaOpen(false);
+      toast.success(`Comanda "${finalName}" adicionada!`);
+      await loadAllData(true);
+    } catch (err) {
+      console.error("[WaiterPage] Erro ao criar comanda:", err);
+      toast.error("Erro ao adicionar comanda.");
+    }
+  };
+
+  const handleToggleServiceFee = async () => {
+    if (!selectedTable?.activeSession?.id) return;
+    const sess = selectedTable.activeSession;
+    const nextVal = !selectedTable.includeServiceFee;
+    try {
+      const updatedDetails = {
+        ...(typeof sess.payment_details === "object" && !Array.isArray(sess.payment_details)
+          ? sess.payment_details
+          : {}),
+        service_fee_included: nextVal,
+      };
+      await TableSession.update(sess.id, { payment_details: updatedDetails });
+      toast.success(
+        nextVal ? `Taxa de serviço (${serviceFeeRate}%) incluída.` : "Taxa de serviço dispensada."
+      );
+      await loadAllData(true);
+    } catch (err) {
+      console.error("[WaiterPage] Erro ao atualizar taxa:", err);
+      toast.error("Erro ao atualizar taxa de serviço.");
+    }
+  };
+
+  const handleRequestPreBill = async () => {
+    if (!selectedTable) return;
+    try {
+      if (selectedTable.activeSession?.id) {
+        await TableSession.update(selectedTable.activeSession.id, { status: "bill_requested" });
+      }
+      await RestaurantTable.update(selectedTable.id, { status: "bill_requested" });
+      toast.success(`Mesa ${selectedTable.table_number}: Conta solicitada ao caixa!`);
+      await loadAllData(true);
+    } catch (err) {
+      console.error("[WaiterPage] Erro ao solicitar pré-conta:", err);
+      toast.error("Erro ao solicitar pré-conta.");
+    }
+  };
+
+  const handlePrintPreBill = async () => {
+    if (!selectedTable) return;
+    const storeTitle = (settings?.restaurant_name || tenant?.name || "PEDEMULEKE").toUpperCase();
+    const lines = [
+      "==========================================",
+      `         CONFERENCIA - MESA ${selectedTable.table_number}`,
+      `         ${storeTitle}`,
+      "==========================================",
+      `Garcom: ${waiterName}`,
+      `Data: ${new Date().toLocaleString("pt-BR")}`,
+      "------------------------------------------",
+    ];
+    selectedTable.tableOrders.forEach((o) => {
+      (Array.isArray(o.items) ? o.items : []).forEach((it) => {
+        const q = it.quantity || 1;
+        const n = it.product_name || it.name || "Item";
+        const sub = Number(it.subtotal || (it.price || 0) * q);
+        lines.push(`${q}x ${n} - R$ ${formatMoney(sub)}`);
+      });
+    });
+    lines.push("------------------------------------------");
+    lines.push(`Subtotal: R$ ${formatMoney(selectedTable.subtotal)}`);
+    if (selectedTable.includeServiceFee) {
+      lines.push(`Taxa Servico (${serviceFeeRate}%): R$ ${formatMoney(selectedTable.serviceFeeAmount)}`);
+    }
+    lines.push(`TOTAL: R$ ${formatMoney(selectedTable.totalWithFee)}`);
+    lines.push("==========================================");
+
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 1500);
+      const res = await fetch("http://127.0.0.1:9100/print", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          rawText: lines.join("\r\n"),
+          order: { id: `prebill_${selectedTable.table_number}` },
+          storeName: settings?.restaurant_name || tenant?.name,
+        }),
+        signal: controller.signal,
+      });
+      clearTimeout(timer);
+      if (res.ok) {
+        const data = await res.json();
+        if (data.success) {
+          toast.success(`Pré-conta da Mesa ${selectedTable.table_number} impressa!`);
+          return;
+        }
+      }
+    } catch {}
+    toast.info("Spooler não detectado neste aparelho; solicite a impressão no caixa.");
+  };
+
+  const handleTransferTable = async (e) => {
+    e?.preventDefault();
+    if (!selectedTable || !transferTargetId) return;
+    const targetTbl = enrichedTables.find((t) => t.id === transferTargetId);
+    if (!targetTbl) return;
+
+    setIsTransferring(true);
+    try {
+      if (selectedTable.activeSession?.id) {
+        await TableSession.update(selectedTable.activeSession.id, {
+          table_id: targetTbl.id,
+          table_number: String(targetTbl.table_number),
+        });
+      }
+      for (const ord of selectedTable.tableOrders) {
+        await Order.update(ord.id, { table_number: String(targetTbl.table_number) }).catch(() => {});
+      }
+      await RestaurantTable.update(selectedTable.id, { status: "available" });
+      await RestaurantTable.update(targetTbl.id, {
+        status: selectedTable.isBillRequested ? "bill_requested" : "occupied",
+      });
+
+      toast.success(`Mesa ${selectedTable.table_number} transferida para Mesa ${targetTbl.table_number}!`);
+      setIsTransferOpen(false);
+      setTransferTargetId("");
+      setSelectedTableId(targetTbl.id);
+      await loadAllData(true);
+    } catch (err) {
+      console.error("[WaiterPage] Erro ao transferir mesa:", err);
+      toast.error("Erro ao transferir mesa.");
+    } finally {
+      setIsTransferring(false);
     }
   };
 
@@ -418,11 +666,18 @@ export default function WaiterPage() {
   const storeName = settings?.restaurant_name || tenant?.name || "PedeMuleke";
   const occupiedCount = enrichedTables.filter((t) => t.isOccupied).length;
   const availableCount = enrichedTables.length - occupiedCount;
+  const billCount = enrichedTables.filter((t) => t.isBillRequested).length;
+  const freeTablesForTransfer = enrichedTables.filter(
+    (t) => !t.isOccupied && t.id !== selectedTable?.id
+  );
 
   return (
-    <div className="min-h-screen bg-[#F7F9F8] flex flex-col pb-24">
-      {/* Header Mobile-First */}
-      <header className="sticky top-0 z-30 bg-white border-b border-stone-200 px-4 py-3 flex items-center justify-between gap-2 shadow-2xs">
+    <div
+      className="min-h-screen bg-[#F7F9F8] flex flex-col pb-24"
+      style={{ fontFamily: "'Adyen', Helvetica, Arial, sans-serif" }}
+    >
+      {/* Header Padronizado PedeMuleke */}
+      <header className="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-stone-200/90 px-4 py-3 flex items-center justify-between gap-2 shadow-2xs">
         <div className="flex items-center gap-2.5 min-w-0">
           {viewMode !== "tables" ? (
             <button
@@ -431,13 +686,13 @@ export default function WaiterPage() {
                 if (viewMode === "catalog") setViewMode("table_detail");
                 else setViewMode("tables");
               }}
-              className="w-9 h-9 rounded-xl bg-stone-100 hover:bg-stone-200 flex items-center justify-center shrink-0 cursor-pointer"
+              className="w-9 h-9 rounded-xl bg-stone-100 hover:bg-stone-200 flex items-center justify-center shrink-0 cursor-pointer transition-colors"
             >
               <ArrowLeft className="w-4 h-4 text-stone-700" />
             </button>
           ) : (
-            <div className="w-9 h-9 rounded-xl bg-[#047857] text-white flex items-center justify-center shrink-0">
-              <Utensils className="w-4 h-4" />
+            <div className="w-9 h-9 rounded-xl bg-[#047857] text-white flex items-center justify-center shrink-0 shadow-xs">
+              <UtensilsCrossed className="w-4 h-4" />
             </div>
           )}
           <div className="min-w-0">
@@ -450,7 +705,7 @@ export default function WaiterPage() {
                 ? `Lançar — Mesa ${selectedTable.table_number}`
                 : storeName}
             </h1>
-            <p className="text-[11px] text-emerald-700 font-semibold flex items-center gap-1 truncate">
+            <p className="text-[11px] text-[#047857] font-semibold flex items-center gap-1 truncate">
               <UserCheck className="w-3 h-3 shrink-0" />
               <span>Garçom: {waiterName}</span>
             </p>
@@ -482,32 +737,33 @@ export default function WaiterPage() {
 
       {/* VIEW 1: MAPA DE MESAS */}
       {viewMode === "tables" && (
-        <main className="p-4 space-y-4 max-w-2xl mx-auto w-full">
+        <main className="p-4 space-y-4 max-w-3xl mx-auto w-full">
           <div className="relative">
             <Search className="w-4 h-4 text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
             <Input
               value={tableSearch}
               onChange={(e) => setTableSearch(e.target.value)}
-              placeholder="Buscar mesa ou cliente..."
-              className="pl-10 h-11 rounded-2xl bg-white border-stone-200 text-sm"
+              placeholder="Buscar mesa, setor ou cliente..."
+              className="pl-10 h-11 rounded-2xl bg-white border-stone-200 text-sm shadow-2xs"
             />
           </div>
 
-          <div className="grid grid-cols-3 gap-2">
+          <div className="flex items-center gap-2 overflow-x-auto pb-0.5 scrollbar-hide">
             {[
               { id: "all", label: `Todas (${enrichedTables.length})` },
               { id: "available", label: `Livres (${availableCount})` },
               { id: "occupied", label: `Ocupadas (${occupiedCount})` },
+              ...(billCount > 0 ? [{ id: "bill_requested", label: `Conta (${billCount})` }] : []),
             ].map((tab) => (
               <button
                 key={tab.id}
                 type="button"
                 onClick={() => setFilterStatus(tab.id)}
                 className={cn(
-                  "h-9 rounded-xl text-xs font-bold transition-colors border cursor-pointer",
+                  "px-3.5 h-9 rounded-xl text-xs font-bold whitespace-nowrap transition-colors border cursor-pointer",
                   filterStatus === tab.id
-                    ? "bg-[#047857] text-white border-[#047857]"
-                    : "bg-white text-stone-600 border-stone-200"
+                    ? "bg-[#047857] text-white border-[#047857] shadow-xs"
+                    : "bg-white text-stone-600 border-stone-200 hover:bg-stone-50"
                 )}
               >
                 {tab.label}
@@ -529,40 +785,57 @@ export default function WaiterPage() {
                   type="button"
                   onClick={() => handleTableClick(tbl)}
                   className={cn(
-                    "p-4 rounded-2xl border text-left transition-all active:scale-[0.98] cursor-pointer flex flex-col justify-between min-h-[120px] shadow-2xs",
-                    tbl.isOccupied
-                      ? "bg-amber-50/90 border-amber-300 hover:border-amber-400"
-                      : "bg-white border-emerald-200 hover:border-emerald-400"
+                    "p-3.5 rounded-2xl border text-left transition-all active:scale-[0.98] cursor-pointer flex flex-col justify-between min-h-[126px] shadow-2xs",
+                    tbl.isBillRequested
+                      ? "bg-purple-50/90 border-purple-300 hover:border-purple-400"
+                      : tbl.isOccupied
+                      ? "bg-amber-50/85 border-amber-300 hover:border-amber-400"
+                      : "bg-white border-emerald-200 hover:border-[#047857]"
                   )}
                 >
-                  <div className="flex items-start justify-between gap-2">
-                    <span className="text-lg font-black text-stone-900 leading-none">
-                      Mesa {tbl.table_number}
-                    </span>
+                  <div className="flex items-start justify-between gap-1.5">
+                    <div>
+                      <span className="text-[10px] uppercase tracking-wider font-bold text-stone-400 block">
+                        {tbl.label || "Salão"}
+                      </span>
+                      <span className="text-lg font-black text-stone-900 leading-tight">
+                        Mesa {tbl.table_number}
+                      </span>
+                    </div>
                     <Badge
                       className={cn(
-                        "text-[10px] font-bold px-2 py-0.5 border-0",
-                        tbl.isOccupied
+                        "text-[10px] font-bold px-2 py-0.5 border-0 shrink-0",
+                        tbl.isBillRequested
+                          ? "bg-purple-200 text-purple-900"
+                          : tbl.isOccupied
                           ? "bg-amber-200/80 text-amber-900"
-                          : "bg-emerald-100 text-emerald-800"
+                          : "bg-emerald-100 text-[#047857]"
                       )}
                     >
-                      {tbl.isOccupied ? "Ocupada" : "Livre"}
+                      {tbl.isBillRequested ? "Conta" : tbl.isOccupied ? "Ocupada" : "Livre"}
                     </Badge>
                   </div>
 
-                  <div className="mt-3">
+                  <div className="mt-3 space-y-0.5">
                     {tbl.isOccupied ? (
                       <>
-                        <p className="text-xs font-semibold text-stone-700 truncate">
-                          {tbl.activeSession?.customer_name || "Comanda aberta"}
-                        </p>
-                        <p className="text-base font-black text-stone-950 mt-0.5 tabular-nums">
-                          R$ {tbl.total.toFixed(2).replace(".", ",")}
+                        <div className="flex items-center justify-between text-[11px] text-stone-600">
+                          <span className="font-semibold truncate">
+                            {tbl.activeSession?.customer_name || "Comanda aberta"}
+                          </span>
+                          {tbl.activeSession?.opened_at && (
+                            <span className="flex items-center gap-0.5 text-stone-500 shrink-0">
+                              <Clock className="w-3 h-3" />
+                              {formatElapsed(tbl.activeSession.opened_at)}
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-base font-black text-stone-950 tabular-nums">
+                          R$ {formatMoney(tbl.totalWithFee)}
                         </p>
                       </>
                     ) : (
-                      <p className="text-xs font-semibold text-emerald-700 flex items-center gap-1">
+                      <p className="text-xs font-bold text-[#047857] flex items-center gap-1">
                         <Plus className="w-3.5 h-3.5" /> Abrir mesa
                       </p>
                     )}
@@ -574,16 +847,30 @@ export default function WaiterPage() {
         </main>
       )}
 
-      {/* VIEW 2: DETALHE DA MESA */}
+      {/* VIEW 2: DETALHE DA MESA (Todas as ações do Salão) */}
       {viewMode === "table_detail" && selectedTable && (
-        <main className="p-4 space-y-4 max-w-2xl mx-auto w-full">
-          <div className="bg-white rounded-2xl border border-stone-200 p-4 space-y-3 shadow-2xs">
-            <div className="flex items-center justify-between">
+        <main className="p-4 space-y-4 max-w-3xl mx-auto w-full">
+          {/* Card Resumo + Ação Principal */}
+          <div className="bg-white rounded-2xl border border-stone-200 p-4 space-y-3.5 shadow-2xs">
+            <div className="flex items-center justify-between gap-3">
               <div>
-                <p className="text-xs font-semibold text-stone-500">Total consumido</p>
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-semibold text-stone-500">Total da Mesa</span>
+                  {selectedTable.isBillRequested && (
+                    <Badge className="bg-purple-100 text-purple-800 border-0 text-[10px] font-bold">
+                      Conta Solicitada
+                    </Badge>
+                  )}
+                </div>
                 <p className="text-2xl font-black text-stone-950 tabular-nums">
-                  R$ {selectedTable.total.toFixed(2).replace(".", ",")}
+                  R$ {formatMoney(selectedTable.totalWithFee)}
                 </p>
+                {selectedTable.includeServiceFee && (
+                  <p className="text-[11px] text-stone-500">
+                    Subtotal R$ {formatMoney(selectedTable.subtotal)} + {serviceFeeRate}% (R${" "}
+                    {formatMoney(selectedTable.serviceFeeAmount)})
+                  </p>
+                )}
               </div>
               <Button
                 type="button"
@@ -591,26 +878,151 @@ export default function WaiterPage() {
                   setCart([]);
                   setViewMode("catalog");
                 }}
-                className="h-11 px-5 rounded-xl bg-[#047857] hover:bg-[#036348] text-white font-bold text-sm cursor-pointer"
+                className="h-11 px-4 rounded-xl bg-[#047857] hover:bg-[#036348] text-white font-bold text-sm cursor-pointer shadow-xs shrink-0"
               >
                 <Plus className="w-4 h-4 mr-1.5" />
                 Lançar Itens
               </Button>
             </div>
 
-            <div className="pt-2 border-t border-stone-100">
-              <label className="text-xs font-bold text-stone-700 block mb-1.5">
-                Comanda / Pessoa na Mesa
-              </label>
-              <Input
-                value={selectedComandaName}
-                onChange={(e) => setSelectedComandaName(e.target.value)}
-                placeholder="Ex: João, Comanda 01..."
-                className="h-10 rounded-xl text-sm"
-              />
+            {/* Ações rápidas do Salão */}
+            <div className="grid grid-cols-3 gap-2 pt-2 border-t border-stone-100">
+              <button
+                type="button"
+                onClick={() => setIsTransferOpen(true)}
+                className="flex flex-col items-center justify-center gap-1 py-2.5 px-2 rounded-xl border border-stone-200 bg-stone-50/70 hover:bg-stone-100 text-[11px] font-bold text-stone-700 cursor-pointer"
+              >
+                <ArrowRightLeft className="w-4 h-4 text-stone-600" />
+                <span>Trocar Mesa</span>
+              </button>
+              <button
+                type="button"
+                onClick={handlePrintPreBill}
+                className="flex flex-col items-center justify-center gap-1 py-2.5 px-2 rounded-xl border border-stone-200 bg-stone-50/70 hover:bg-stone-100 text-[11px] font-bold text-stone-700 cursor-pointer"
+              >
+                <Printer className="w-4 h-4 text-stone-600" />
+                <span>Pré-Conta</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleRequestPreBill}
+                disabled={selectedTable.isBillRequested}
+                className={cn(
+                  "flex flex-col items-center justify-center gap-1 py-2.5 px-2 rounded-xl border text-[11px] font-bold cursor-pointer",
+                  selectedTable.isBillRequested
+                    ? "bg-purple-50 border-purple-200 text-purple-700 opacity-80"
+                    : "bg-amber-50 border-amber-200 text-amber-900 hover:bg-amber-100"
+                )}
+              >
+                <Receipt className="w-4 h-4" />
+                <span>{selectedTable.isBillRequested ? "Solicitada" : "Pedir Conta"}</span>
+              </button>
+            </div>
+
+            {/* Taxa de Serviço 10% */}
+            <div className="flex items-center justify-between p-2.5 rounded-xl bg-stone-50 border border-stone-200/80">
+              <div className="flex items-center gap-2 text-xs font-bold text-stone-700">
+                <Percent className="w-4 h-4 text-[#047857]" />
+                <span>Incluir {serviceFeeRate}% do Garçom</span>
+              </div>
+              <button
+                type="button"
+                onClick={handleToggleServiceFee}
+                className={cn(
+                  "px-3 py-1 rounded-lg text-[11px] font-bold cursor-pointer transition-colors",
+                  selectedTable.includeServiceFee
+                    ? "bg-[#047857] text-white"
+                    : "bg-white border border-stone-300 text-stone-600"
+                )}
+              >
+                {selectedTable.includeServiceFee ? "Ativo" : "Dispensado"}
+              </button>
             </div>
           </div>
 
+          {/* Comandas / Pessoas na Mesa */}
+          <div className="bg-white rounded-2xl border border-stone-200 p-4 space-y-2.5 shadow-2xs">
+            <div className="flex items-center justify-between">
+              <h2 className="text-xs font-bold uppercase tracking-wider text-stone-500 flex items-center gap-1.5">
+                <Users className="w-3.5 h-3.5" />
+                Comandas na Mesa ({selectedTable.comandasList.length})
+              </h2>
+              <button
+                type="button"
+                onClick={() => {
+                  setNewComandaName("");
+                  setIsAddComandaOpen(true);
+                }}
+                className="text-xs font-bold text-[#047857] hover:underline flex items-center gap-1 cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" /> Nova Comanda
+              </button>
+            </div>
+
+            <div className="flex flex-wrap gap-2">
+              {selectedTable.comandasList.map((cName) => {
+                const isSelected = selectedComandaName === cName;
+                const personInfo = selectedTable.byPerson.find(
+                  (p) => p.name.toLowerCase() === cName.toLowerCase()
+                );
+                return (
+                  <button
+                    key={cName}
+                    type="button"
+                    onClick={() => setSelectedComandaName(cName)}
+                    className={cn(
+                      "px-3 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer flex items-center gap-1.5",
+                      isSelected
+                        ? "bg-[#047857] text-white border-[#047857]"
+                        : "bg-stone-50 text-stone-700 border-stone-200 hover:bg-stone-100"
+                    )}
+                  >
+                    {isSelected && <CheckCircle2 className="w-3.5 h-3.5" />}
+                    <span>{cName}</span>
+                    {personInfo && (
+                      <span className={cn("tabular-nums", isSelected ? "text-emerald-100" : "text-stone-500")}>
+                        • R$ {formatMoney(personInfo.total)}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Divisão rápida por pessoas */}
+          {selectedTable.totalWithFee > 0 && (
+            <div className="bg-white rounded-2xl border border-stone-200 p-4 flex items-center justify-between gap-3 shadow-2xs">
+              <div>
+                <p className="text-xs font-bold text-stone-700">Dividir conta igualitária</p>
+                <p className="text-xs text-stone-500">
+                  Por pessoa:{" "}
+                  <strong className="text-stone-950 tabular-nums">
+                    R$ {formatMoney(selectedTable.totalWithFee / Math.max(1, splitPeople))}
+                  </strong>
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setSplitPeople((p) => Math.max(1, p - 1))}
+                  className="w-8 h-8 rounded-lg bg-stone-100 flex items-center justify-center font-bold cursor-pointer"
+                >
+                  -
+                </button>
+                <span className="w-6 text-center text-sm font-black tabular-nums">{splitPeople}</span>
+                <button
+                  type="button"
+                  onClick={() => setSplitPeople((p) => Math.min(30, p + 1))}
+                  className="w-8 h-8 rounded-lg bg-stone-100 flex items-center justify-center font-bold cursor-pointer"
+                >
+                  +
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Lista de Pedidos Lançados */}
           <div className="space-y-2.5">
             <h2 className="text-xs font-bold uppercase tracking-wider text-stone-500 px-1">
               Pedidos lançados ({selectedTable.tableOrders.length})
@@ -626,16 +1038,16 @@ export default function WaiterPage() {
                   className="bg-white rounded-2xl border border-stone-200 p-3.5 space-y-2 shadow-2xs"
                 >
                   <div className="flex items-center justify-between gap-2 text-xs">
-                    <div className="flex items-center gap-2 font-bold text-stone-800">
+                    <div className="flex items-center gap-2 font-bold text-stone-800 flex-wrap">
                       <span>{ord.customer_name || "Comanda"}</span>
                       {ord.waiter_name && (
-                        <Badge className="bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px]">
+                        <Badge className="bg-emerald-50 text-[#047857] border border-emerald-200 text-[10px]">
                           Garçom: {ord.waiter_name}
                         </Badge>
                       )}
                     </div>
                     <span className="font-black text-stone-900 tabular-nums">
-                      R$ {(Number(ord.total_amount ?? ord.total ?? 0) || 0).toFixed(2).replace(".", ",")}
+                      R$ {formatMoney(ord.total_amount ?? ord.total ?? 0)}
                     </span>
                   </div>
                   <div className="space-y-1">
@@ -657,12 +1069,12 @@ export default function WaiterPage() {
 
       {/* VIEW 3: CATÁLOGO RÁPIDO MOBILE */}
       {viewMode === "catalog" && selectedTable && (
-        <main className="p-4 space-y-3 max-w-2xl mx-auto w-full">
-          <div className="bg-emerald-50 border border-emerald-200 rounded-xl px-3 py-2 flex items-center justify-between text-xs">
-            <span className="font-semibold text-emerald-900">
-              Comanda: <strong>{selectedComandaName || "Comanda 01"}</strong>
+        <main className="p-4 space-y-3 max-w-3xl mx-auto w-full">
+          <div className="bg-emerald-50 border border-emerald-200 rounded-2xl px-3.5 py-2.5 flex items-center justify-between text-xs">
+            <span className="font-semibold text-emerald-950">
+              Comanda ativa: <strong>{selectedComandaName || "Comanda 01"}</strong>
             </span>
-            <span className="text-emerald-700 font-medium">Garçom: {waiterName}</span>
+            <span className="text-[#047857] font-bold">Garçom: {waiterName}</span>
           </div>
 
           <div className="relative">
@@ -716,8 +1128,8 @@ export default function WaiterPage() {
                   <div className="flex items-center justify-between gap-3">
                     <div className="min-w-0 flex-1">
                       <p className="text-sm font-bold text-stone-900 truncate">{prod.name}</p>
-                      <p className="text-xs font-extrabold text-emerald-700 tabular-nums">
-                        R$ {(Number(prod.price) || 0).toFixed(2).replace(".", ",")}
+                      <p className="text-xs font-extrabold text-[#047857] tabular-nums">
+                        R$ {formatMoney(prod.price)}
                       </p>
                     </div>
 
@@ -771,13 +1183,13 @@ export default function WaiterPage() {
       {/* Barra fixa inferior para enviar pedido */}
       {viewMode === "catalog" && cartCount > 0 && (
         <div className="fixed bottom-0 inset-x-0 z-40 bg-white border-t border-stone-200 p-3 shadow-lg">
-          <div className="max-w-2xl mx-auto flex items-center justify-between gap-3">
+          <div className="max-w-3xl mx-auto flex items-center justify-between gap-3">
             <div>
               <p className="text-[11px] font-semibold text-stone-500">
-                {cartCount} {cartCount === 1 ? "item" : "itens"} para Mesa {selectedTable?.table_number}
+                {cartCount} {cartCount === 1 ? "item" : "itens"} • Mesa {selectedTable?.table_number}
               </p>
               <p className="text-base font-black text-stone-950 tabular-nums">
-                R$ {cartTotal.toFixed(2).replace(".", ",")}
+                R$ {formatMoney(cartTotal)}
               </p>
             </div>
             <Button
@@ -801,7 +1213,7 @@ export default function WaiterPage() {
               Abrir Mesa {openModalTable?.table_number}
             </DialogTitle>
           </DialogHeader>
-          <form onSubmit={handleConfirmOpenTable} className="space-y-4 mt-2">
+          <form onSubmit={(e) => handleOpenTable(e, true)} className="space-y-4 mt-2">
             <div>
               <label className="text-xs font-bold text-stone-700 block mb-1.5">
                 Nome do Cliente / Comanda (Opcional)
@@ -814,21 +1226,118 @@ export default function WaiterPage() {
                 autoFocus
               />
             </div>
+            <div className="flex flex-col gap-2">
+              <Button
+                type="submit"
+                disabled={isOpeningTable}
+                className="w-full h-11 rounded-xl bg-[#047857] hover:bg-[#036348] text-white font-bold cursor-pointer"
+              >
+                {isOpeningTable ? "Abrindo..." : "Abrir e Lançar Pedido"}
+              </Button>
+              <div className="grid grid-cols-2 gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setOpenModalTable(null)}
+                  className="h-10 rounded-xl font-bold cursor-pointer"
+                >
+                  Cancelar
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={isOpeningTable}
+                  onClick={(e) => handleOpenTable(e, false)}
+                  className="h-10 rounded-xl font-bold cursor-pointer"
+                >
+                  Só Abrir Mesa
+                </Button>
+              </div>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Modal Nova Comanda */}
+      <Dialog open={isAddComandaOpen} onOpenChange={setIsAddComandaOpen}>
+        <DialogContent className="max-w-sm rounded-3xl">
+          <DialogHeader>
+            <DialogTitle className="text-lg font-black">Nova Comanda na Mesa</DialogTitle>
+          </DialogHeader>
+          <form onSubmit={handleAddComanda} className="space-y-4 mt-2">
+            <div>
+              <label className="text-xs font-bold text-stone-700 block mb-1.5">
+                Nome da Pessoa / Comanda
+              </label>
+              <Input
+                value={newComandaName}
+                onChange={(e) => setNewComandaName(e.target.value)}
+                placeholder="Ex: Maria, Comanda 02..."
+                className="h-11 rounded-xl text-sm"
+                autoFocus
+              />
+            </div>
             <div className="flex justify-end gap-2">
               <Button
                 type="button"
                 variant="outline"
-                onClick={() => setOpenModalTable(null)}
+                onClick={() => setIsAddComandaOpen(false)}
                 className="h-10 rounded-xl font-bold cursor-pointer"
               >
                 Cancelar
               </Button>
               <Button
                 type="submit"
-                disabled={isOpeningTable}
                 className="h-10 px-5 rounded-xl bg-[#047857] hover:bg-[#036348] text-white font-bold cursor-pointer"
               >
-                {isOpeningTable ? "Abrindo..." : "Abrir e Lançar"}
+                Adicionar
+              </Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Modal Trocar / Transferir Mesa */}
+      <Dialog open={isTransferOpen} onOpenChange={setIsTransferOpen}>
+        <DialogContent className="max-w-sm rounded-3xl">
+          <DialogHeader>
+            <DialogTitle className="text-lg font-black">
+              Transferir Mesa {selectedTable?.table_number}
+            </DialogTitle>
+          </DialogHeader>
+          <form onSubmit={handleTransferTable} className="space-y-4 mt-2">
+            <div>
+              <label className="text-xs font-bold text-stone-700 block mb-1.5">
+                Escolha a mesa livre de destino
+              </label>
+              <select
+                value={transferTargetId}
+                onChange={(e) => setTransferTargetId(e.target.value)}
+                className="w-full h-11 rounded-xl border border-stone-300 px-3 text-sm bg-white"
+              >
+                <option value="">Selecione uma mesa...</option>
+                {freeTablesForTransfer.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    Mesa {t.table_number} ({t.label || "Salão"})
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="flex justify-end gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setIsTransferOpen(false)}
+                className="h-10 rounded-xl font-bold cursor-pointer"
+              >
+                Cancelar
+              </Button>
+              <Button
+                type="submit"
+                disabled={!transferTargetId || isTransferring}
+                className="h-10 px-5 rounded-xl bg-[#047857] hover:bg-[#036348] text-white font-bold cursor-pointer"
+              >
+                {isTransferring ? "Transferindo..." : "Confirmar Troca"}
               </Button>
             </div>
           </form>
