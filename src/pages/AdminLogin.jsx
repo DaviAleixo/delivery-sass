@@ -86,22 +86,57 @@ export default function AdminLoginPage() {
 
   useEffect(() => {
     if (typeof window === "undefined") return;
-    if (typeof navigator !== "undefined" && navigator.onLine === false) {
-      const authFlag = localStorage.getItem("admin_auth");
-      const rawUser = localStorage.getItem("admin_user");
-      if (authFlag === "authenticated" && rawUser) {
-        try {
-          const parsed = JSON.parse(rawUser);
-          if (parsed?.role === "super_admin") {
-            navigate(createPageUrl("SuperAdmin"), { replace: true });
-          } else if (parsed?.tenant_slug) {
-            navigate(`/${parsed.tenant_slug}/Dashboard`, { replace: true });
-          } else if (parsed?.id) {
-            navigate(createPageUrl("Dashboard"), { replace: true });
-          }
-        } catch {}
-      }
+    if (isRecoveryIntent()) return;
+    if (new URLSearchParams(window.location.search).get("signup") === "1") return;
+    if (localStorage.getItem("pedemuleke_login_remember") === "false") return;
+
+    const authFlag = localStorage.getItem("admin_auth");
+    const rawUser = localStorage.getItem("admin_user");
+    if (authFlag !== "authenticated" || !rawUser) return;
+
+    let parsed = null;
+    try {
+      parsed = JSON.parse(rawUser);
+    } catch {
+      return;
     }
+    if (!parsed || (!parsed.id && !parsed.role)) return;
+
+    const redirectAuthenticatedUser = () => {
+      if (parsed?.role === "super_admin") {
+        navigate(createPageUrl("SuperAdmin"), { replace: true });
+      } else if (parsed?.tenant_slug) {
+        navigate(`/${parsed.tenant_slug}/Dashboard`, { replace: true });
+      } else if (parsed?.id) {
+        navigate(createPageUrl("Dashboard"), { replace: true });
+      }
+    };
+
+    if (typeof navigator !== "undefined" && navigator.onLine === false) {
+      redirectAuthenticatedUser();
+      return;
+    }
+
+    if (isSupabaseConfigured() && supabase) {
+      let cancelled = false;
+      supabase.auth
+        .getSession()
+        .then(({ data }) => {
+          if (cancelled) return;
+          if (data?.session?.user) {
+            redirectAuthenticatedUser();
+          } else {
+            localStorage.removeItem("admin_auth");
+            localStorage.removeItem("admin_user");
+          }
+        })
+        .catch(() => {});
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    redirectAuthenticatedUser();
   }, []);
 
   const isRecoveryIntent = () => {
