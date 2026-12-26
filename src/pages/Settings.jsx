@@ -848,9 +848,17 @@ export default function SettingsPage() {
       }
     }
 
-    const finalPermissions = userFormData.access_type === "all"
-      ? ["*"]
-      : (userFormData.permissions.length > 0 ? userFormData.permissions : ["Dashboard"]);
+    const normalizedRole =
+      userFormData.role === "admin" || userFormData.role === "garcom"
+        ? userFormData.role
+        : "staff";
+
+    const finalPermissions =
+      normalizedRole === "garcom"
+        ? ["Waiter"]
+        : userFormData.access_type === "all"
+        ? ["*"]
+        : (userFormData.permissions.length > 0 ? userFormData.permissions : ["Dashboard"]);
 
     setIsSavingUser(true);
     try {
@@ -862,7 +870,7 @@ export default function SettingsPage() {
             p_user_id: editingUserId,
             p_username: userFormData.username.trim(),
             p_password: userFormData.password.trim() || null,
-            p_role: userFormData.role,
+            p_role: normalizedRole,
             p_permissions: finalPermissions,
             p_active: userFormData.active,
           });
@@ -873,7 +881,7 @@ export default function SettingsPage() {
           const updatePayload = {
             tenant_id: currentTenantId,
             username: userFormData.username.trim(),
-            role: userFormData.role,
+            role: normalizedRole,
             active: userFormData.active,
             permissions: finalPermissions,
           };
@@ -889,7 +897,7 @@ export default function SettingsPage() {
             p_tenant_id: currentTenantId,
             p_username: userFormData.username.trim(),
             p_password: userFormData.password.trim(),
-            p_role: userFormData.role,
+            p_role: normalizedRole,
             p_permissions: finalPermissions,
           });
           if (rpcErr) {
@@ -900,7 +908,7 @@ export default function SettingsPage() {
             tenant_id: currentTenantId,
             username: userFormData.username.trim(),
             password: userFormData.password.trim(),
-            role: userFormData.role,
+            role: normalizedRole,
             active: userFormData.active,
             permissions: finalPermissions,
           };
