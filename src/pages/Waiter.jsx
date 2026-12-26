@@ -69,10 +69,20 @@ function formatMoney(v) {
 function formatElapsed(isoDate) {
   if (!isoDate) return "";
   const diffMin = Math.max(0, Math.floor((Date.now() - new Date(isoDate).getTime()) / 60000));
-  if (diffMin < 60) return `${diffMin}m`;
-  const h = Math.floor(diffMin / 60);
-  const m = diffMin % 60;
-  return `${h}h${m > 0 ? `${String(m).padStart(2, "0")}` : ""}`;
+  return formatDurationMinutes(diffMin);
+}
+
+function formatDurationMinutes(totalMin) {
+  const mins = Math.max(0, Math.floor(Number(totalMin) || 0));
+  if (mins < 60) return `${mins}m`;
+  if (mins < 24 * 60) {
+    const h = Math.floor(mins / 60);
+    const m = mins % 60;
+    return `${h}h${m > 0 ? String(m).padStart(2, "0") : ""}`;
+  }
+  const d = Math.floor(mins / (24 * 60));
+  const h = Math.floor((mins % (24 * 60)) / 60);
+  return `${d}d${h > 0 ? ` ${h}h` : ""}`;
 }
 
 export default function WaiterPage() {
@@ -117,6 +127,10 @@ export default function WaiterPage() {
   const [transferTargetId, setTransferTargetId] = useState("");
   const [isTransferring, setIsTransferring] = useState(false);
   const [isPreBillOpen, setIsPreBillOpen] = useState(false);
+  const [isCloseTableOpen, setIsCloseTableOpen] = useState(false);
+  const [closePaymentMethod, setClosePaymentMethod] = useState("pix");
+  const [closeDiscount, setCloseDiscount] = useState("");
+  const [isClosingTable, setIsClosingTable] = useState(false);
   const [splitPeople, setSplitPeople] = useState(1);
 
   // Catalog & cart state
@@ -546,6 +560,101 @@ export default function WaiterPage() {
     }
   };
 
+  const handleCloseAndReleaseTable = async (e) => {
+    e?.preventDefault();
+    if (!selectedTable) return;
+    setIsClosingTable(true);
+    try {
+      const targetSession = selectedTable.activeSession;
+      const targetSessionId = targetSession?.id;
+      const isRealSession = Boolean(targetSessionId && !String(targetSessionId).startsWith("virtual_"));
+      const discountVal = Math.max(0, Number(String(closeDiscount || "0").replace(",", ".")) || 0);
+      const serviceFeeVal = selectedTable.includeServiceFee ? selectedTable.serviceFeeAmount : 0;
+      const finalTotal = Math.max(0, selectedTable.subtotal + serviceFeeVal - discountVal);
+      const finalMethod = finalTotal <= 0 ? "sem_consumo" : closePaymentMethod;
+
+      const finalPaymentDetails = {
+        ...(typeof targetSession?.payment_details === "object" && !Array.isArray(targetSession?.payment_details)
+          ? targetSession.payment_details
+          : {}),
+        service_fee_included: selectedTable.includeServiceFee,
+        discount: discountVal,
+        closed_by_waiter: waiterName,
+        payments: finalTotal > 0
+          ? [
+              {
+                id: `pay_${Date.now()}_waiter`,
+                amount: finalTotal,
+                method: finalMethod,
+                customer_name: targetSession?.customer_name || null,
+                created_at: new Date().toISOString(),
+              },
+            ]
+          : [],
+      };
+
+      if (isSupabaseConfigured() && supabase) {
+        if (isRealSession) {
+          const { data: closeRes, error: closeErr, offlineQueued } = await runRpcWithOfflineQueue(
+            "close_table_session",
+            {
+              p_tenant_id: activeTenantId,
+              p_session_id: targetSessionId,
+              p_payment_method: finalMethod,
+              p_payment_details: finalPaymentDetails,
+              p_service_fee: serviceFeeVal,
+              p_discount: discountVal,
+            },
+            { tenant_id: activeTenantId }
+          );
+
+          if (offlineQueued) {
+            await RestaurantTable.update(selectedTable.id, { status: "available", current_session_id: null }).catch(() => {});
+            await TableSession.update(targetSessionId, { status: "closed", closed_at: new Date().toISOString() }).catch(() => {});
+          } else if (closeErr || closeRes?.success === false) {
+            throw new Error(closeErr?.message || closeRes?.error || "Erro ao fechar a mesa.");
+          }
+        } else {
+          await supabase
+            .from("restaurant_tables")
+            .update({ status: "available", current_session_id: null, updated_at: new Date().toISOString() })
+            .eq("tenant_id", activeTenantId)
+            .eq("id", selectedTable.id);
+          for (const ord of selectedTable.tableOrders) {
+            await Order.update(ord.id, {
+              payment_status: "paid",
+              status: "entregue",
+              payment_method: finalMethod,
+            }).catch(() => {});
+          }
+        }
+      } else {
+        if (targetSessionId) {
+          await TableSession.update(targetSessionId, {
+            status: "closed",
+            closed_at: new Date().toISOString(),
+            payment_method: finalMethod,
+            payment_details: finalPaymentDetails,
+          }).catch(() => {});
+        }
+        await RestaurantTable.update(selectedTable.id, { status: "available", current_session_id: null });
+      }
+
+      toast.success(`Mesa ${selectedTable.table_number} fechada e liberada!`);
+      setIsCloseTableOpen(false);
+      setIsPreBillOpen(false);
+      setCloseDiscount("");
+      setSelectedTableId(null);
+      setViewMode("tables");
+      await loadAllData(true);
+    } catch (err) {
+      console.error("[WaiterPage] Erro ao fechar/liberar mesa:", err);
+      toast.error(err?.message || "Erro ao fechar e liberar mesa.");
+    } finally {
+      setIsClosingTable(false);
+    }
+  };
+
   const handlePrintPreBill = async () => {
     if (!selectedTable) return;
     const storeTitle = (settings?.restaurant_name || tenant?.name || "PEDEMULEKE").toUpperCase();
@@ -918,7 +1027,7 @@ export default function WaiterPage() {
                                   : "bg-amber-200/80 text-amber-900"
                               )}
                             >
-                              Ociosa {tbl.idleMinutes}m
+                              Ociosa {formatDurationMinutes(tbl.idleMinutes)}
                             </span>
                           ) : null}
                         </div>
@@ -994,17 +1103,14 @@ export default function WaiterPage() {
               </button>
               <button
                 type="button"
-                onClick={handleRequestPreBill}
-                disabled={selectedTable.isBillRequested}
-                className={cn(
-                  "flex flex-col items-center justify-center gap-1 py-2.5 px-2 rounded-xl border text-[11px] font-bold cursor-pointer",
-                  selectedTable.isBillRequested
-                    ? "bg-purple-50 border-purple-200 text-purple-700 opacity-80"
-                    : "bg-amber-50 border-amber-200 text-amber-900 hover:bg-amber-100"
-                )}
+                onClick={() => {
+                  setCloseDiscount("");
+                  setIsCloseTableOpen(true);
+                }}
+                className="flex flex-col items-center justify-center gap-1 py-2.5 px-2 rounded-xl border border-emerald-200 bg-emerald-50 text-[11px] font-bold text-[#047857] hover:bg-emerald-100 cursor-pointer"
               >
-                <Receipt className="w-4 h-4" />
-                <span>{selectedTable.isBillRequested ? "Solicitada" : "Pedir Conta"}</span>
+                <CheckCircle2 className="w-4 h-4" />
+                <span>Fechar Mesa</span>
               </button>
             </div>
 
@@ -1516,17 +1622,127 @@ export default function WaiterPage() {
                 </Button>
                 <Button
                   type="button"
-                  disabled={selectedTable.isBillRequested}
+                  onClick={() => {
+                    setIsPreBillOpen(false);
+                    setCloseDiscount("");
+                    setIsCloseTableOpen(true);
+                  }}
+                  className="h-10 rounded-xl bg-[#047857] hover:bg-[#036348] text-white font-bold cursor-pointer"
+                >
+                  Fechar e Liberar
+                </Button>
+              </div>
+              {!selectedTable.isBillRequested && (
+                <Button
+                  type="button"
+                  variant="ghost"
                   onClick={async () => {
                     await handleRequestPreBill();
                     setIsPreBillOpen(false);
                   }}
-                  className="h-10 rounded-xl bg-[#047857] hover:bg-[#036348] text-white font-bold cursor-pointer"
+                  className="w-full h-9 rounded-xl text-xs font-semibold text-stone-600 hover:text-stone-900 cursor-pointer"
                 >
-                  {selectedTable.isBillRequested ? "Conta Solicitada" : "Pedir Conta"}
+                  Apenas avisar caixa (Pedir Conta)
+                </Button>
+              )}
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      {/* Modal Fechar & Liberar Mesa */}
+      <Dialog open={isCloseTableOpen} onOpenChange={setIsCloseTableOpen}>
+        <DialogContent className="max-w-sm rounded-3xl">
+          <DialogHeader>
+            <DialogTitle className="text-lg font-black">
+              Fechar e Liberar Mesa {selectedTable?.table_number}
+            </DialogTitle>
+          </DialogHeader>
+          {selectedTable && (
+            <form onSubmit={handleCloseAndReleaseTable} className="space-y-4 mt-2">
+              <div className="bg-stone-50 border border-stone-200 rounded-2xl p-3 space-y-1 text-xs">
+                <div className="flex justify-between text-stone-600">
+                  <span>Subtotal consumido</span>
+                  <span className="font-semibold tabular-nums">R$ {formatMoney(selectedTable.subtotal)}</span>
+                </div>
+                {selectedTable.includeServiceFee && (
+                  <div className="flex justify-between text-stone-600">
+                    <span>Taxa ({serviceFeeRate}%)</span>
+                    <span className="font-semibold tabular-nums">R$ {formatMoney(selectedTable.serviceFeeAmount)}</span>
+                  </div>
+                )}
+                <div className="flex justify-between text-base font-black text-stone-950 pt-1 border-t border-stone-200">
+                  <span>Total a Receber</span>
+                  <span className="tabular-nums">
+                    R$ {formatMoney(Math.max(0, selectedTable.totalWithFee - (Number(String(closeDiscount || "0").replace(",", ".")) || 0)))}
+                  </span>
+                </div>
+              </div>
+
+              {selectedTable.totalWithFee > 0 && (
+                <>
+                  <div>
+                    <label className="text-xs font-bold text-stone-700 block mb-1.5">
+                      Forma de Pagamento
+                    </label>
+                    <div className="grid grid-cols-2 gap-2">
+                      {[
+                        { id: "pix", label: "PIX" },
+                        { id: "dinheiro", label: "Dinheiro" },
+                        { id: "credito", label: "Cartão Crédito" },
+                        { id: "debito", label: "Cartão Débito" },
+                      ].map((pm) => (
+                        <button
+                          key={pm.id}
+                          type="button"
+                          onClick={() => setClosePaymentMethod(pm.id)}
+                          className={cn(
+                            "h-10 rounded-xl text-xs font-bold border transition-all cursor-pointer",
+                            closePaymentMethod === pm.id
+                              ? "bg-[#047857] text-white border-[#047857]"
+                              : "bg-white text-stone-700 border-stone-200 hover:bg-stone-50"
+                          )}
+                        >
+                          {pm.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="text-xs font-bold text-stone-700 block mb-1.5">
+                      Desconto (R$) — Opcional
+                    </label>
+                    <Input
+                      type="text"
+                      inputMode="decimal"
+                      value={closeDiscount}
+                      onChange={(e) => setCloseDiscount(e.target.value)}
+                      placeholder="0,00"
+                      className="h-10 rounded-xl text-sm"
+                    />
+                  </div>
+                </>
+              )}
+
+              <div className="flex justify-end gap-2 pt-1">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setIsCloseTableOpen(false)}
+                  className="h-10 rounded-xl font-bold cursor-pointer"
+                >
+                  Cancelar
+                </Button>
+                <Button
+                  type="submit"
+                  disabled={isClosingTable}
+                  className="h-10 px-5 rounded-xl bg-[#047857] hover:bg-[#036348] text-white font-bold cursor-pointer"
+                >
+                  {isClosingTable ? "Fechando..." : "Confirmar e Liberar"}
                 </Button>
               </div>
-            </div>
+            </form>
           )}
         </DialogContent>
       </Dialog>
