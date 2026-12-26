@@ -113,6 +113,7 @@ export default function WaiterPage() {
   const [isTransferOpen, setIsTransferOpen] = useState(false);
   const [transferTargetId, setTransferTargetId] = useState("");
   const [isTransferring, setIsTransferring] = useState(false);
+  const [isPreBillOpen, setIsPreBillOpen] = useState(false);
   const [splitPeople, setSplitPeople] = useState(1);
 
   // Catalog & cart state
@@ -536,7 +537,7 @@ export default function WaiterPage() {
         }
       }
     } catch {}
-    toast.info("Spooler não detectado neste aparelho; solicite a impressão no caixa.");
+    toast.info("Nenhuma impressora conectada neste aparelho — solicite a impressão no caixa.");
   };
 
   const handleTransferTable = async (e) => {
@@ -901,7 +902,7 @@ export default function WaiterPage() {
               </button>
               <button
                 type="button"
-                onClick={handlePrintPreBill}
+                onClick={() => setIsPreBillOpen(true)}
                 className="flex flex-col items-center justify-center gap-1 py-2.5 px-2 rounded-xl border border-stone-200 bg-stone-50/70 hover:bg-stone-100 text-[11px] font-bold text-stone-700 cursor-pointer"
               >
                 <Printer className="w-4 h-4 text-stone-600" />
@@ -1300,6 +1301,103 @@ export default function WaiterPage() {
               </Button>
             </div>
           </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Modal Pré-Conta Visual na Tela */}
+      <Dialog open={isPreBillOpen} onOpenChange={setIsPreBillOpen}>
+        <DialogContent className="max-w-sm rounded-3xl max-h-[85vh] flex flex-col">
+          <DialogHeader>
+            <DialogTitle className="text-lg font-black">
+              Pré-Conta — Mesa {selectedTable?.table_number}
+            </DialogTitle>
+          </DialogHeader>
+          {selectedTable && (
+            <div className="space-y-3 overflow-y-auto pr-1 text-xs">
+              <div className="bg-stone-50 border border-stone-200 rounded-2xl p-3 space-y-1">
+                <p className="font-extrabold text-stone-900 uppercase">{storeName}</p>
+                <p className="text-stone-600">Garçom: <strong>{waiterName}</strong></p>
+                <p className="text-stone-500">
+                  Comandas: {selectedTable.comandasList.join(", ") || "Comanda 01"}
+                </p>
+              </div>
+
+              <div className="border border-stone-200 rounded-2xl p-3 space-y-2 bg-white">
+                <p className="font-bold text-stone-500 uppercase text-[10px] tracking-wider">
+                  Itens Consumidos
+                </p>
+                {selectedTable.tableOrders.length === 0 ? (
+                  <p className="text-stone-400">Nenhum item lançado.</p>
+                ) : (
+                  <div className="space-y-1.5 divide-y divide-stone-100">
+                    {selectedTable.tableOrders.flatMap((o) =>
+                      (Array.isArray(o.items) ? o.items : []).map((it, idx) => {
+                        const q = it.quantity || 1;
+                        const sub = Number(it.subtotal || (it.price || 0) * q);
+                        return (
+                          <div key={`${o.id}-${idx}`} className="pt-1.5 first:pt-0 flex justify-between gap-2">
+                            <span className="text-stone-800">
+                              <strong>{q}x</strong> {it.product_name || it.name}
+                            </span>
+                            <span className="font-bold text-stone-900 tabular-nums shrink-0">
+                              R$ {formatMoney(sub)}
+                            </span>
+                          </div>
+                        );
+                      })
+                    )}
+                  </div>
+                )}
+
+                <div className="border-t border-dashed border-stone-300 pt-2 space-y-1">
+                  <div className="flex justify-between text-stone-600">
+                    <span>Subtotal</span>
+                    <span className="tabular-nums font-semibold">R$ {formatMoney(selectedTable.subtotal)}</span>
+                  </div>
+                  {selectedTable.includeServiceFee && (
+                    <div className="flex justify-between text-stone-600">
+                      <span>Taxa de Serviço ({serviceFeeRate}%)</span>
+                      <span className="tabular-nums font-semibold">R$ {formatMoney(selectedTable.serviceFeeAmount)}</span>
+                    </div>
+                  )}
+                  <div className="flex justify-between text-sm font-black text-stone-950 pt-1">
+                    <span>TOTAL</span>
+                    <span className="tabular-nums">R$ {formatMoney(selectedTable.totalWithFee)}</span>
+                  </div>
+                  {splitPeople > 1 && (
+                    <div className="flex justify-between text-emerald-700 font-bold pt-0.5">
+                      <span>Dividido por {splitPeople} pessoas</span>
+                      <span className="tabular-nums">
+                        R$ {formatMoney(selectedTable.totalWithFee / splitPeople)} / cada
+                      </span>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2 pt-1">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={handlePrintPreBill}
+                  className="h-10 rounded-xl font-bold cursor-pointer"
+                >
+                  <Printer className="w-4 h-4 mr-1.5" /> Imprimir
+                </Button>
+                <Button
+                  type="button"
+                  disabled={selectedTable.isBillRequested}
+                  onClick={async () => {
+                    await handleRequestPreBill();
+                    setIsPreBillOpen(false);
+                  }}
+                  className="h-10 rounded-xl bg-[#047857] hover:bg-[#036348] text-white font-bold cursor-pointer"
+                >
+                  {selectedTable.isBillRequested ? "Conta Solicitada" : "Pedir Conta"}
+                </Button>
+              </div>
+            </div>
+          )}
         </DialogContent>
       </Dialog>
 
