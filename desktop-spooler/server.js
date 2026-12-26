@@ -362,7 +362,7 @@ const server = http.createServer(async (req, res) => {
   // 1c. Rotas do Banco SQLite Local (Etapa 1 Offline-First)
   if (req.method === "GET" && pathname === "/sqlite/status") {
     try {
-      const tenantId = urlObj.searchParams.get("tenantId") || null;
+      const tenantId = url.searchParams.get("tenantId") || null;
       const status = await sqliteStore.getStatus(tenantId);
       return reply(200, { success: true, ...status });
     } catch (err) {
@@ -372,8 +372,8 @@ const server = http.createServer(async (req, res) => {
 
   if (req.method === "GET" && pathname === "/sqlite/catalog/get") {
     try {
-      const tenantId = urlObj.searchParams.get("tenantId");
-      const tableName = urlObj.searchParams.get("tableName");
+      const tenantId = url.searchParams.get("tenantId");
+      const tableName = url.searchParams.get("tableName");
       const items = await sqliteStore.getCatalog(tenantId, tableName);
       return reply(200, { success: true, items: Array.isArray(items) ? items : null });
     } catch (err) {
@@ -398,7 +398,7 @@ const server = http.createServer(async (req, res) => {
 
   if (req.method === "GET" && pathname === "/sqlite/outbox/list") {
     try {
-      const tenantId = urlObj.searchParams.get("tenantId") || null;
+      const tenantId = url.searchParams.get("tenantId") || null;
       const items = await sqliteStore.listOutbox(tenantId);
       return reply(200, { success: true, items });
     } catch (err) {
