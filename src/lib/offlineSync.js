@@ -61,7 +61,9 @@ export async function syncOfflineOutbox(tenantId = null) {
     }
 
     const items = await getOfflineOutboxItems(tenantId);
-    const pending = items.filter((it) => it.status === "pending" || it.status === "error");
+    const pending = items.filter(
+      (it) => it.status === "pending" || it.status === "error" || it.status === "syncing"
+    );
 
     for (const item of pending) {
       await updateOfflineOutboxItem(item.id, { status: "syncing" });
