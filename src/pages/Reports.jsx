@@ -79,6 +79,7 @@ export default function ReportsPage() {
 
   const [isLoading, setIsLoading] = useState(true);
   const [allOrders, setAllOrders] = useState([]);
+  const [serverSummary, setServerSummary] = useState(null);
   const [tableSessions, setTableSessions] = useState([]);
   const [categories, setCategories] = useState([]);
   const [products, setProducts] = useState([]);
@@ -141,17 +142,28 @@ export default function ReportsPage() {
       let resolvedTenantSettings = settingsList?.[0] || null;
       let finalSessions = Array.isArray(sessionsList) ? sessionsList : [];
       let finalOrders = Array.isArray(ordersList) ? ordersList : [];
+      let resolvedSummary = null;
 
       if (useRemotePagedOrders) {
         try {
-          const { data: tenantData } = await supabase
-            .from("tenants")
-            .select("*")
-            .eq("id", activeTenantId)
-            .maybeSingle();
+          const [{ data: tenantData }, { data: rpcSummary, error: rpcSummaryErr }] = await Promise.all([
+            supabase
+              .from("tenants")
+              .select("*")
+              .eq("id", activeTenantId)
+              .maybeSingle(),
+            supabase.rpc("get_tenant_reports_summary", {
+              p_tenant_id: activeTenantId,
+              p_start_date: start.toISOString(),
+              p_end_date: end.toISOString(),
+            }),
+          ]);
 
           if (tenantData) {
             resolvedTenantSettings = { ...(resolvedTenantSettings || {}), ...tenantData };
+          }
+          if (!rpcSummaryErr && rpcSummary && typeof rpcSummary === "object") {
+            resolvedSummary = rpcSummary;
           }
 
           // Paginação completa dos pedidos do período sem limite arbitrário de 500
@@ -200,6 +212,7 @@ export default function ReportsPage() {
 
       setTableSessions(finalSessions);
       setAllOrders(finalOrders);
+      setServerSummary(resolvedSummary);
       setCategories(Array.isArray(catsList) ? catsList : []);
       setProducts(Array.isArray(prodsList) ? prodsList : []);
       setTenantSettings(resolvedTenantSettings);
@@ -234,18 +247,28 @@ export default function ReportsPage() {
     [periodOrders]
   );
 
-  // KPIs Financeiros
-  const totalRevenue = useMemo(
-    () => validOrders.reduce((sum, o) => sum + (Number(o.total_amount ?? o.total ?? 0) || 0), 0),
-    [validOrders]
-  );
-  const lostRevenue = useMemo(
-    () => canceledOrders.reduce((sum, o) => sum + (Number(o.total_amount ?? o.total ?? 0) || 0), 0),
-    [canceledOrders]
-  );
-  const totalOrdersCount = validOrders.length;
-  const canceledOrdersCount = canceledOrders.length;
-  const avgTicket = totalOrdersCount > 0 ? totalRevenue / totalOrdersCount : 0;
+  // KPIs Financeiros (prioriza agregação no PostgreSQL via get_tenant_reports_summary)
+  const totalRevenue = useMemo(() => {
+    if (serverSummary && serverSummary.total_revenue !== undefined) {
+      return Number(serverSummary.total_revenue) || 0;
+    }
+    return validOrders.reduce((sum, o) => sum + (Number(o.total_amount ?? o.total ?? 0) || 0), 0);
+  }, [serverSummary, validOrders]);
+  const lostRevenue = useMemo(() => {
+    if (serverSummary && serverSummary.lost_revenue !== undefined) {
+      return Number(serverSummary.lost_revenue) || 0;
+    }
+    return canceledOrders.reduce((sum, o) => sum + (Number(o.total_amount ?? o.total ?? 0) || 0), 0);
+  }, [serverSummary, canceledOrders]);
+  const totalOrdersCount = serverSummary && serverSummary.valid_orders_count !== undefined
+    ? Number(serverSummary.valid_orders_count) || 0
+    : validOrders.length;
+  const canceledOrdersCount = serverSummary && serverSummary.canceled_orders_count !== undefined
+    ? Number(serverSummary.canceled_orders_count) || 0
+    : canceledOrders.length;
+  const avgTicket = serverSummary && serverSummary.avg_ticket !== undefined
+    ? Number(serverSummary.avg_ticket) || 0
+    : (totalOrdersCount > 0 ? totalRevenue / totalOrdersCount : 0);
   const totalProductsSold = useMemo(
     () =>
       validOrders.reduce(

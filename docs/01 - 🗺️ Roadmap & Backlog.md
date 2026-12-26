@@ -44,11 +44,11 @@
   - [x] Criada a função `public.cleanup_ephemeral_logs()` em Produção (`jqwtnzdsaivbjudvjhld`) e Homologação (`zecuwijuiqsaoeafonsv`) para remover `print_jobs` finalizados (> 15 dias) e `whatsapp_otp_codes` expirados (> 2 dias), com `REVOKE` de acesso público (`service_role`/PostgreSQL apenas).
   - [x] Agendada execução diária automática no [[01 - 🗺️ Roadmap & Backlog|daily-backup.yml]] logo após o backup no R2.
 
-- [ ] ⚡ **Escalabilidade: Cache de Cardápio Público na Borda (`Menu.jsx`, Cloudflare/R2)**:
-  - [ ] Consolidar a leitura pública do cardápio (loja, categorias, produtos, complementos, banners) em uma única chamada cacheada na borda (Cloudflare/R2), filtrando apenas campos públicos (sem credenciais como `mp_access_token`) e com invalidação automática ao editar produtos/categorias ou abrir/fechar loja.
+- [x] ⚡ **Escalabilidade: Bundle Único do Cardápio Público (`Menu.jsx`, `20261226_scalability_menu_bundle_and_reports_rpc.sql`)**:
+  - [x] Consolidada a leitura pública do cardápio (loja via `tenants_public`, categorias, produtos disponíveis, adicionais, grupos/itens de complementos, banners e setores) na RPC `get_public_menu_bundle(p_slug)`, reduzindo 9+ consultas paralelas para 1 única chamada segura (sem `mp_access_token`) com fallback automático.
 
-- [ ] ⚡ **Escalabilidade: Paginação & Agregação de Relatórios/Kanban no Banco (`Reports.jsx`, `Orders.jsx`)**:
-  - [ ] Garantir que todas as agregações pesadas de gráficos/totais rodem via RPCs PostgreSQL filtradas por `(tenant_id, created_date)` com validação `is_authorized_for_tenant(p_tenant_id)` e paginação no Kanban.
+- [x] ⚡ **Escalabilidade: Paginação & Agregação de Relatórios/Kanban no Banco (`Reports.jsx`, `Orders.jsx`, `20261226_scalability_menu_bundle_and_reports_rpc.sql`)**:
+  - [x] Criada a RPC `get_tenant_reports_summary(p_tenant_id, p_start_date, p_end_date)` (protegida por `is_authorized_for_tenant`) e índices `idx_orders_tenant_created_desc` / `idx_products_tenant_available` em Homologação (`zecuwijuiqsaoeafonsv`) e Produção (`jqwtnzdsaivbjudvjhld`), integrada ao [[01 - 🗺️ Roadmap & Backlog|Reports.jsx]] e combinada com paginação sob demanda (`+250` pedidos antigos) no Kanban em [[01 - 🗺️ Roadmap & Backlog|Orders.jsx]].
 
 - [ ] 💎 **Controle de Planos & Trava de Módulos (Delivery `R$ 99,90` / Salão & PDV `R$ 199,90` / Completo `R$ 249,90`) (`tenants`, `Layout.jsx`, `SubscriptionTab.jsx`, `asaas`, `SuperAdmin.jsx`)**:
   - [ ] **Banco (`tenants`)**: Adicionar coluna `plan_tier` (`'delivery' | 'salao_pdv' | 'completo'`), mantendo `'completo'` liberado durante os **7 dias grátis (trial)** e preservando o plano das lojas atuais.

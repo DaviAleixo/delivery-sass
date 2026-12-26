@@ -360,26 +360,95 @@ export default function MenuPage() {
 
   const loadData = async () => {
     try {
-      const activeTenantId = tenantId 
-        || (isVruumRoute ? "a0000000-0000-0000-0000-000000000001" : (routeSlug ? localStorage.getItem(`tenant_id_by_slug_${routeSlug}`) : null));
+      const segments = window.location.pathname.split("/").filter(Boolean);
+      const RESERVED = ["menu", "dashboard", "orders", "pdv", "adminlogin", "login", "superadmin"];
+      const pathSlug = segments.length > 0 && !RESERVED.includes(segments[0].toLowerCase()) ? segments[0].toLowerCase() : null;
+      const bundleSlug = pathSlug || routeSlug || tenant?.slug || (isVruumRoute ? "vruum-burguer" : localStorage.getItem("current_tenant_slug"));
 
-      if (!activeTenantId) {
-        setProducts([]);
-        setCategories([]);
-        return;
+      let productsData = [];
+      let additionalsData = [];
+      let settingsData = [];
+      let bannerData = [];
+      let categoryData = [];
+      let groupsData = [];
+      let itemsData = [];
+      let pcgData = [];
+      let sectorsData = [];
+      let currentTenant = tenant;
+      let loadedFromBundle = false;
+
+      if (isSupabaseConfigured() && supabase && bundleSlug) {
+        try {
+          const { data: bundle, error: bundleError } = await supabase.rpc("get_public_menu_bundle", {
+            p_slug: bundleSlug,
+          });
+          if (!bundleError && bundle && bundle.tenant) {
+            currentTenant = bundle.tenant;
+            productsData = Array.isArray(bundle.products) ? bundle.products : [];
+            additionalsData = Array.isArray(bundle.product_additionals) ? bundle.product_additionals : [];
+            bannerData = Array.isArray(bundle.banner_images) ? bundle.banner_images : [];
+            categoryData = Array.isArray(bundle.categories) ? bundle.categories : [];
+            groupsData = Array.isArray(bundle.complement_groups) ? bundle.complement_groups : [];
+            itemsData = Array.isArray(bundle.complement_items) ? bundle.complement_items : [];
+            pcgData = Array.isArray(bundle.product_complement_groups) ? bundle.product_complement_groups : [];
+            sectorsData = Array.isArray(bundle.production_sectors) ? bundle.production_sectors : [];
+            localStorage.setItem("current_tenant_id", bundle.tenant.id);
+            localStorage.setItem("current_tenant_slug", bundle.tenant.slug);
+            localStorage.setItem("current_tenant_name", bundle.tenant.name);
+            loadedFromBundle = true;
+          }
+        } catch (_bundleErr) {
+          console.warn("Fallback para queries individuais no Menu:", _bundleErr);
+        }
       }
 
-      const [productsData, additionalsData, settingsData, bannerData, categoryData, groupsData, itemsData, pcgData, sectorsData] = await Promise.all([
-        Product.filter({ tenant_id: activeTenantId, available: true }, "-created_date"),
-        ProductAdditional.filter({ tenant_id: activeTenantId }),
-        Settings.list(),
-        BannerImage.filter({ tenant_id: activeTenantId, active: true }, "order_index"),
-        Category.filter({ tenant_id: activeTenantId }, "order_index"),
-        ComplementGroup.filter({ tenant_id: activeTenantId }, "order_index"),
-        ComplementItem.filter({ tenant_id: activeTenantId }, "order_index"),
-        ProductComplementGroup.filter({ tenant_id: activeTenantId }, "-created_date"),
-        ProductionSector.filter({ tenant_id: activeTenantId }, "order_index").catch(() => []),
-      ]);
+      if (!loadedFromBundle) {
+        const activeTenantId = tenantId 
+          || (isVruumRoute ? "a0000000-0000-0000-0000-000000000001" : (routeSlug ? localStorage.getItem(`tenant_id_by_slug_${routeSlug}`) : null));
+
+        if (!activeTenantId) {
+          setProducts([]);
+          setCategories([]);
+          return;
+        }
+
+        [productsData, additionalsData, settingsData, bannerData, categoryData, groupsData, itemsData, pcgData, sectorsData] = await Promise.all([
+          Product.filter({ tenant_id: activeTenantId, available: true }, "-created_date"),
+          ProductAdditional.filter({ tenant_id: activeTenantId }),
+          Settings.list(),
+          BannerImage.filter({ tenant_id: activeTenantId, active: true }, "order_index"),
+          Category.filter({ tenant_id: activeTenantId }, "order_index"),
+          ComplementGroup.filter({ tenant_id: activeTenantId }, "order_index"),
+          ComplementItem.filter({ tenant_id: activeTenantId }, "order_index"),
+          ProductComplementGroup.filter({ tenant_id: activeTenantId }, "-created_date"),
+          ProductionSector.filter({ tenant_id: activeTenantId }, "order_index").catch(() => []),
+        ]);
+
+        if (isSupabaseConfigured() && supabase) {
+          try {
+            let tenantQuery = supabase.from("tenants").select("*");
+            if (pathSlug === "vrumm" || pathSlug === "vruum-burguer") {
+              tenantQuery = tenantQuery.or("slug.eq.vruum-burguer,slug.eq.vrumm,id.eq.a0000000-0000-0000-0000-000000000001");
+            } else if (pathSlug) {
+              tenantQuery = tenantQuery.eq("slug", pathSlug);
+            } else if (activeTenantId) {
+              tenantQuery = tenantQuery.eq("id", activeTenantId);
+            } else {
+              tenantQuery = tenantQuery.eq("id", "a0000000-0000-0000-0000-000000000001");
+            }
+
+            const { data: dbTenant } = await tenantQuery.maybeSingle();
+            if (dbTenant) {
+              currentTenant = dbTenant;
+              localStorage.setItem("current_tenant_id", dbTenant.id);
+              localStorage.setItem("current_tenant_slug", dbTenant.slug);
+              localStorage.setItem("current_tenant_name", dbTenant.name);
+            }
+          } catch (_err) {
+            console.warn("Sync tenant in Menu:", _err);
+          }
+        }
+      }
 
       setProducts(productsData || []);
       setAdditionals(additionalsData || []);
@@ -387,36 +456,6 @@ export default function MenuPage() {
       setComplementItems(itemsData || []);
       setProductComplementGroups(pcgData || []);
       setProductionSectors(Array.isArray(sectorsData) ? sectorsData : []);
-
-      const segments = window.location.pathname.split("/").filter(Boolean);
-      const RESERVED = ["menu", "dashboard", "orders", "pdv", "adminlogin", "login", "superadmin"];
-      const pathSlug = segments.length > 0 && !RESERVED.includes(segments[0].toLowerCase()) ? segments[0].toLowerCase() : null;
-
-      let currentTenant = tenant;
-      if (isSupabaseConfigured() && supabase) {
-        try {
-          let tenantQuery = supabase.from("tenants").select("*");
-          if (pathSlug === "vrumm" || pathSlug === "vruum-burguer") {
-            tenantQuery = tenantQuery.or("slug.eq.vruum-burguer,slug.eq.vrumm,id.eq.a0000000-0000-0000-0000-000000000001");
-          } else if (pathSlug) {
-            tenantQuery = tenantQuery.eq("slug", pathSlug);
-          } else if (activeTenantId) {
-            tenantQuery = tenantQuery.eq("id", activeTenantId);
-          } else {
-            tenantQuery = tenantQuery.eq("id", "a0000000-0000-0000-0000-000000000001");
-          }
-
-          const { data: dbTenant } = await tenantQuery.maybeSingle();
-          if (dbTenant) {
-            currentTenant = dbTenant;
-            localStorage.setItem("current_tenant_id", dbTenant.id);
-            localStorage.setItem("current_tenant_slug", dbTenant.slug);
-            localStorage.setItem("current_tenant_name", dbTenant.name);
-          }
-        } catch (_err) {
-          console.warn("Sync tenant in Menu:", _err);
-        }
-      }
 
       const effectiveSlug = pathSlug || currentTenant?.slug || localStorage.getItem("current_tenant_slug");
       const isVruum = effectiveSlug === "vrumm" || effectiveSlug === "vruum-burguer";
