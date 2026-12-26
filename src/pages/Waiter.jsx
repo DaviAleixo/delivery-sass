@@ -1224,38 +1224,68 @@ export default function WaiterPage() {
             ))}
           </div>
 
-          <div className="space-y-2">
+          <div className="space-y-2.5">
             {filteredProducts.map((prod) => {
               const inCart = cart.find((c) => c.id === prod.id);
               return (
                 <div
                   key={prod.id}
-                  className="bg-white rounded-2xl border border-stone-200 p-3 flex flex-col gap-2 shadow-2xs"
+                  className={cn(
+                    "rounded-2xl border p-3 flex flex-col gap-2.5 shadow-2xs transition-all",
+                    inCart
+                      ? "bg-emerald-50/40 border-[#047857] ring-1 ring-[#047857]/15"
+                      : "bg-white border-stone-200 hover:border-stone-300"
+                  )}
                 >
                   <div className="flex items-center justify-between gap-3">
-                    <div className="min-w-0 flex-1">
-                      <p className="text-sm font-bold text-stone-900 truncate">{prod.name}</p>
-                      <p className="text-xs font-extrabold text-[#047857] tabular-nums">
+                    <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl overflow-hidden bg-stone-100 border border-stone-200/70 shrink-0 flex items-center justify-center relative">
+                      {prod.image_url ? (
+                        <img
+                          src={prod.image_url}
+                          alt={prod.name}
+                          loading="lazy"
+                          className="w-full h-full object-cover"
+                        />
+                      ) : (
+                        <UtensilsCrossed className="w-6 h-6 text-stone-300" />
+                      )}
+                      {inCart && (
+                        <span className="absolute top-1 left-1 min-w-[20px] h-5 px-1.5 rounded-full bg-[#047857] text-white text-[10px] font-black flex items-center justify-center shadow-xs">
+                          {inCart.qty}
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="min-w-0 flex-1 space-y-0.5">
+                      <p className="text-sm font-extrabold text-stone-900 line-clamp-1">
+                        {prod.name}
+                      </p>
+                      {prod.description && (
+                        <p className="text-[11px] text-stone-500 line-clamp-1">
+                          {prod.description}
+                        </p>
+                      )}
+                      <p className="text-sm font-black text-[#047857] tabular-nums pt-0.5">
                         R$ {formatMoney(prod.price)}
                       </p>
                     </div>
 
                     {inCart ? (
-                      <div className="flex items-center gap-2 shrink-0">
+                      <div className="flex items-center gap-1.5 shrink-0">
                         <button
                           type="button"
                           onClick={() => updateCartQty(prod.id, -1)}
-                          className="w-9 h-9 rounded-xl bg-stone-100 hover:bg-stone-200 flex items-center justify-center cursor-pointer"
+                          className="w-9 h-9 rounded-xl bg-white border border-stone-200 hover:bg-stone-100 flex items-center justify-center cursor-pointer shadow-2xs"
                         >
                           <Minus className="w-4 h-4 text-stone-700" />
                         </button>
-                        <span className="w-6 text-center text-sm font-black tabular-nums">
+                        <span className="w-6 text-center text-sm font-black tabular-nums text-stone-900">
                           {inCart.qty}
                         </span>
                         <button
                           type="button"
                           onClick={() => updateCartQty(prod.id, 1)}
-                          className="w-9 h-9 rounded-xl bg-[#047857] text-white flex items-center justify-center cursor-pointer"
+                          className="w-9 h-9 rounded-xl bg-[#047857] hover:bg-[#036348] text-white flex items-center justify-center cursor-pointer shadow-xs"
                         >
                           <Plus className="w-4 h-4" />
                         </button>
@@ -1265,7 +1295,7 @@ export default function WaiterPage() {
                         type="button"
                         size="sm"
                         onClick={() => addProductToCart(prod)}
-                        className="h-9 px-3.5 rounded-xl bg-[#047857] hover:bg-[#036348] text-white font-bold text-xs cursor-pointer shrink-0"
+                        className="h-9 px-3.5 rounded-xl bg-[#047857] hover:bg-[#036348] text-white font-bold text-xs cursor-pointer shrink-0 shadow-xs"
                       >
                         <Plus className="w-4 h-4 mr-1" /> Adicionar
                       </Button>
