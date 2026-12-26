@@ -6,6 +6,7 @@ import { Product } from "@/entities/Product";
 import { ProductionSector } from "@/entities/ProductionSector";
 import { Settings } from "@/entities/Settings";
 import { supabase, isSupabaseConfigured } from "@/lib/supabase";
+import { invalidateCache } from "@/entities/storage";
 import { runRpcWithOfflineQueue, dispatchToLocalSpoolerHub } from "@/lib/offlineSync";
 import { useAuth } from "@/lib/AuthContext";
 import { useTenant } from "@/lib/TenantContext";
@@ -95,6 +96,8 @@ export default function WaiterPage() {
   const [settings, setSettings] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [nowTick, setNowTick] = useState(() => Date.now());
+  const [realtimeConnected, setRealtimeConnected] = useState(false);
 
   // Views: "tables" | "table_detail" | "catalog"
   const [viewMode, setViewMode] = useState("tables");
@@ -126,6 +129,9 @@ export default function WaiterPage() {
   const loadAllData = useCallback(async (silent = false) => {
     if (!silent) setIsLoading(true);
     try {
+      invalidateCache("restaurant_tables");
+      invalidateCache("table_sessions");
+      invalidateCache("orders");
       const [tbls, sess, ords, cats, prods, sectors, sets] = await Promise.all([
         RestaurantTable.list("table_number").catch(() => []),
         TableSession.list("-opened_at", 150).catch(() => []),
@@ -159,31 +165,70 @@ export default function WaiterPage() {
     loadAllData();
   }, [loadAllData]);
 
-  // Realtime sync com Salão & Mesas / KDS / Caixa
   useEffect(() => {
-    if (!isSupabaseConfigured() || !supabase || !activeTenantId) return;
+    const tickTimer = setInterval(() => setNowTick(Date.now()), 15000);
+    return () => clearInterval(tickTimer);
+  }, []);
 
-    const channel = supabase
-      .channel(`waiter-sync-${activeTenantId}`)
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "restaurant_tables", filter: `tenant_id=eq.${activeTenantId}` },
-        () => loadAllData(true)
-      )
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "table_sessions", filter: `tenant_id=eq.${activeTenantId}` },
-        () => loadAllData(true)
-      )
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "orders", filter: `tenant_id=eq.${activeTenantId}` },
-        () => loadAllData(true)
-      )
-      .subscribe();
+  // Realtime sync com Salão & Mesas / KDS / Caixa / outros garçons
+  useEffect(() => {
+    const handleLocalDbEvent = () => loadAllData(true);
+    window.addEventListener("db_event_restaurant_tables", handleLocalDbEvent);
+    window.addEventListener("db_event_table_sessions", handleLocalDbEvent);
+    window.addEventListener("db_event_orders", handleLocalDbEvent);
+
+    const handleVisibility = () => {
+      if (document.visibilityState === "visible") {
+        loadAllData(true);
+      }
+    };
+    document.addEventListener("visibilitychange", handleVisibility);
+
+    // Fallback leve caso WebSocket oscile no 4G/Wi-Fi do garçom
+    const fallbackTimer = setInterval(() => {
+      if (document.visibilityState === "visible") {
+        loadAllData(true);
+      }
+    }, 15000);
+
+    let channel = null;
+    if (isSupabaseConfigured() && supabase && activeTenantId) {
+      channel = supabase
+        .channel(`waiter-sync-${activeTenantId}`)
+        .on(
+          "postgres_changes",
+          { event: "*", schema: "public", table: "restaurant_tables", filter: `tenant_id=eq.${activeTenantId}` },
+          () => loadAllData(true)
+        )
+        .on(
+          "postgres_changes",
+          { event: "*", schema: "public", table: "table_sessions", filter: `tenant_id=eq.${activeTenantId}` },
+          () => loadAllData(true)
+        )
+        .on(
+          "postgres_changes",
+          { event: "*", schema: "public", table: "orders", filter: `tenant_id=eq.${activeTenantId}` },
+          () => loadAllData(true)
+        )
+        .on(
+          "postgres_changes",
+          { event: "*", schema: "public", table: "table_comandas", filter: `tenant_id=eq.${activeTenantId}` },
+          () => loadAllData(true)
+        )
+        .subscribe((status) => {
+          setRealtimeConnected(status === "SUBSCRIBED");
+        });
+    }
 
     return () => {
-      supabase.removeChannel(channel);
+      clearInterval(fallbackTimer);
+      window.removeEventListener("db_event_restaurant_tables", handleLocalDbEvent);
+      window.removeEventListener("db_event_table_sessions", handleLocalDbEvent);
+      window.removeEventListener("db_event_orders", handleLocalDbEvent);
+      document.removeEventListener("visibilitychange", handleVisibility);
+      if (channel && supabase) {
+        supabase.removeChannel(channel);
+      }
     };
   }, [activeTenantId, loadAllData]);
 
@@ -255,6 +300,18 @@ export default function WaiterPage() {
         const isOccupied =
           isBillRequested || tbl.status === "occupied" || Boolean(activeSession);
 
+        const lastOrderTs = tableOrders.reduce((maxTs, o) => {
+          const ts = o.created_date ? new Date(o.created_date).getTime() : 0;
+          return ts > maxTs ? ts : maxTs;
+        }, 0);
+        const openedTs = activeSession?.opened_at ? new Date(activeSession.opened_at).getTime() : 0;
+        const lastActivityTs = lastOrderTs || openedTs;
+        const idleMinutes =
+          isOccupied && lastActivityTs > 0
+            ? Math.max(0, Math.floor((nowTick - lastActivityTs) / 60000))
+            : 0;
+        const hasReadyOrder = tableOrders.some((o) => o.status === "pronto");
+
         return {
           ...tbl,
           isOccupied,
@@ -267,9 +324,11 @@ export default function WaiterPage() {
           totalWithFee,
           comandasList,
           byPerson: Object.values(byPersonMap),
+          idleMinutes,
+          hasReadyOrder,
         };
       });
-  }, [tables, sessions, orders, isServiceFeeEnabled, defaultFeeIncluded, serviceFeeRate]);
+  }, [tables, sessions, orders, nowTick, isServiceFeeEnabled, defaultFeeIncluded, serviceFeeRate]);
 
   const selectedTable = useMemo(
     () => enrichedTables.find((t) => t.id === selectedTableId) || null,
@@ -710,7 +769,14 @@ export default function WaiterPage() {
                 ? `Lançar — Mesa ${selectedTable.table_number}`
                 : storeName}
             </h1>
-            <p className="text-[11px] text-[#047857] font-semibold flex items-center gap-1 truncate">
+            <p className="text-[11px] text-[#047857] font-semibold flex items-center gap-1.5 truncate">
+              <span
+                className={cn(
+                  "w-2 h-2 rounded-full shrink-0",
+                  realtimeConnected ? "bg-emerald-500 animate-pulse" : "bg-amber-400"
+                )}
+                title={realtimeConnected ? "Conectado em tempo real" : "Sincronizando..."}
+              />
               <UserCheck className="w-3 h-3 shrink-0" />
               <span>Garçom: {waiterName}</span>
             </p>
@@ -835,9 +901,27 @@ export default function WaiterPage() {
                             </span>
                           )}
                         </div>
-                        <p className="text-base font-black text-stone-950 tabular-nums">
-                          R$ {formatMoney(tbl.totalWithFee)}
-                        </p>
+                        <div className="flex items-center justify-between gap-1 pt-0.5">
+                          <p className="text-base font-black text-stone-950 tabular-nums">
+                            R$ {formatMoney(tbl.totalWithFee)}
+                          </p>
+                          {tbl.hasReadyOrder ? (
+                            <span className="text-[10px] font-extrabold px-1.5 py-0.5 rounded-md bg-emerald-600 text-white animate-pulse">
+                              Pronto!
+                            </span>
+                          ) : tbl.idleMinutes >= 15 ? (
+                            <span
+                              className={cn(
+                                "text-[10px] font-bold px-1.5 py-0.5 rounded-md",
+                                tbl.idleMinutes >= 30
+                                  ? "bg-rose-100 text-rose-700"
+                                  : "bg-amber-200/80 text-amber-900"
+                              )}
+                            >
+                              Ociosa {tbl.idleMinutes}m
+                            </span>
+                          ) : null}
+                        </div>
                       </>
                     ) : (
                       <p className="text-xs font-bold text-[#047857] flex items-center gap-1">
@@ -1039,14 +1123,29 @@ export default function WaiterPage() {
                 Nenhum item lançado nesta mesa ainda.
               </div>
             ) : (
-              selectedTable.tableOrders.map((ord) => (
+              selectedTable.tableOrders.map((ord) => {
+                const statusBadgeMap = {
+                  pendente: { label: "Pendente", cls: "bg-amber-100 text-amber-800" },
+                  confirmado: { label: "Confirmado", cls: "bg-sky-100 text-sky-800" },
+                  preparando: { label: "Preparando", cls: "bg-indigo-100 text-indigo-800" },
+                  pronto: { label: "Pronto!", cls: "bg-emerald-600 text-white" },
+                  entregue: { label: "Entregue", cls: "bg-stone-100 text-stone-600" },
+                };
+                const stMeta = statusBadgeMap[ord.status] || {
+                  label: ord.status || "Lançado",
+                  cls: "bg-stone-100 text-stone-700",
+                };
+                return (
                 <div
                   key={ord.id}
                   className="bg-white rounded-2xl border border-stone-200 p-3.5 space-y-2 shadow-2xs"
                 >
                   <div className="flex items-center justify-between gap-2 text-xs">
-                    <div className="flex items-center gap-2 font-bold text-stone-800 flex-wrap">
+                    <div className="flex items-center gap-1.5 font-bold text-stone-800 flex-wrap">
                       <span>{ord.customer_name || "Comanda"}</span>
+                      <Badge className={cn("border-0 text-[10px] font-bold", stMeta.cls)}>
+                        {stMeta.label}
+                      </Badge>
                       {ord.waiter_name && (
                         <Badge className="bg-emerald-50 text-[#047857] border border-emerald-200 text-[10px]">
                           Garçom: {ord.waiter_name}
@@ -1068,7 +1167,8 @@ export default function WaiterPage() {
                     ))}
                   </div>
                 </div>
-              ))
+                );
+              })
             )}
           </div>
         </main>
