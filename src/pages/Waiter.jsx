@@ -186,8 +186,11 @@ export default function WaiterPage() {
     };
   }, [activeTenantId, loadAllData]);
 
+  const isServiceFeeEnabled = settings?.table_service_fee_enabled === true;
   const serviceFeeRate = Number(settings?.table_service_fee_rate ?? 10);
-  const defaultFeeIncluded = Boolean(settings?.table_service_fee_default_included);
+  const defaultFeeIncluded =
+    settings?.table_service_fee_default_included === true ||
+    settings?.payment_methods?.table_service_fee_default_included === true;
 
   const enrichedTables = useMemo(() => {
     return [...tables]
@@ -219,7 +222,8 @@ export default function WaiterPage() {
 
         const sessionFeePref = activeSession?.payment_details?.service_fee_included;
         const includeServiceFee =
-          sessionFeePref !== undefined ? Boolean(sessionFeePref) : defaultFeeIncluded;
+          isServiceFeeEnabled &&
+          (sessionFeePref !== undefined ? Boolean(sessionFeePref) : defaultFeeIncluded);
         const serviceFeeAmount = includeServiceFee ? subtotal * (serviceFeeRate / 100) : 0;
         const totalWithFee = subtotal + serviceFeeAmount;
 
@@ -264,7 +268,7 @@ export default function WaiterPage() {
           byPerson: Object.values(byPersonMap),
         };
       });
-  }, [tables, sessions, orders, defaultFeeIncluded, serviceFeeRate]);
+  }, [tables, sessions, orders, isServiceFeeEnabled, defaultFeeIncluded, serviceFeeRate]);
 
   const selectedTable = useMemo(
     () => enrichedTables.find((t) => t.id === selectedTableId) || null,
@@ -919,25 +923,27 @@ export default function WaiterPage() {
               </button>
             </div>
 
-            {/* Taxa de Serviço 10% */}
-            <div className="flex items-center justify-between p-2.5 rounded-xl bg-stone-50 border border-stone-200/80">
-              <div className="flex items-center gap-2 text-xs font-bold text-stone-700">
-                <Percent className="w-4 h-4 text-[#047857]" />
-                <span>Incluir {serviceFeeRate}% do Garçom</span>
+            {/* Taxa de Serviço 10% (somente quando habilitada nas configurações da loja) */}
+            {isServiceFeeEnabled && (
+              <div className="flex items-center justify-between p-2.5 rounded-xl bg-stone-50 border border-stone-200/80">
+                <div className="flex items-center gap-2 text-xs font-bold text-stone-700">
+                  <Percent className="w-4 h-4 text-[#047857]" />
+                  <span>Incluir {serviceFeeRate}% do Garçom</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleToggleServiceFee}
+                  className={cn(
+                    "px-3 py-1 rounded-lg text-[11px] font-bold cursor-pointer transition-colors",
+                    selectedTable.includeServiceFee
+                      ? "bg-[#047857] text-white"
+                      : "bg-white border border-stone-300 text-stone-600"
+                  )}
+                >
+                  {selectedTable.includeServiceFee ? "Ativo" : "Dispensado"}
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={handleToggleServiceFee}
-                className={cn(
-                  "px-3 py-1 rounded-lg text-[11px] font-bold cursor-pointer transition-colors",
-                  selectedTable.includeServiceFee
-                    ? "bg-[#047857] text-white"
-                    : "bg-white border border-stone-300 text-stone-600"
-                )}
-              >
-                {selectedTable.includeServiceFee ? "Ativo" : "Dispensado"}
-              </button>
-            </div>
+            )}
           </div>
 
           {/* Comandas / Pessoas na Mesa */}
