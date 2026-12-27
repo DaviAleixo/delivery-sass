@@ -111,6 +111,32 @@ export default function MenuPage() {
   const [selectedProduct, setSelectedProduct] = useState(null);
   const [selectedPizzaProduct, setSelectedPizzaProduct] = useState(null);
   const [tableOrderConfirmed, setTableOrderConfirmed] = useState(null);
+  const [isCallingWaiter, setIsCallingWaiter] = useState(false);
+  const [waiterCalledRecently, setWaiterCalledRecently] = useState(false);
+
+  const handleCallWaiter = async () => {
+    if (!urlMesa || isCallingWaiter || waiterCalledRecently) return;
+    const activeTid = tenant?.id || tenantId || localStorage.getItem("current_tenant_id");
+    if (!activeTid || !isSupabaseConfigured() || !supabase) return;
+    setIsCallingWaiter(true);
+    try {
+      const { data, error } = await supabase.rpc("request_waiter_call", {
+        p_tenant_id: activeTid,
+        p_table_number: String(urlMesa),
+      });
+      if (error || data?.success === false) {
+        toast.info(data?.error || "Solicite ao garçom ou abra a mesa no balcão.");
+      } else {
+        setWaiterCalledRecently(true);
+        toast.success(`Garçom chamado para a Mesa ${urlMesa}!`);
+        setTimeout(() => setWaiterCalledRecently(false), 30000);
+      }
+    } catch {
+      toast.error("Não foi possível chamar o garçom agora.");
+    } finally {
+      setIsCallingWaiter(false);
+    }
+  };
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [storeIsOpen, setStoreIsOpen] = useState(true);
   const [activeGuestOrder, setActiveGuestOrder] = useState(null);
@@ -186,34 +212,7 @@ export default function MenuPage() {
     window.addEventListener("customer_address_changed", handleAddrChange);
     window.addEventListener("customer_auth_changed", handleAuthChange);
 
-    const [isCallingWaiter, setIsCallingWaiter] = useState(false);
-  const [waiterCalledRecently, setWaiterCalledRecently] = useState(false);
-
-  const handleCallWaiter = async () => {
-    if (!urlMesa || isCallingWaiter || waiterCalledRecently) return;
-    const activeTid = tenant?.id || tenantId || localStorage.getItem("current_tenant_id");
-    if (!activeTid || !isSupabaseConfigured() || !supabase) return;
-    setIsCallingWaiter(true);
-    try {
-      const { data, error } = await supabase.rpc("request_waiter_call", {
-        p_tenant_id: activeTid,
-        p_table_number: String(urlMesa),
-      });
-      if (error || data?.success === false) {
-        toast.info(data?.error || "Solicite ao garçom ou abra a mesa no balcão.");
-      } else {
-        setWaiterCalledRecently(true);
-        toast.success(`Garçom chamado para a Mesa ${urlMesa}!`);
-        setTimeout(() => setWaiterCalledRecently(false), 30000);
-      }
-    } catch {
-      toast.error("Não foi possível chamar o garçom agora.");
-    } finally {
-      setIsCallingWaiter(false);
-    }
-  };
-
-  return () => {
+      return () => {
       window.removeEventListener("customer_address_changed", handleAddrChange);
       window.removeEventListener("customer_auth_changed", handleAuthChange);
     };
@@ -241,34 +240,7 @@ export default function MenuPage() {
     const observer = new ResizeObserver(updateHeaderHeight);
     observer.observe(headerRef.current);
     window.addEventListener("resize", updateHeaderHeight);
-    const [isCallingWaiter, setIsCallingWaiter] = useState(false);
-  const [waiterCalledRecently, setWaiterCalledRecently] = useState(false);
-
-  const handleCallWaiter = async () => {
-    if (!urlMesa || isCallingWaiter || waiterCalledRecently) return;
-    const activeTid = tenant?.id || tenantId || localStorage.getItem("current_tenant_id");
-    if (!activeTid || !isSupabaseConfigured() || !supabase) return;
-    setIsCallingWaiter(true);
-    try {
-      const { data, error } = await supabase.rpc("request_waiter_call", {
-        p_tenant_id: activeTid,
-        p_table_number: String(urlMesa),
-      });
-      if (error || data?.success === false) {
-        toast.info(data?.error || "Solicite ao garçom ou abra a mesa no balcão.");
-      } else {
-        setWaiterCalledRecently(true);
-        toast.success(`Garçom chamado para a Mesa ${urlMesa}!`);
-        setTimeout(() => setWaiterCalledRecently(false), 30000);
-      }
-    } catch {
-      toast.error("Não foi possível chamar o garçom agora.");
-    } finally {
-      setIsCallingWaiter(false);
-    }
-  };
-
-  return () => {
+      return () => {
       observer.disconnect();
       window.removeEventListener("resize", updateHeaderHeight);
     };
@@ -311,34 +283,7 @@ export default function MenuPage() {
     const unsubProducts = Product.subscribe(() => loadData());
     const unsubCategories = Category.subscribe(() => loadData());
 
-    const [isCallingWaiter, setIsCallingWaiter] = useState(false);
-  const [waiterCalledRecently, setWaiterCalledRecently] = useState(false);
-
-  const handleCallWaiter = async () => {
-    if (!urlMesa || isCallingWaiter || waiterCalledRecently) return;
-    const activeTid = tenant?.id || tenantId || localStorage.getItem("current_tenant_id");
-    if (!activeTid || !isSupabaseConfigured() || !supabase) return;
-    setIsCallingWaiter(true);
-    try {
-      const { data, error } = await supabase.rpc("request_waiter_call", {
-        p_tenant_id: activeTid,
-        p_table_number: String(urlMesa),
-      });
-      if (error || data?.success === false) {
-        toast.info(data?.error || "Solicite ao garçom ou abra a mesa no balcão.");
-      } else {
-        setWaiterCalledRecently(true);
-        toast.success(`Garçom chamado para a Mesa ${urlMesa}!`);
-        setTimeout(() => setWaiterCalledRecently(false), 30000);
-      }
-    } catch {
-      toast.error("Não foi possível chamar o garçom agora.");
-    } finally {
-      setIsCallingWaiter(false);
-    }
-  };
-
-  return () => {
+      return () => {
       if (typeof unsubSettings === "function") unsubSettings();
       if (typeof unsubBanners === "function") unsubBanners();
       if (typeof unsubProducts === "function") unsubProducts();
@@ -650,34 +595,7 @@ export default function MenuPage() {
       .sort((a, b) => {
         if (b.popular && !a.popular) return 1;
         if (a.popular && !b.popular) return -1;
-        const [isCallingWaiter, setIsCallingWaiter] = useState(false);
-  const [waiterCalledRecently, setWaiterCalledRecently] = useState(false);
-
-  const handleCallWaiter = async () => {
-    if (!urlMesa || isCallingWaiter || waiterCalledRecently) return;
-    const activeTid = tenant?.id || tenantId || localStorage.getItem("current_tenant_id");
-    if (!activeTid || !isSupabaseConfigured() || !supabase) return;
-    setIsCallingWaiter(true);
-    try {
-      const { data, error } = await supabase.rpc("request_waiter_call", {
-        p_tenant_id: activeTid,
-        p_table_number: String(urlMesa),
-      });
-      if (error || data?.success === false) {
-        toast.info(data?.error || "Solicite ao garçom ou abra a mesa no balcão.");
-      } else {
-        setWaiterCalledRecently(true);
-        toast.success(`Garçom chamado para a Mesa ${urlMesa}!`);
-        setTimeout(() => setWaiterCalledRecently(false), 30000);
-      }
-    } catch {
-      toast.error("Não foi possível chamar o garçom agora.");
-    } finally {
-      setIsCallingWaiter(false);
-    }
-  };
-
-  return (Number(b.price) || 0) - (Number(a.price) || 0);
+          return (Number(b.price) || 0) - (Number(a.price) || 0);
       })
       .slice(0, 7);
   }, [enrichedProducts]);
@@ -1095,34 +1013,7 @@ export default function MenuPage() {
   }
 
   if (isMenuSuspended) {
-    const [isCallingWaiter, setIsCallingWaiter] = useState(false);
-  const [waiterCalledRecently, setWaiterCalledRecently] = useState(false);
-
-  const handleCallWaiter = async () => {
-    if (!urlMesa || isCallingWaiter || waiterCalledRecently) return;
-    const activeTid = tenant?.id || tenantId || localStorage.getItem("current_tenant_id");
-    if (!activeTid || !isSupabaseConfigured() || !supabase) return;
-    setIsCallingWaiter(true);
-    try {
-      const { data, error } = await supabase.rpc("request_waiter_call", {
-        p_tenant_id: activeTid,
-        p_table_number: String(urlMesa),
-      });
-      if (error || data?.success === false) {
-        toast.info(data?.error || "Solicite ao garçom ou abra a mesa no balcão.");
-      } else {
-        setWaiterCalledRecently(true);
-        toast.success(`Garçom chamado para a Mesa ${urlMesa}!`);
-        setTimeout(() => setWaiterCalledRecently(false), 30000);
-      }
-    } catch {
-      toast.error("Não foi possível chamar o garçom agora.");
-    } finally {
-      setIsCallingWaiter(false);
-    }
-  };
-
-  return (
+      return (
       <div className="min-h-screen bg-[#0d0a09] text-stone-100 flex items-center justify-center p-4">
         <div className="max-w-md w-full bg-[#171210] border border-stone-800 rounded-3xl p-8 text-center shadow-2xl space-y-5">
           {tenant.logo_url ? (
@@ -1189,34 +1080,7 @@ export default function MenuPage() {
             
             const totalFormatted = Number(tableOrderConfirmed.total_amount || tableOrderConfirmed.total || 0).toFixed(2).replace('.', ',');
             
-            const [isCallingWaiter, setIsCallingWaiter] = useState(false);
-  const [waiterCalledRecently, setWaiterCalledRecently] = useState(false);
-
-  const handleCallWaiter = async () => {
-    if (!urlMesa || isCallingWaiter || waiterCalledRecently) return;
-    const activeTid = tenant?.id || tenantId || localStorage.getItem("current_tenant_id");
-    if (!activeTid || !isSupabaseConfigured() || !supabase) return;
-    setIsCallingWaiter(true);
-    try {
-      const { data, error } = await supabase.rpc("request_waiter_call", {
-        p_tenant_id: activeTid,
-        p_table_number: String(urlMesa),
-      });
-      if (error || data?.success === false) {
-        toast.info(data?.error || "Solicite ao garçom ou abra a mesa no balcão.");
-      } else {
-        setWaiterCalledRecently(true);
-        toast.success(`Garçom chamado para a Mesa ${urlMesa}!`);
-        setTimeout(() => setWaiterCalledRecently(false), 30000);
-      }
-    } catch {
-      toast.error("Não foi possível chamar o garçom agora.");
-    } finally {
-      setIsCallingWaiter(false);
-    }
-  };
-
-  return (
+              return (
               <div className="w-full mt-4 p-3.5 bg-stone-50 rounded-2xl border border-stone-200/80 text-left max-h-48 overflow-y-auto space-y-2">
                 <div className="text-[11px] font-bold uppercase tracking-wider text-stone-500 flex justify-between">
                   <span>Itens Enviados</span>
@@ -1387,34 +1251,7 @@ export default function MenuPage() {
   const isSingleHighlightCard = (showDeliveryCard && !showCashbackCard) || (!showDeliveryCard && showCashbackCard);
 
   if (CustomMenuTemplate) {
-    const [isCallingWaiter, setIsCallingWaiter] = useState(false);
-  const [waiterCalledRecently, setWaiterCalledRecently] = useState(false);
-
-  const handleCallWaiter = async () => {
-    if (!urlMesa || isCallingWaiter || waiterCalledRecently) return;
-    const activeTid = tenant?.id || tenantId || localStorage.getItem("current_tenant_id");
-    if (!activeTid || !isSupabaseConfigured() || !supabase) return;
-    setIsCallingWaiter(true);
-    try {
-      const { data, error } = await supabase.rpc("request_waiter_call", {
-        p_tenant_id: activeTid,
-        p_table_number: String(urlMesa),
-      });
-      if (error || data?.success === false) {
-        toast.info(data?.error || "Solicite ao garçom ou abra a mesa no balcão.");
-      } else {
-        setWaiterCalledRecently(true);
-        toast.success(`Garçom chamado para a Mesa ${urlMesa}!`);
-        setTimeout(() => setWaiterCalledRecently(false), 30000);
-      }
-    } catch {
-      toast.error("Não foi possível chamar o garçom agora.");
-    } finally {
-      setIsCallingWaiter(false);
-    }
-  };
-
-  return (
+      return (
       <>
         <CustomMenuTemplate
           tenant={tenant}
@@ -1488,34 +1325,7 @@ export default function MenuPage() {
 
   const hasBanners = Boolean(banners && banners.length > 0);
 
-  const [isCallingWaiter, setIsCallingWaiter] = useState(false);
-  const [waiterCalledRecently, setWaiterCalledRecently] = useState(false);
-
-  const handleCallWaiter = async () => {
-    if (!urlMesa || isCallingWaiter || waiterCalledRecently) return;
-    const activeTid = tenant?.id || tenantId || localStorage.getItem("current_tenant_id");
-    if (!activeTid || !isSupabaseConfigured() || !supabase) return;
-    setIsCallingWaiter(true);
-    try {
-      const { data, error } = await supabase.rpc("request_waiter_call", {
-        p_tenant_id: activeTid,
-        p_table_number: String(urlMesa),
-      });
-      if (error || data?.success === false) {
-        toast.info(data?.error || "Solicite ao garçom ou abra a mesa no balcão.");
-      } else {
-        setWaiterCalledRecently(true);
-        toast.success(`Garçom chamado para a Mesa ${urlMesa}!`);
-        setTimeout(() => setWaiterCalledRecently(false), 30000);
-      }
-    } catch {
-      toast.error("Não foi possível chamar o garçom agora.");
-    } finally {
-      setIsCallingWaiter(false);
-    }
-  };
-
-  return (
+    return (
     <div
       className="min-h-screen bg-gray-100 flex justify-center text-[#171717] selection:bg-[#047857] selection:text-white"
       style={{ "--radius": "0.25rem", fontFamily: "'Adyen', Helvetica, Arial, sans-serif" }}
@@ -1755,34 +1565,7 @@ export default function MenuPage() {
             <div className="flex items-center gap-2 overflow-x-auto scrollbar-hide py-1">
               {displayCategories.map((category) => {
                 const isActive = effectiveCategory === category.id;
-                const [isCallingWaiter, setIsCallingWaiter] = useState(false);
-  const [waiterCalledRecently, setWaiterCalledRecently] = useState(false);
-
-  const handleCallWaiter = async () => {
-    if (!urlMesa || isCallingWaiter || waiterCalledRecently) return;
-    const activeTid = tenant?.id || tenantId || localStorage.getItem("current_tenant_id");
-    if (!activeTid || !isSupabaseConfigured() || !supabase) return;
-    setIsCallingWaiter(true);
-    try {
-      const { data, error } = await supabase.rpc("request_waiter_call", {
-        p_tenant_id: activeTid,
-        p_table_number: String(urlMesa),
-      });
-      if (error || data?.success === false) {
-        toast.info(data?.error || "Solicite ao garçom ou abra a mesa no balcão.");
-      } else {
-        setWaiterCalledRecently(true);
-        toast.success(`Garçom chamado para a Mesa ${urlMesa}!`);
-        setTimeout(() => setWaiterCalledRecently(false), 30000);
-      }
-    } catch {
-      toast.error("Não foi possível chamar o garçom agora.");
-    } finally {
-      setIsCallingWaiter(false);
-    }
-  };
-
-  return (
+                  return (
                   <button
                     key={category.id}
                     type="button"
@@ -1990,34 +1773,7 @@ export default function MenuPage() {
               <AnimatePresence>
                 {section.products.map((product, idx) => {
                   const matchedCat = findMatchingCategory(product, categories);
-                  const [isCallingWaiter, setIsCallingWaiter] = useState(false);
-  const [waiterCalledRecently, setWaiterCalledRecently] = useState(false);
-
-  const handleCallWaiter = async () => {
-    if (!urlMesa || isCallingWaiter || waiterCalledRecently) return;
-    const activeTid = tenant?.id || tenantId || localStorage.getItem("current_tenant_id");
-    if (!activeTid || !isSupabaseConfigured() || !supabase) return;
-    setIsCallingWaiter(true);
-    try {
-      const { data, error } = await supabase.rpc("request_waiter_call", {
-        p_tenant_id: activeTid,
-        p_table_number: String(urlMesa),
-      });
-      if (error || data?.success === false) {
-        toast.info(data?.error || "Solicite ao garçom ou abra a mesa no balcão.");
-      } else {
-        setWaiterCalledRecently(true);
-        toast.success(`Garçom chamado para a Mesa ${urlMesa}!`);
-        setTimeout(() => setWaiterCalledRecently(false), 30000);
-      }
-    } catch {
-      toast.error("Não foi possível chamar o garçom agora.");
-    } finally {
-      setIsCallingWaiter(false);
-    }
-  };
-
-  return (
+                    return (
                     <ProductCard
                       key={product.id}
                       product={product}
@@ -2290,34 +2046,7 @@ export default function MenuPage() {
                  (p.category && typeof p.category === 'string' && p.category.toLowerCase() === matchedPizzaCategory.name?.toLowerCase());
         });
 
-        const [isCallingWaiter, setIsCallingWaiter] = useState(false);
-  const [waiterCalledRecently, setWaiterCalledRecently] = useState(false);
-
-  const handleCallWaiter = async () => {
-    if (!urlMesa || isCallingWaiter || waiterCalledRecently) return;
-    const activeTid = tenant?.id || tenantId || localStorage.getItem("current_tenant_id");
-    if (!activeTid || !isSupabaseConfigured() || !supabase) return;
-    setIsCallingWaiter(true);
-    try {
-      const { data, error } = await supabase.rpc("request_waiter_call", {
-        p_tenant_id: activeTid,
-        p_table_number: String(urlMesa),
-      });
-      if (error || data?.success === false) {
-        toast.info(data?.error || "Solicite ao garçom ou abra a mesa no balcão.");
-      } else {
-        setWaiterCalledRecently(true);
-        toast.success(`Garçom chamado para a Mesa ${urlMesa}!`);
-        setTimeout(() => setWaiterCalledRecently(false), 30000);
-      }
-    } catch {
-      toast.error("Não foi possível chamar o garçom agora.");
-    } finally {
-      setIsCallingWaiter(false);
-    }
-  };
-
-  return (
+          return (
           <PizzaBuilderModal
             isOpen={Boolean(selectedPizzaProduct)}
             onClose={() => setSelectedPizzaProduct(null)}
