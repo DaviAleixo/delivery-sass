@@ -351,6 +351,28 @@ export default function WaiterPage() {
     }
   }, [activeTenantId]);
 
+  const loadLiveTablesAndOrders = useCallback(async () => {
+    try {
+      invalidateCache("restaurant_tables");
+      invalidateCache("table_sessions");
+      invalidateCache("orders");
+      const [tbls, sess, ords] = await Promise.all([
+        RestaurantTable.list("table_number").catch(() => []),
+        TableSession.list("-opened_at", 150).catch(() => []),
+        Order.list("-created_date", 250).catch(() => []),
+      ]);
+      const safeOrders = Array.isArray(ords) ? ords : [];
+      const safeSessions = Array.isArray(sess)
+        ? sess.filter((s) => s.status === "open" || s.status === "bill_requested")
+        : [];
+      setTables(Array.isArray(tbls) ? tbls : []);
+      setSessions(safeSessions);
+      setOrders(safeOrders);
+    } catch (err) {
+      console.error("[WaiterPage] Erro no sync ao vivo:", err);
+    }
+  }, []);
+
   useEffect(() => {
     loadAllData();
   }, [loadAllData]);
@@ -360,16 +382,16 @@ export default function WaiterPage() {
     return () => clearInterval(tickTimer);
   }, []);
 
-  // Realtime sync com Salão & Mesas / KDS / Caixa / outros garçons
+  // Realtime sync instantâneo com Salão & Mesas / KDS / Caixa / outros garçons
   useEffect(() => {
-    const handleLocalDbEvent = () => loadAllData(true);
+    const handleLocalDbEvent = () => loadLiveTablesAndOrders();
     window.addEventListener("db_event_restaurant_tables", handleLocalDbEvent);
     window.addEventListener("db_event_table_sessions", handleLocalDbEvent);
     window.addEventListener("db_event_orders", handleLocalDbEvent);
 
     const handleVisibility = () => {
       if (document.visibilityState === "visible") {
-        loadAllData(true);
+        loadLiveTablesAndOrders();
       }
     };
     document.addEventListener("visibilitychange", handleVisibility);
@@ -377,9 +399,9 @@ export default function WaiterPage() {
     // Fallback leve caso WebSocket oscile no 4G/Wi-Fi do garçom
     const fallbackTimer = setInterval(() => {
       if (document.visibilityState === "visible") {
-        loadAllData(true);
+        loadLiveTablesAndOrders();
       }
-    }, 15000);
+    }, 8000);
 
     let channel = null;
     if (isSupabaseConfigured() && supabase && activeTenantId) {
@@ -388,22 +410,46 @@ export default function WaiterPage() {
         .on(
           "postgres_changes",
           { event: "*", schema: "public", table: "restaurant_tables", filter: `tenant_id=eq.${activeTenantId}` },
-          () => loadAllData(true)
+          () => loadLiveTablesAndOrders()
         )
         .on(
           "postgres_changes",
           { event: "*", schema: "public", table: "table_sessions", filter: `tenant_id=eq.${activeTenantId}` },
-          () => loadAllData(true)
+          () => loadLiveTablesAndOrders()
         )
         .on(
           "postgres_changes",
           { event: "*", schema: "public", table: "orders", filter: `tenant_id=eq.${activeTenantId}` },
-          () => loadAllData(true)
+          (payload) => {
+            if (payload.eventType === "DELETE" && payload.old?.id) {
+              setOrders((prev) => prev.filter((o) => o.id !== payload.old.id));
+              return;
+            }
+            const nextOrd = payload.new;
+            if (nextOrd?.id) {
+              if (
+                nextOrd.status === "pronto" &&
+                knownReadyIdsRef.current !== null &&
+                !knownReadyIdsRef.current.has(nextOrd.id)
+              ) {
+                knownReadyIdsRef.current.add(nextOrd.id);
+                playWaiterAlertTone();
+                toast.success(
+                  `Pedido pronto no KDS${nextOrd.table_number ? ` — Mesa ${nextOrd.table_number}` : ""}!`
+                );
+              }
+              setOrders((prev) => {
+                const exists = prev.some((o) => o.id === nextOrd.id);
+                if (!exists) return [nextOrd, ...prev];
+                return prev.map((o) => (o.id === nextOrd.id ? { ...o, ...nextOrd } : o));
+              });
+            }
+          }
         )
         .on(
           "postgres_changes",
           { event: "*", schema: "public", table: "table_comandas", filter: `tenant_id=eq.${activeTenantId}` },
-          () => loadAllData(true)
+          () => loadLiveTablesAndOrders()
         )
         .subscribe((status) => {
           setRealtimeConnected(status === "SUBSCRIBED");
@@ -420,7 +466,7 @@ export default function WaiterPage() {
         supabase.removeChannel(channel);
       }
     };
-  }, [activeTenantId, loadAllData]);
+  }, [activeTenantId, loadLiveTablesAndOrders]);
 
   const isServiceFeeEnabled = settings?.table_service_fee_enabled === true;
   const serviceFeeRate = Number(settings?.table_service_fee_rate ?? 10);
@@ -1551,14 +1597,20 @@ export default function WaiterPage() {
   const handleMarkOrderDelivered = async (orderId) => {
     if (!orderId) return;
     setDeliveringOrderId(orderId);
+    const deliveredAt = new Date().toISOString();
+    setOrders((prev) =>
+      prev.map((o) =>
+        o.id === orderId ? { ...o, status: "entregue", delivered_at: deliveredAt } : o
+      )
+    );
     try {
-      await Order.update(orderId, { status: "entregue" });
+      await Order.update(orderId, { status: "entregue", delivered_at: deliveredAt });
       invalidateCache("orders");
-      await loadAllData(true);
       toast.success("Pedido marcado como entregue!");
     } catch (err) {
       console.error("[WaiterPage] Erro ao marcar pedido entregue:", err);
       toast.error("Erro ao atualizar status do pedido.");
+      loadLiveTablesAndOrders();
     } finally {
       setDeliveringOrderId(null);
     }

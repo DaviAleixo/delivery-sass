@@ -741,12 +741,28 @@ export default function KDSPage() {
                     <CheckCircle2 className="w-4 h-4 shrink-0" />
                     <span className="truncate">Aguardando Motoboy</span>
                   </div>
+                ) : isMesa ? (
+                  <div className="flex-1 min-w-0 flex items-center gap-1.5">
+                    <div className="flex-1 min-w-0 h-10 px-2.5 rounded-xl bg-emerald-50 border border-emerald-200/90 text-[#047857] text-[11px] font-bold flex items-center justify-center gap-1">
+                      <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                      <span className="truncate">Aguardando Garçom</span>
+                    </div>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => handleUpdateStatus(order.id, "entregue")}
+                      className="h-10 px-2.5 rounded-xl border-stone-300 bg-white hover:bg-stone-900 hover:text-white text-stone-800 font-bold text-[11px] cursor-pointer shrink-0 transition-colors"
+                      title={`Confirmar que já foi levado para ${mesaLabel} (se o garçom não marcou no app)`}
+                    >
+                      Já foi levado
+                    </Button>
+                  </div>
                 ) : (
                   <Button
                     type="button"
                     onClick={() => handleUpdateStatus(order.id, "entregue")}
                     className="flex-1 min-w-0 bg-stone-900 hover:bg-stone-800 text-white font-bold text-xs h-10 px-3 rounded-xl shadow-xs flex items-center justify-center gap-2 cursor-pointer uppercase tracking-wider transition-colors"
-                    title={isMesa ? `Finalizar entrega na ${mesaLabel}` : "Finalizar retirada no balcão"}
+                    title="Finalizar retirada no balcão"
                   >
                     <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
                     <span className="truncate">Finalizar Entrega</span>
