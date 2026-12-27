@@ -2680,7 +2680,7 @@ export default function WaiterPage() {
                   className="h-10 px-4 !rounded-[4px] bg-[#047857] hover:bg-[#036348] text-white font-bold text-xs cursor-pointer"
                 >
                   <Send className="w-4 h-4 mr-1.5" />
-                  {isSubmitting ? "Enviando..." : "Enviar p/ Cozinha"}
+                  {isSubmitting ? "Enviando..." : "Enviar"}
                 </Button>
               )}
             </div>
