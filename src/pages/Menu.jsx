@@ -1330,7 +1330,7 @@ export default function MenuPage() {
       className="min-h-screen bg-gray-100 flex justify-center text-[#171717] selection:bg-[#047857] selection:text-white"
       style={{ "--radius": "0.25rem", fontFamily: "'Adyen', Helvetica, Arial, sans-serif" }}
     >
-      <div className="w-full max-w-md min-h-screen bg-white sm:border-x sm:border-gray-200 flex flex-col">
+      <div className="w-full max-w-md min-h-screen bg-white sm:border-x sm:border-gray-200 flex flex-col overflow-x-hidden">
       {isDemoStore && (
         <div className="w-full bg-[#001222] text-white border-b border-emerald-500/30 px-3 py-2 text-xs">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1559,7 +1559,7 @@ export default function MenuPage() {
           {/* Barra de Categorias em Pílulas */}
           <div 
             id="menu-categories-row" 
-            className="sticky z-20 bg-white/95 backdrop-blur-md py-1.5 -mx-4 px-4 sm:-mx-6 sm:px-6"
+            className="sticky z-20 bg-white/95 backdrop-blur-md py-1.5 -mx-3.5 px-3.5"
             style={{ top: `${headerHeight}px` }}
           >
             <div className="flex items-center gap-2 overflow-x-auto scrollbar-hide py-1">
