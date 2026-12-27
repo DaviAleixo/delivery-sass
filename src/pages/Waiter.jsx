@@ -255,6 +255,7 @@ export default function WaiterPage() {
   const [closeDiscount, setCloseDiscount] = useState("");
   const [closeCashGiven, setCloseCashGiven] = useState("");
   const [partialAmountInput, setPartialAmountInput] = useState("");
+  const [partialPayerName, setPartialPayerName] = useState("");
   const [isClosingTable, setIsClosingTable] = useState(false);
   const [splitPeople, setSplitPeople] = useState(1);
 
@@ -1032,7 +1033,7 @@ export default function WaiterPage() {
         amount: amt,
         method: closePaymentMethod,
         method_label: getWaiterPaymentLabel(closePaymentMethod),
-        customer_name: selectedComandaName || targetSession.customer_name || null,
+        customer_name: partialPayerName || selectedComandaName || targetSession.customer_name || null,
         notes: `Lançado por Garçom: ${waiterName}`,
         cash_given: cashGivenNum,
         change_amount: changeVal,
@@ -1051,6 +1052,7 @@ export default function WaiterPage() {
       invalidateCache("table_sessions");
       window.dispatchEvent(new CustomEvent("db_event_table_sessions", { detail: { type: "update" } }));
       setPartialAmountInput("");
+      setPartialPayerName("");
       setCloseCashGiven("");
       toast.success(`Pagamento parcial de R$ ${formatMoney(amt)} registrado!`);
       await loadAllData(true);
@@ -2165,7 +2167,28 @@ export default function WaiterPage() {
                         </div>
                       )}
 
-                      <div className="px-3 pb-2.5 pt-1 flex justify-end">
+                      <div className="px-3 pb-2.5 pt-1 flex items-center justify-end gap-3">
+                        {!person.isPaid && person.remainingAmount > 0 && selectedTable.activeSession?.id && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const feeMult = selectedTable.includeServiceFee ? serviceFeeRate / 100 : 0;
+                              const personTotalWithFee = person.totalAmount * (1 + feeMult);
+                              const personRemaining = Math.min(
+                                selectedTable.remainingBalance,
+                                Math.max(0, personTotalWithFee - person.paidAmount)
+                              );
+                              setCloseMode("partial");
+                              setPartialPayerName(person.name);
+                              setPartialAmountInput(personRemaining.toFixed(2).replace(".", ","));
+                              setCloseDiscount("");
+                              setIsCloseTableOpen(true);
+                            }}
+                            className="text-[11px] font-bold px-2.5 py-1 rounded-[3px] bg-emerald-50 border border-emerald-200 text-[#047857] hover:bg-emerald-100 cursor-pointer flex items-center gap-1"
+                          >
+                            <Receipt className="w-3 h-3" /> Receber
+                          </button>
+                        )}
                         <button
                           type="button"
                           onClick={() => {
@@ -3209,18 +3232,87 @@ export default function WaiterPage() {
                         )}
 
                         {closeMode === "partial" && (
-                          <div>
-                            <label className="text-xs font-bold text-gray-700 block mb-1">
-                              Valor do Pagamento Parcial (R$)
-                            </label>
-                            <Input
-                              type="text"
-                              inputMode="decimal"
-                              value={partialAmountInput}
-                              onChange={(e) => setPartialAmountInput(e.target.value)}
-                              placeholder="0,00"
-                              className="h-10 !rounded-[4px] text-sm font-bold"
-                            />
+                          <div className="space-y-2.5">
+                            <div>
+                              <div className="flex items-center justify-between mb-1">
+                                <label className="text-xs font-bold text-gray-700">
+                                  Valor do Pagamento Parcial (R$)
+                                </label>
+                                {partialPayerName && (
+                                  <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-[3px] bg-emerald-50 text-[#047857] border border-emerald-200">
+                                    Comanda: {partialPayerName}
+                                  </span>
+                                )}
+                              </div>
+                              <Input
+                                type="text"
+                                inputMode="decimal"
+                                value={partialAmountInput}
+                                onChange={(e) => setPartialAmountInput(e.target.value)}
+                                placeholder="0,00"
+                                className="h-10 !rounded-[4px] text-sm font-bold"
+                              />
+                            </div>
+
+                            {selectedTable.ordersByCustomer && selectedTable.ordersByCustomer.length > 0 && (
+                              <div className="space-y-1.5">
+                                <p className="text-[10px] font-bold uppercase tracking-wider text-gray-500">
+                                  Atalhos por comanda (toque p/ selecionar ou +1/2 para somar metade):
+                                </p>
+                                <div className="flex flex-wrap gap-1.5">
+                                  {selectedTable.ordersByCustomer.map((p) => {
+                                    const feeMult = selectedTable.includeServiceFee ? serviceFeeRate / 100 : 0;
+                                    const pTot = p.totalAmount * (1 + feeMult);
+                                    const pRemaining = Math.min(
+                                      remainingNow,
+                                      Math.max(0, pTot - (p.paidAmount || 0))
+                                    );
+                                    if (pRemaining <= 0.01) return null;
+                                    const isSelectedPayer =
+                                      partialPayerName.toLowerCase() === p.name.toLowerCase();
+                                    return (
+                                      <div
+                                        key={p.name}
+                                        className="inline-flex items-center rounded-[4px] border border-gray-300 overflow-hidden bg-white"
+                                      >
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            setPartialPayerName(p.name);
+                                            setPartialAmountInput(pRemaining.toFixed(2).replace(".", ","));
+                                          }}
+                                          className={cn(
+                                            "px-2 py-1 text-[11px] font-bold cursor-pointer transition-colors",
+                                            isSelectedPayer
+                                              ? "bg-[#047857] text-white"
+                                              : "text-gray-800 hover:bg-gray-100"
+                                          )}
+                                        >
+                                          {p.name} (R$ {formatMoney(pRemaining)})
+                                        </button>
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            const currentAmt =
+                                              Number(String(partialAmountInput || "0").replace(",", ".")) || 0;
+                                            const nextAmt = Math.min(
+                                              remainingNow,
+                                              currentAmt + pRemaining / 2
+                                            );
+                                            if (!partialPayerName) setPartialPayerName(p.name);
+                                            setPartialAmountInput(nextAmt.toFixed(2).replace(".", ","));
+                                          }}
+                                          className="px-1.5 py-1 text-[10px] font-black bg-gray-100 hover:bg-gray-200 text-gray-700 border-l border-gray-300 cursor-pointer"
+                                          title={`Somar metade da comanda de ${p.name} (+R$ ${formatMoney(pRemaining / 2)})`}
+                                        >
+                                          +1/2
+                                        </button>
+                                      </div>
+                                    );
+                                  })}
+                                </div>
+                              </div>
+                            )}
                           </div>
                         )}
 
