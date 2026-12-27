@@ -53,7 +53,7 @@ export default function Globe() {
       const r = el.getBoundingClientRect();
       w = r.width;
       h = r.height;
-      const dpr = window.devicePixelRatio || 1;
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
       el.width = w * dpr;
       el.height = h * dpr;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);

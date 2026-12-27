@@ -157,6 +157,23 @@ export default function Hero() {
     return () => window.removeEventListener("keydown", fn);
   }, []);
 
+  useEffect(() => {
+    const el = video.current;
+    if (!el || typeof IntersectionObserver === "undefined") return;
+    const obs = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) {
+          if (!paused) el.play().catch(() => {});
+        } else {
+          el.pause();
+        }
+      },
+      { threshold: 0.05 }
+    );
+    obs.observe(el);
+    return () => obs.disconnect();
+  }, [paused]);
+
   function changeMenu(name) {
     setMenu(menu === name ? null : name);
     setSub(null);
