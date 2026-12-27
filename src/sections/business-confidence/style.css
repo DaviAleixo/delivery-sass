@@ -1,0 +1,297 @@
+@font-face {
+  font-family: Adyen;
+  src: url('https://assets.21st.dev/42nd/studio/16cd992e34e022bef5cf30b4a127a460a7f87835d8af21be732fa70ff783188b/assets/Adyen.woff2') format('woff2');
+  font-weight: 400 700;
+  font-display: swap;
+}
+
+.business-confidence-root {
+  isolation: isolate;
+  position: relative;
+}
+
+@scope (.business-confidence-root) {
+  :scope {
+    display: block;
+    margin: 0;
+    background: #fff;
+    color: #001322;
+    font-family: Adyen, Helvetica, Arial, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  * {
+    box-sizing: border-box;
+  }
+
+  button {
+    font: inherit;
+    color: inherit;
+    cursor: pointer;
+  }
+
+  button:focus-visible {
+    outline: 2px solid #001322;
+    outline-offset: 4px;
+  }
+
+  .confidence {
+    position: relative;
+    overflow: clip;
+    padding: 96px 0;
+    background: #fff;
+  }
+
+  .intro-track {
+    max-width: 1440px;
+    margin: 0 auto 48px;
+    padding: 0 24px;
+    width: 100%;
+    height: auto;
+  }
+
+  h2 {
+    position: static;
+    max-width: 680px;
+    font-size: 32px;
+    font-weight: 484;
+    line-height: 1.18;
+    text-wrap: balance;
+    margin: 0;
+    color: #001322;
+  }
+
+  h2 span span {
+    transition: opacity 0.15s;
+    display: inline-block;
+  }
+
+  .gallery {
+    position: relative;
+    width: 100%;
+    max-width: 1440px;
+    margin: 0 auto;
+  }
+
+  ul {
+    list-style: none;
+    margin: 0;
+    padding: 0 24px;
+    display: flex;
+    gap: 20px;
+    overflow-x: auto;
+    overflow-y: clip;
+    scroll-snap-type: x mandatory;
+    scroll-padding: 24px;
+    scrollbar-width: none;
+    height: 440px;
+    scroll-behavior: smooth;
+  }
+
+  ul::-webkit-scrollbar {
+    display: none;
+  }
+
+  li {
+    flex: 0 0 300px;
+    scroll-snap-align: start;
+  }
+
+  .card {
+    height: 440px;
+    width: 300px;
+    position: relative;
+    overflow: hidden;
+    border-radius: 8px;
+    background: #f3f4f5;
+    transform: none !important;
+    transition: color 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  .media {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    transition: opacity 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  video {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  .card.initial .media,
+  .card:hover .media,
+  .card:focus-within .media {
+    opacity: 1;
+  }
+
+  .card.initial,
+  .card:hover,
+  .card:focus-within {
+    color: #fff;
+  }
+
+  .shade {
+    position: absolute;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.447);
+    opacity: 0;
+    transition: opacity 0.2s;
+  }
+
+  .card.initial .shade,
+  .card:hover .shade {
+    opacity: 1;
+  }
+
+  .card-copy {
+    position: absolute;
+    inset: 0;
+    padding: 24px;
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+    pointer-events: none;
+  }
+
+  .upper,
+  .lower {
+    flex: 1;
+  }
+
+  .upper {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+
+  h3 {
+    font-size: 20px;
+    line-height: 26px;
+    font-weight: 500;
+    margin: 0;
+  }
+
+  p {
+    margin: 0;
+    font-size: 16px;
+    line-height: 21.44px;
+    text-wrap: pretty;
+  }
+
+  .playback {
+    position: absolute;
+    right: 24px;
+    bottom: 24px;
+    display: grid;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    border: 0;
+    border-radius: 6px;
+    color: white;
+    background: #ffffff26;
+    backdrop-filter: blur(12px);
+    transition: background 0.3s;
+  }
+
+  .playback:hover {
+    background: #ffffff40;
+  }
+
+  .arrows {
+    display: flex;
+    gap: 12px;
+    justify-content: flex-end;
+    margin-top: 24px;
+    padding: 0 24px;
+  }
+
+  .arrows button {
+    padding: 0;
+    width: 16px;
+    height: 16px;
+    border: 0;
+    background: none;
+    font-family: Arial, sans-serif;
+    font-size: 23px;
+    line-height: 14px;
+  }
+
+  .arrows button:disabled {
+    opacity: 0.45;
+    cursor: default;
+  }
+
+  @media (min-width: 1600px) {
+    li,
+    .card {
+      width: 320px;
+      flex-basis: 320px;
+    }
+
+    .card,
+    ul {
+      height: 460px;
+    }
+  }
+
+  @media (max-width: 1199px) {
+    .confidence {
+      padding: 80px 0;
+    }
+
+    .card {
+      width: 340px;
+      height: 440px;
+    }
+
+    li {
+      flex-basis: 340px;
+    }
+
+    ul {
+      height: 440px;
+    }
+  }
+
+  @media (max-width: 767px) {
+    .confidence {
+      padding: 64px 0;
+    }
+
+    .intro-track {
+      margin: 0 auto 32px;
+      padding: 0 20px;
+    }
+
+    h2 {
+      font-size: 28px;
+    }
+
+    .card {
+      width: 280px;
+      height: 360px;
+    }
+
+    li {
+      flex-basis: 280px;
+    }
+
+    ul {
+      height: 360px;
+      padding: 0 20px;
+    }
+
+    .card-copy {
+      padding: 20px;
+    }
+
+    .arrows {
+      margin-top: 20px;
+      padding: 0 20px;
+    }
+  }
+}

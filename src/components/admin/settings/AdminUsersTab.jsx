@@ -333,17 +333,51 @@ export default function AdminUsersTab({
                 <select
                   id="modal_role"
                   value={userFormData.role}
-                  onChange={(e) =>
-                    setUserFormData({ ...userFormData, role: e.target.value })
-                  }
+                  onChange={(e) => {
+                    const nextRole = e.target.value;
+                    if (nextRole === "garcom") {
+                      setUserFormData({
+                        ...userFormData,
+                        role: nextRole,
+                        access_type: "custom",
+                        permissions: ["Waiter"],
+                      });
+                    } else if (nextRole === "admin") {
+                      setUserFormData({
+                        ...userFormData,
+                        role: nextRole,
+                        access_type: "all",
+                        permissions: ALL_ADMIN_SCREENS.map((s) => s.key),
+                      });
+                    } else {
+                      setUserFormData({
+                        ...userFormData,
+                        role: nextRole,
+                        permissions:
+                          userFormData.role === "garcom" ? [] : userFormData.permissions,
+                      });
+                    }
+                  }}
                   className="mt-1 w-full bg-white border border-stone-300 rounded-xl px-3 py-2 text-sm text-stone-800 outline-none focus:border-purple-500 focus:ring-1 focus:ring-purple-500"
                 >
                   <option value="admin">Administrador (Adm)</option>
+                  <option value="garcom">Garçom (App Mobile)</option>
                   <option value="funcionario">Funcionário</option>
                 </select>
               </div>
 
               {/* Permissões */}
+              {userFormData.role === "garcom" ? (
+                <div className="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 space-y-1">
+                  <div className="flex items-center gap-2 text-xs font-bold text-emerald-900">
+                    <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
+                    <span>App Exclusivo do Garçom (/:slug/garcom)</span>
+                  </div>
+                  <p className="text-[11px] text-emerald-800 leading-relaxed">
+                    Este usuário terá acesso somente ao aplicativo mobile do garçom (abrir mesas e lançar pedidos), sem acesso ao painel administrativo ou financeiro.
+                  </p>
+                </div>
+              ) : (
               <div className="pt-2 border-t border-stone-200">
                 <Label className="text-xs font-bold text-stone-900 block mb-2">
                   Permissões de Telas do Painel
@@ -471,6 +505,7 @@ export default function AdminUsersTab({
                   </div>
                 )}
               </div>
+              )}
 
               {/* Status Ativo */}
               <div className="flex items-center justify-between p-3 bg-stone-50 rounded-2xl border border-stone-200/80">

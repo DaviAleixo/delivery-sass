@@ -1,5 +1,28 @@
 @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Playfair+Display:wght@600;700&display=swap');
 
+@font-face {
+  font-family: 'Adyen';
+  src: url('https://assets.21st.dev/42nd/studio/b30eb7f5ed322dba75010b52b8090963b34a2858854787b017a3c6cba9d9adcd/assets/adyen.woff2') format('woff2');
+  font-weight: 400 700;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Coolvetica';
+  src: url('/fonts/coolvetica/Coolvetica%20Rg.otf') format('opentype');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Coolvetica';
+  src: url('/fonts/coolvetica/Coolvetica%20Rg%20It.otf') format('opentype');
+  font-weight: 100 900;
+  font-style: italic;
+  font-display: swap;
+}
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -114,6 +137,15 @@
     font-family: var(--font-body);
     letter-spacing: -0.02em;
   }
+}
+
+.font-coolvetica,
+.font-coolvetica h1,
+.font-coolvetica h2,
+.font-coolvetica h3,
+.font-coolvetica h4 {
+  font-family: 'Coolvetica', 'Plus Jakarta Sans', sans-serif;
+  letter-spacing: 0.01em;
 }
 
 /* Scrollbar minimalista */

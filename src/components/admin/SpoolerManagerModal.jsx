@@ -28,6 +28,7 @@ import { supabase, isSupabaseConfigured } from "@/lib/supabase";
 import { getActiveTenantId } from "@/entities/storage";
 import { useFifoPrintQueue } from "@/hooks/useFifoPrintQueue";
 import { isLikelyNonThermalPrinter, normalizePrinterListResponse } from "@/utils/printerUtils";
+import { getLocalHubBaseUrl, setLocalHubBaseUrl } from "@/lib/offlineDb";
 
 export default function SpoolerManagerModal({
   open: propOpen,
@@ -43,6 +44,22 @@ export default function SpoolerManagerModal({
   const queueCtx = useFifoPrintQueue();
   const navigate = useNavigate();
   const { slug } = useParams();
+
+  const [lanInfo, setLanInfo] = useState(null);
+  const [lanHubInput, setLanHubInput] = useState(() => getLocalHubBaseUrl());
+
+  useEffect(() => {
+    let active = true;
+    fetch(`${getLocalHubBaseUrl()}/network/info`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (active && d?.success) setLanInfo(d);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [propOpen]);
 
   const isSpoolerOnline = propIsSpoolerOnline !== undefined ? propIsSpoolerOnline : queueCtx?.isSpoolerOnline;
   const spoolerConfig = propSpoolerConfig !== undefined ? propSpoolerConfig : queueCtx?.spoolerConfig;
@@ -520,6 +537,53 @@ export default function SpoolerManagerModal({
                   </div>
                 </div>
               </div>
+            </div>
+
+            {/* Rede Local / Caixa Mestre (LAN) */}
+            <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 space-y-2 text-left">
+              <p className="text-xs font-bold text-slate-800">
+                Rede Local / Caixa Mestre (Wi-Fi sem internet)
+              </p>
+              {lanInfo?.primaryLanUrl ? (
+                <div className="flex items-center justify-between gap-2 bg-white border border-slate-200 rounded-lg px-2.5 py-1.5">
+                  <span className="text-[11px] font-mono text-emerald-700 truncate">
+                    {lanInfo.primaryLanUrl}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      navigator.clipboard?.writeText(lanInfo.primaryLanUrl);
+                      toast.success("Endereço LAN copiado!");
+                    }}
+                    className="text-[11px] font-bold text-slate-600 hover:text-slate-900 shrink-0 cursor-pointer"
+                  >
+                    Copiar IP
+                  </button>
+                </div>
+              ) : null}
+              <div className="flex items-center gap-2">
+                <input
+                  type="text"
+                  value={lanHubInput}
+                  onChange={(e) => setLanHubInput(e.target.value)}
+                  placeholder="http://127.0.0.1:9100"
+                  className="flex-1 h-8 px-2.5 text-[11px] font-mono bg-white border border-slate-200 rounded-lg"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLocalHubBaseUrl(lanHubInput);
+                    toast.success("Endereço do Caixa Mestre salvo! Recarregando...");
+                    setTimeout(() => window.location.reload(), 500);
+                  }}
+                  className="h-8 px-3 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-bold shrink-0 cursor-pointer"
+                >
+                  Conectar
+                </button>
+              </div>
+              <p className="text-[10px] text-slate-500">
+                Em tablets de garçons no mesmo Wi-Fi, cole o IP do PC do Caixa acima para lançar pedidos e imprimir mesmo sem internet externa.
+              </p>
             </div>
 
             {/* Botão de Verificação Manual */}

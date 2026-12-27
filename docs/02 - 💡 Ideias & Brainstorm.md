@@ -1486,6 +1486,29 @@
      - Exibe apenas as abas ativas (Delivery e Retirada), impedindo que clientes online tentem abrir mesas falsas.
 * **Benefício Comercial**: Torna o SaaS ultra-adaptável. Para um bar ou choperia, é um sistema completo de comandas; para uma distribuidora ou dark kitchen, vira um PDV enxuto e delivery rápido sem excesso de botões.
 
+### 🔗 24. Integração Open Delivery (Padrão Abrasel) — Análise Estratégica & Arquitetura
+* **O que é**: Padrão aberto e gratuito da **Abrasel** (APIs REST + OAuth 2.0 + Webhooks/Polling) para conectar PDVs/ERPs (*Merchant*) a marketplaces/apps de pedido (*Ordering App*, como iFood, 99Food, Keeta/outros aderentes) e operadores logísticos sem desenvolver uma integração proprietária diferente para cada canal.
+* **Os 2 Papéis Possíveis no [[PedeMuleke]]**:
+  1. **Modo PDV / Receptor (mais útil para o lojista)**: O [[PedeMuleke]] recebe pedidos de marketplaces aderentes direto no Kanban ([[Orders]]) e no KDS ([[KDS]]), imprime na térmica e devolve status (`CONFIRMED`, `PREPARING`, `DISPATCHED`, `CONCLUDED`, `CANCELLED`).
+  2. **Modo Ordering App (cardápio próprio)**: O [[PedeMuleke]] envia pedidos para outros PDVs grandes (ex.: Linx, Totvs), útil apenas se futuramente quisermos vender só o cardápio para redes grandes.
+* **Arquitetura Técnica se for implementar no futuro**:
+  - **Edge Functions no Supabase**: `open-delivery-auth` (OAuth 2.0 `client_id`/`client_secret` por loja), `open-delivery-webhook` (recepção de eventos/pedidos e mapeamento para `orders` com idempotência), `open-delivery-sync` (envio de mudanças de status e exportação de cardápio no schema Merchant).
+  - **Banco (`tenants` / `open_delivery_integrations`)**: credenciais OAuth encriptadas, `merchant_id`, mapeamento de `external_order_id` e origem do canal no pedido.
+* **Veredito Estratégico (Quando Fazer)**:
+  - **Não é prioridade para o lançamento inicial**: antes de ter base de lojas ativas, o esforço de homologação/certificação, mapeamento de cardápio externo e suporte a pedidos de terceiros não traz receita direta.
+  - **Quando vale muito a pena**: depois de consolidar as primeiras 20–50 lojas no plano **Completo**, oferecer como **módulo/diferencial avançado** (ex.: *"Centralize seus pedidos do iFood/marketplaces + Cardápio Próprio no mesmo PDV/KDS"*), aumentando retenção e ticket médio sem depender só de comissão zero.
+
+### 📱 25. App do Garçom (PWA Mobile-First em `/:slug/garcom`)
+* **Estratégia de Distribuição (Zero Custo de Lojas)**:
+  - **PWA no mesmo repositório** (`/:slug/garcom`, aproveitando `manifest.webmanifest` e `sw.js` já existentes):
+    - **Android (Chrome)**: instala direto pelo navegador ("Instalar aplicativo") em tela cheia, sem precisar pagar/homologar Google Play.
+    - **iPhone (Safari)**: "Adicionar à Tela de Início", sem precisar de conta Apple Developer (US$ 99/ano) nem Mac.
+  - **Mesmo projeto > Projeto separado**: reaproveita 100% da lógica de [[Tables]], cardápio, complementos/pizzas, [[KDS]], impressão no Spooler e Supabase Realtime sem duplicar código.
+* **Fluxo Mobile-First Pensado para o Salão**:
+  1. **Login rápido / PIN de garçom**: identificação do atendente sem travar o fluxo e bloqueio automático de telas administrativas/financeiras.
+  2. **Grade de Mesas compacta (2–3 colunas)**: status visual (Livre / Ocupada / Aguardando conta), troca de mesa e comandas por pessoa.
+  3. **Lançamento em poucos toques**: busca rápida, categorias no topo, modal de complementos/observações e envio imediato para [[KDS]] + impressão térmica por setor.
+
 ---
 
 ## 🔗 Links Relacionados

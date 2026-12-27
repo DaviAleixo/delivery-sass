@@ -35,28 +35,27 @@ const ProductCard = forwardRef(function ProductCard(
       onClick={() => onProductClick(product)}
     >
       <div 
-        className="relative flex items-center justify-between gap-3 sm:gap-4 p-3.5 sm:p-4 bg-white hover:bg-stone-50/70 transition-colors duration-150 overflow-hidden w-full"
+        className="relative flex items-center justify-between gap-3 p-3 bg-white hover:bg-gray-50 transition-colors duration-150 overflow-hidden w-full"
       >
-        {/* Lado Esquerdo: Imagem Quadrada com cantos bem arredondados */}
-        <div className="relative w-20 h-20 sm:w-24 sm:h-24 min-w-[80px] min-h-[80px] sm:min-w-[96px] sm:min-h-[96px] max-w-[80px] max-h-[80px] sm:max-w-[96px] sm:max-h-[96px] flex-shrink-0 rounded-2xl overflow-hidden bg-stone-50 border border-stone-100 flex items-center justify-center">
+        {/* Lado Esquerdo: Imagem Quadrada */}
+        <div className="relative w-14 h-14 min-w-[56px] min-h-[56px] max-w-[56px] max-h-[56px] flex-shrink-0 rounded-[4px] overflow-hidden bg-gray-100 border border-gray-200 flex items-center justify-center">
           {hasValidImage ? (
             <img
               src={product.image_url}
               alt={product.name}
               onError={() => setImageError(true)}
-              className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105 block"
+              className="w-full h-full object-cover block"
               loading="lazy"
             />
           ) : (
-            <Package className="w-6 h-6 text-stone-300 stroke-[1.5]" />
+            <Package className="w-5 h-5 text-gray-300 stroke-[1.5]" />
           )}
         </div>
 
         {/* Centro: Informações, Descrição e Preço */}
-        <div className="flex-1 min-w-0 pr-1 flex flex-col justify-center py-0.5">
+        <div className="flex-1 min-w-0 pr-1 flex flex-col justify-center">
           <h3 
-            className="font-bold text-sm sm:text-base text-stone-900 group-hover:text-[#046c4e] transition-colors line-clamp-1 tracking-tight leading-snug"
-            style={{ fontFamily: 'Plus Jakarta Sans, sans-serif' }}
+            className="font-bold text-sm text-gray-900 group-hover:text-[#047857] transition-colors line-clamp-1 tracking-tight leading-snug"
           >
             {product.name}
           </h3>
@@ -64,19 +63,18 @@ const ProductCard = forwardRef(function ProductCard(
           {product.description && 
            product.description.trim() !== "" && 
            !product.description.toLowerCase().trim().includes("cervejas") ? (
-            <p className="text-[11px] sm:text-xs text-stone-500 leading-snug line-clamp-2 mt-0.5 font-normal">
+            <p className="text-[11px] text-gray-500 leading-snug line-clamp-1 mt-0.5 font-normal">
               {product.description}
             </p>
           ) : variationNamesSummary ? (
-            <p className="text-[11px] sm:text-xs text-stone-500 leading-snug line-clamp-1 mt-0.5 font-normal">
+            <p className="text-[11px] text-gray-500 leading-snug line-clamp-1 mt-0.5 font-normal">
               {variationNamesSummary}
             </p>
           ) : null}
 
-          <div className="mt-1 flex items-baseline gap-2 flex-wrap">
+          <div className="mt-0.5 flex items-baseline gap-2 flex-wrap">
             <span 
-              className="font-bold text-xs sm:text-sm text-stone-950 tracking-tight"
-              style={{ fontFamily: 'Plus Jakarta Sans, sans-serif' }}
+              className="font-black text-sm text-[#047857] tabular-nums tracking-tight"
             >
               {variationList.length > 0 ? (
                 <>
@@ -112,10 +110,11 @@ const ProductCard = forwardRef(function ProductCard(
           })()}
         </div>
 
-        {/* Lado Direito: Botão Circular Verde + */}
+        {/* Lado Direito: Botão Quadrado Verde + Add */}
         {!isVisualOnly && (
-          <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-[#046c4e] hover:bg-[#03543d] text-white flex items-center justify-center shadow-xs flex-shrink-0 transition-transform group-hover:scale-105 active:scale-95">
-            <Plus className="w-4 h-4 stroke-[2.5]" />
+          <div className="h-8 px-3 rounded-[4px] bg-[#047857] hover:bg-[#036348] text-white font-bold text-xs flex items-center gap-1 flex-shrink-0">
+            <Plus className="w-3.5 h-3.5" />
+            <span>Add</span>
           </div>
         )}
       </div>

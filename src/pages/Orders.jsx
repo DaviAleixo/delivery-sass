@@ -70,6 +70,9 @@ function isOrderInCurrentShift(order, settings) {
 
 export default function OrdersPage() {
   const [orders, setOrders] = useState([]);
+  const [ordersLimit, setOrdersLimit] = useState(250);
+  const ordersLimitRef = useRef(250);
+  const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [products, setProducts] = useState([]);
   const [settings, setSettings] = useState(null);
   const [deliveryTime, setDeliveryTime] = useState("60–80 min");
@@ -251,7 +254,7 @@ export default function OrdersPage() {
       }
 
       const [ordersData, settingsData, productsData] = await Promise.all([
-        Order.list("-created_date", 250),
+        Order.list("-created_date", ordersLimitRef.current),
         Settings.list(),
         Product.list().catch(() => [])
       ]);
@@ -315,11 +318,12 @@ export default function OrdersPage() {
     }
   };
 
-  const loadOrdersOnly = async () => {
+  const loadOrdersOnly = async (customLimit) => {
     if (isFetchingRef.current) return;
     isFetchingRef.current = true;
     try {
-      const ordersData = await Order.list("-created_date", 250);
+      const targetLimit = typeof customLimit === "number" ? customLimit : ordersLimitRef.current;
+      const ordersData = await Order.list("-created_date", targetLimit);
       const safeOrders = Array.isArray(ordersData) ? ordersData : [];
       setOrders(safeOrders);
 
@@ -923,6 +927,30 @@ export default function OrdersPage() {
                   })}
                 </div>
               </div>
+              {orders.length >= ordersLimit && (
+                <div className="flex justify-center pt-1">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={isLoadingMore}
+                    onClick={async () => {
+                      const nextLimit = ordersLimit + 250;
+                      ordersLimitRef.current = nextLimit;
+                      setOrdersLimit(nextLimit);
+                      setIsLoadingMore(true);
+                      try {
+                        await loadOrdersOnly(nextLimit);
+                      } finally {
+                        setIsLoadingMore(false);
+                      }
+                    }}
+                    className="rounded-xl text-xs font-semibold text-gray-600 hover:text-gray-900"
+                  >
+                    {isLoadingMore ? "Carregando..." : "Carregar mais 250 pedidos antigos"}
+                  </Button>
+                </div>
+              )}
             </div>
 
             {/* Painel Lateral Fixo de Detalhes (Desktop) */}
