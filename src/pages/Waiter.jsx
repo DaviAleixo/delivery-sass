@@ -272,12 +272,13 @@ export default function WaiterPage() {
         ProductionSector.list("order_index").catch(() => []),
         Settings.list().catch(() => []),
         isSupabaseConfigured() && supabase && activeTenantId
-          ? supabase
-              .from("tenants")
-              .select("payment_methods, kds_show_dine_in")
-              .eq("id", activeTenantId)
-              .maybeSingle()
-              .catch(() => ({ data: null }))
+          ? Promise.resolve(
+              supabase
+                .from("tenants")
+                .select("payment_methods, kds_show_dine_in")
+                .eq("id", activeTenantId)
+                .maybeSingle()
+            ).catch(() => ({ data: null }))
           : Promise.resolve({ data: null }),
       ]);
 
