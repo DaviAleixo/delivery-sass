@@ -1517,12 +1517,13 @@ export default function MenuPage() {
 
   return (
     <div
-      className="min-h-screen bg-white text-[#171717] selection:bg-[#047857] selection:text-white"
-      style={{ fontFamily: "'Adyen', Helvetica, Arial, sans-serif" }}
+      className="min-h-screen bg-gray-100 flex justify-center text-[#171717] selection:bg-[#047857] selection:text-white"
+      style={{ "--radius": "0.25rem", fontFamily: "'Adyen', Helvetica, Arial, sans-serif" }}
     >
+      <div className="w-full max-w-md min-h-screen bg-white sm:border-x sm:border-gray-200 flex flex-col">
       {isDemoStore && (
-        <div className="w-full bg-[#001222] text-white border-b border-emerald-500/30 px-3 py-2 text-xs sm:text-sm">
-          <div className="container mx-auto max-w-6xl flex flex-wrap items-center justify-between gap-2">
+        <div className="w-full bg-[#001222] text-white border-b border-emerald-500/30 px-3 py-2 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">
               <span className="inline-flex items-center rounded-full bg-[#00d16a]/15 border border-[#00d16a]/40 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-[#00d16a] shrink-0">
                 Modo Demonstração
@@ -1545,7 +1546,7 @@ export default function MenuPage() {
         {/* Barra Superior de Mesa quando acessado via QR Code */}
         {urlMesa && (
           <div className="w-full py-1.5 px-3 sm:px-4 bg-[#044e3a] text-white">
-            <div className="container mx-auto max-w-6xl flex items-center justify-between gap-2 text-xs font-semibold">
+            <div className="w-full flex items-center justify-between gap-2 text-xs font-semibold">
               <span className="flex items-center gap-1.5 font-bold">
                 <Utensils className="w-3.5 h-3.5 text-emerald-300 shrink-0" />
                 <span>Mesa {urlMesa}</span>
@@ -1575,7 +1576,7 @@ export default function MenuPage() {
               ? 'bg-[#044e3a] text-white' 
               : 'bg-[#991b1b] text-white'
           }`}>
-            <div className="container mx-auto max-w-6xl flex items-center justify-center md:justify-between text-[11px] sm:text-xs font-semibold gap-2">
+            <div className="w-full flex items-center justify-center text-[11px] font-semibold gap-2">
               <div className="flex items-center gap-2 overflow-hidden text-ellipsis whitespace-nowrap min-w-0">
                 {storeIsOpen ? (
                   <span className="flex items-center gap-1.5 font-bold shrink-0">
@@ -1602,7 +1603,7 @@ export default function MenuPage() {
         )}
 
         {/* Barra Principal da Loja com base reta */}
-        <div className="container mx-auto px-4 sm:px-6 py-2.5 max-w-6xl">
+        <div className="w-full px-3.5 py-2.5">
             <div className="flex items-center justify-between">
               {/* Avatar Circular e Nome da Loja Centralizado Verticalmente */}
               <div className="flex items-center gap-3">
@@ -1674,7 +1675,7 @@ export default function MenuPage() {
 
       {/* Banner de Salão quando loja é mesa-only mas cliente abriu sem QR Code da mesa */}
       {!isVisualOnly && isTableOnly && !urlMesa && (
-        <div className="mt-3 container mx-auto px-4 max-w-6xl">
+        <div className="mt-3 w-full px-3.5">
           <div className="bg-stone-100 border border-stone-200 text-stone-900 rounded-2xl p-3.5 flex items-center justify-between shadow-xs">
             <div className="flex items-center gap-2.5">
               <div className="w-9 h-9 rounded-xl bg-stone-200/80 flex items-center justify-center shrink-0">
@@ -1692,9 +1693,9 @@ export default function MenuPage() {
         </div>
       )}
 
-      {/* Card "Meus Pedidos" Ativo (Inspirado em app moderno / Foto 1) */}
+      {/* Card "Meus Pedidos" Ativo */}
       {!isVisualOnly && !urlMesa && activeGuestOrder && activeGuestOrder.order_type !== 'dine_in' && !activeGuestOrder.table_number && (
-        <div className="my-3 sm:my-3.5 container mx-auto px-4 max-w-6xl">
+        <div className="my-3 w-full px-3.5">
           <Link to={`${createPageUrl("MyOrders")}?id=${activeGuestOrder.id}`} className="block group">
             <motion.div 
               initial={{ opacity: 0, y: -8 }} 
@@ -1736,15 +1737,15 @@ export default function MenuPage() {
         </div>
       )}
 
-      {/* Camada Branca Sobreposta com Cantos Superiores Arredondados */}
+      {/* Camada Branca Sobreposta */}
       <div 
-        className={`w-full bg-white relative z-10 transition-all ${
+        className={`w-full bg-white relative z-10 transition-all flex-1 ${
           hasBanners 
-            ? "-mt-2.5 sm:-mt-3 rounded-t-[24px] sm:rounded-t-[28px]" 
+            ? "-mt-2 rounded-t-[8px]" 
             : ""
         }`}
       >
-        <main className="container mx-auto px-4 sm:px-6 pt-5 pb-36 max-w-6xl space-y-5">
+        <main className="w-full px-3.5 pt-4 pb-28 space-y-4">
           {/* Barra de Categorias em Pílulas */}
           <div 
             id="menu-categories-row" 
@@ -1985,7 +1986,7 @@ export default function MenuPage() {
             </div>
 
             {/* Componente Grande Card Branco Englobando os Produtos */}
-            <div className="bg-white rounded-2xl sm:rounded-3xl border border-[#E5EAE7] shadow-xs overflow-hidden divide-y divide-[#E5EAE7]">
+            <div className="bg-white rounded-[4px] border border-gray-200 overflow-hidden divide-y divide-gray-200">
               <AnimatePresence>
                 {section.products.map((product, idx) => {
                   const matchedCat = findMatchingCategory(product, categories);
@@ -2058,8 +2059,8 @@ export default function MenuPage() {
     </div>
 
       {/* Rodapé Institucional Clean */}
-      <footer className="bg-white border-t border-[#E5EAE7] py-10 px-4">
-        <div className="container mx-auto max-w-6xl grid grid-cols-1 md:grid-cols-12 gap-8 items-start">
+      <footer className="bg-white border-t border-gray-200 py-8 px-4">
+        <div className="w-full grid grid-cols-1 gap-6 items-start">
           <div className="md:col-span-4 space-y-3">
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 flex-shrink-0 flex items-center justify-center">
@@ -2129,7 +2130,7 @@ export default function MenuPage() {
           </div>
         </div>
 
-        <div className="container mx-auto max-w-6xl pt-8 mt-8 border-t border-stone-200 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-stone-500">
+        <div className="w-full pt-6 mt-6 border-t border-stone-200 flex flex-col items-center justify-between gap-2 text-xs text-stone-500">
           <p>© {new Date().getFullYear()} {settings?.restaurant_name || resolvedInitialStoreName}. Todos os direitos reservados.</p>
           <div className="flex items-center gap-3 text-[11px] text-stone-400">
             <a href="/termos" target="_blank" rel="noopener noreferrer" className="hover:text-stone-700 transition-colors">
@@ -2332,6 +2333,7 @@ export default function MenuPage() {
           />
         );
       })()}
+      </div>
     </div>
   );
 }
