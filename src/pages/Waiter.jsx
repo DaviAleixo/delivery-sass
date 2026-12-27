@@ -992,11 +992,11 @@ export default function WaiterPage() {
 
   return (
     <div
-      className="min-h-screen bg-[#F7F9F8] flex flex-col pb-24"
+      className="min-h-screen bg-[#F4F5F7] flex flex-col pb-24"
       style={{ fontFamily: "'Adyen', Helvetica, Arial, sans-serif" }}
     >
       {/* Header Padronizado PedeMuleke */}
-      <header className="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-stone-200/90 px-4 py-3 flex items-center justify-between gap-2 shadow-2xs">
+      <header className="sticky top-0 z-30 bg-white border-b border-gray-200 px-4 py-2.5 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2.5 min-w-0">
           {viewMode !== "tables" ? (
             <button
@@ -1005,17 +1005,19 @@ export default function WaiterPage() {
                 if (viewMode === "catalog") setViewMode("table_detail");
                 else setViewMode("tables");
               }}
-              className="w-9 h-9 rounded-xl bg-stone-100 hover:bg-stone-200 flex items-center justify-center shrink-0 cursor-pointer transition-colors"
+              className="w-9 h-9 rounded-lg bg-gray-100 hover:bg-gray-200 border border-gray-200 flex items-center justify-center shrink-0 cursor-pointer transition-colors"
             >
-              <ArrowLeft className="w-4 h-4 text-stone-700" />
+              <ArrowLeft className="w-4 h-4 text-gray-700" />
             </button>
           ) : (
-            <div className="w-9 h-9 rounded-xl bg-[#047857] text-white flex items-center justify-center shrink-0 shadow-xs">
-              <UtensilsCrossed className="w-4 h-4" />
-            </div>
+            <img
+              src="/imgs/mascote.png"
+              alt="PedeMuleke"
+              className="w-9 h-9 rounded-lg object-contain bg-gray-50 border border-gray-200 p-0.5 shrink-0"
+            />
           )}
           <div className="min-w-0">
-            <h1 className="text-sm font-extrabold text-stone-900 truncate leading-tight">
+            <h1 className="text-sm font-bold text-gray-900 truncate leading-tight">
               {viewMode === "tables"
                 ? storeName
                 : viewMode === "table_detail" && selectedTable
@@ -1028,11 +1030,10 @@ export default function WaiterPage() {
               <span
                 className={cn(
                   "w-2 h-2 rounded-full shrink-0",
-                  realtimeConnected ? "bg-emerald-500 animate-pulse" : "bg-amber-400"
+                  realtimeConnected ? "bg-emerald-500" : "bg-amber-400"
                 )}
                 title={realtimeConnected ? "Conectado em tempo real" : "Sincronizando..."}
               />
-              <UserCheck className="w-3 h-3 shrink-0" />
               <span>Garçom: {waiterName}</span>
             </p>
           </div>
@@ -1045,7 +1046,7 @@ export default function WaiterPage() {
               setIsRefreshing(true);
               loadAllData(true);
             }}
-            className="w-9 h-9 rounded-xl border border-stone-200 bg-white flex items-center justify-center text-stone-600 hover:bg-stone-50 cursor-pointer"
+            className="w-9 h-9 rounded-lg border border-gray-200 bg-white flex items-center justify-center text-gray-600 hover:bg-gray-50 cursor-pointer"
             title="Atualizar"
           >
             <RefreshCw className={cn("w-4 h-4", isRefreshing && "animate-spin")} />
@@ -1053,7 +1054,7 @@ export default function WaiterPage() {
           <button
             type="button"
             onClick={handleLogout}
-            className="w-9 h-9 rounded-xl border border-stone-200 bg-white flex items-center justify-center text-rose-600 hover:bg-rose-50 cursor-pointer"
+            className="w-9 h-9 rounded-lg border border-gray-200 bg-white flex items-center justify-center text-rose-600 hover:bg-rose-50 cursor-pointer"
             title="Sair"
           >
             <LogOut className="w-4 h-4" />
@@ -1063,18 +1064,18 @@ export default function WaiterPage() {
 
       {/* VIEW 1: MAPA DE MESAS */}
       {viewMode === "tables" && (
-        <main className="p-4 space-y-4 max-w-3xl mx-auto w-full">
+        <main className="p-4 space-y-3 max-w-3xl mx-auto w-full">
           <div className="relative">
-            <Search className="w-4 h-4 text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+            <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
             <Input
               value={tableSearch}
               onChange={(e) => setTableSearch(e.target.value)}
               placeholder="Buscar mesa, setor ou cliente..."
-              className="pl-10 h-11 rounded-2xl bg-white border-stone-200 text-sm shadow-2xs"
+              className="pl-9 h-10 rounded-lg bg-white border-gray-200 text-sm"
             />
           </div>
 
-          <div className="flex items-center gap-2 overflow-x-auto pb-0.5 scrollbar-hide">
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 scrollbar-hide">
             {[
               { id: "all", label: `Todas (${enrichedTables.length})` },
               { id: "available", label: `Livres (${availableCount})` },
@@ -1086,10 +1087,10 @@ export default function WaiterPage() {
                 type="button"
                 onClick={() => setFilterStatus(tab.id)}
                 className={cn(
-                  "px-3.5 h-9 rounded-xl text-xs font-bold whitespace-nowrap transition-colors border cursor-pointer",
+                  "px-3 h-8 rounded-md text-xs font-bold whitespace-nowrap transition-colors border cursor-pointer",
                   filterStatus === tab.id
-                    ? "bg-[#047857] text-white border-[#047857] shadow-xs"
-                    : "bg-white text-stone-600 border-stone-200 hover:bg-stone-50"
+                    ? "bg-[#047857] text-white border-[#047857]"
+                    : "bg-white text-gray-600 border-gray-200 hover:bg-gray-50"
                 )}
               >
                 {tab.label}
@@ -1098,88 +1099,88 @@ export default function WaiterPage() {
           </div>
 
           {isLoading ? (
-            <div className="py-16 text-center text-sm text-stone-500">Carregando mesas...</div>
+            <div className="py-16 text-center text-sm text-gray-500">Carregando mesas...</div>
           ) : filteredTables.length === 0 ? (
-            <div className="py-16 text-center text-sm text-stone-500">
+            <div className="py-16 text-center text-sm text-gray-500">
               Nenhuma mesa encontrada.
             </div>
           ) : (
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
               {filteredTables.map((tbl) => (
                 <button
                   key={tbl.id}
                   type="button"
                   onClick={() => handleTableClick(tbl)}
                   className={cn(
-                    "p-3.5 rounded-2xl border text-left transition-all active:scale-[0.98] cursor-pointer flex flex-col justify-between min-h-[126px] shadow-2xs",
+                    "p-3 rounded-lg border border-l-4 text-left transition-colors active:bg-gray-50 cursor-pointer flex flex-col justify-between min-h-[112px] bg-white",
                     tbl.isBillRequested
-                      ? "bg-purple-50/90 border-purple-300 hover:border-purple-400"
+                      ? "border-gray-200 border-l-purple-600"
                       : tbl.isOccupied
-                      ? "bg-amber-50/85 border-amber-300 hover:border-amber-400"
-                      : "bg-white border-emerald-200 hover:border-[#047857]"
+                      ? "border-gray-200 border-l-amber-500"
+                      : "border-gray-200 border-l-[#047857]"
                   )}
                 >
                   <div className="flex items-start justify-between gap-1.5">
                     <div>
-                      <span className="text-[10px] uppercase tracking-wider font-bold text-stone-400 block">
+                      <span className="text-[10px] uppercase tracking-wider font-semibold text-gray-400 block">
                         {tbl.label || "Salão"}
                       </span>
-                      <span className="text-lg font-black text-stone-900 leading-tight">
+                      <span className="text-base font-extrabold text-gray-900 leading-tight">
                         Mesa {tbl.table_number}
                       </span>
                     </div>
                     <Badge
                       className={cn(
-                        "text-[10px] font-bold px-2 py-0.5 border-0 shrink-0",
+                        "text-[10px] font-bold px-1.5 py-0.5 rounded border-0 shrink-0",
                         tbl.isBillRequested
-                          ? "bg-purple-200 text-purple-900"
+                          ? "bg-purple-100 text-purple-800"
                           : tbl.isOccupied
-                          ? "bg-amber-200/80 text-amber-900"
-                          : "bg-emerald-100 text-[#047857]"
+                          ? "bg-amber-100 text-amber-800"
+                          : "bg-emerald-50 text-[#047857]"
                       )}
                     >
                       {tbl.isBillRequested ? "Conta" : tbl.isOccupied ? "Ocupada" : "Livre"}
                     </Badge>
                   </div>
 
-                  <div className="mt-3 space-y-0.5">
+                  <div className="mt-2.5 space-y-0.5">
                     {tbl.isOccupied ? (
                       <>
-                        <div className="flex items-center justify-between text-[11px] text-stone-600">
-                          <span className="font-semibold truncate">
+                        <div className="flex items-center justify-between text-[11px] text-gray-600">
+                          <span className="font-medium truncate">
                             {tbl.activeSession?.customer_name || "Comanda aberta"}
                           </span>
                           {tbl.activeSession?.opened_at && (
-                            <span className="flex items-center gap-0.5 text-stone-500 shrink-0">
+                            <span className="flex items-center gap-0.5 text-gray-400 shrink-0">
                               <Clock className="w-3 h-3" />
                               {formatElapsed(tbl.activeSession.opened_at)}
                             </span>
                           )}
                         </div>
                         <div className="flex items-center justify-between gap-1 pt-0.5">
-                          <p className="text-base font-black text-stone-950 tabular-nums">
+                          <p className="text-sm font-black text-gray-950 tabular-nums">
                             R$ {formatMoney(tbl.totalWithFee)}
                           </p>
                           {tbl.hasReadyOrder ? (
-                            <span className="text-[10px] font-extrabold px-1.5 py-0.5 rounded-md bg-emerald-600 text-white animate-pulse">
-                              Pronto!
+                            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-600 text-white">
+                              Pronto
                             </span>
                           ) : tbl.idleMinutes >= 15 ? (
                             <span
                               className={cn(
-                                "text-[10px] font-bold px-1.5 py-0.5 rounded-md",
+                                "text-[10px] font-semibold px-1.5 py-0.5 rounded",
                                 tbl.idleMinutes >= 30
-                                  ? "bg-rose-100 text-rose-700"
-                                  : "bg-amber-200/80 text-amber-900"
+                                  ? "bg-rose-50 text-rose-700"
+                                  : "bg-amber-50 text-amber-800"
                               )}
                             >
-                              Ociosa {formatDurationMinutes(tbl.idleMinutes)}
+                              {formatDurationMinutes(tbl.idleMinutes)}
                             </span>
                           ) : null}
                         </div>
                       </>
                     ) : (
-                      <p className="text-xs font-bold text-[#047857] flex items-center gap-1">
+                      <p className="text-xs font-semibold text-[#047857] flex items-center gap-1">
                         <Plus className="w-3.5 h-3.5" /> Abrir mesa
                       </p>
                     )}
@@ -1193,24 +1194,24 @@ export default function WaiterPage() {
 
       {/* VIEW 2: DETALHE DA MESA (Todas as ações do Salão) */}
       {viewMode === "table_detail" && selectedTable && (
-        <main className="p-4 space-y-4 max-w-3xl mx-auto w-full">
+        <main className="p-4 space-y-3 max-w-3xl mx-auto w-full">
           {/* Card Resumo + Ação Principal */}
-          <div className="bg-white rounded-2xl border border-stone-200 p-4 space-y-3.5 shadow-2xs">
+          <div className="bg-white rounded-lg border border-gray-200 p-4 space-y-3">
             <div className="flex items-center justify-between gap-3">
               <div className="min-w-0">
                 <div className="flex items-center gap-2 flex-wrap">
-                  <span className="text-xs font-semibold text-stone-500 whitespace-nowrap">Total da Mesa</span>
+                  <span className="text-xs font-semibold text-gray-500 whitespace-nowrap">Total da Mesa</span>
                   {selectedTable.isBillRequested && (
-                    <Badge className="bg-purple-100 text-purple-800 border-0 text-[10px] font-bold whitespace-nowrap">
+                    <Badge className="bg-purple-100 text-purple-800 border-0 rounded text-[10px] font-bold whitespace-nowrap">
                       Conta Solicitada
                     </Badge>
                   )}
                 </div>
-                <p className="text-2xl font-black text-stone-950 tabular-nums">
+                <p className="text-2xl font-black text-gray-950 tabular-nums">
                   R$ {formatMoney(selectedTable.totalWithFee)}
                 </p>
                 {selectedTable.includeServiceFee && (
-                  <p className="text-[11px] text-stone-500">
+                  <p className="text-[11px] text-gray-500">
                     Subtotal R$ {formatMoney(selectedTable.subtotal)} + {serviceFeeRate}% (R${" "}
                     {formatMoney(selectedTable.serviceFeeAmount)})
                   </p>
@@ -1222,29 +1223,29 @@ export default function WaiterPage() {
                   setCart([]);
                   setViewMode("catalog");
                 }}
-                className="h-11 px-4 rounded-xl bg-[#047857] hover:bg-[#036348] text-white font-bold text-sm cursor-pointer shadow-xs shrink-0"
+                className="h-10 px-4 rounded-lg bg-[#047857] hover:bg-[#036348] text-white font-bold text-xs cursor-pointer shrink-0"
               >
-                <Plus className="w-4 h-4 mr-1.5" />
+                <Plus className="w-4 h-4 mr-1" />
                 Lançar Itens
               </Button>
             </div>
 
             {/* Ações rápidas do Salão */}
-            <div className="grid grid-cols-3 gap-2 pt-2 border-t border-stone-100">
+            <div className="grid grid-cols-3 gap-2 pt-2 border-t border-gray-100">
               <button
                 type="button"
                 onClick={() => setIsTransferOpen(true)}
-                className="flex flex-col items-center justify-center gap-1 py-2.5 px-2 rounded-xl border border-stone-200 bg-stone-50/70 hover:bg-stone-100 text-[11px] font-bold text-stone-700 cursor-pointer"
+                className="flex flex-col items-center justify-center gap-1 py-2 px-2 rounded-lg border border-gray-200 bg-gray-50 hover:bg-gray-100 text-[11px] font-bold text-gray-700 cursor-pointer"
               >
-                <ArrowRightLeft className="w-4 h-4 text-stone-600" />
+                <ArrowRightLeft className="w-4 h-4 text-gray-600" />
                 <span>Trocar Mesa</span>
               </button>
               <button
                 type="button"
                 onClick={() => setIsPreBillOpen(true)}
-                className="flex flex-col items-center justify-center gap-1 py-2.5 px-2 rounded-xl border border-stone-200 bg-stone-50/70 hover:bg-stone-100 text-[11px] font-bold text-stone-700 cursor-pointer"
+                className="flex flex-col items-center justify-center gap-1 py-2 px-2 rounded-lg border border-gray-200 bg-gray-50 hover:bg-gray-100 text-[11px] font-bold text-gray-700 cursor-pointer"
               >
-                <Printer className="w-4 h-4 text-stone-600" />
+                <Printer className="w-4 h-4 text-gray-600" />
                 <span>Pré-Conta</span>
               </button>
               <button
@@ -1253,7 +1254,7 @@ export default function WaiterPage() {
                   setCloseDiscount("");
                   setIsCloseTableOpen(true);
                 }}
-                className="flex flex-col items-center justify-center gap-1 py-2.5 px-2 rounded-xl border border-emerald-200 bg-emerald-50 text-[11px] font-bold text-[#047857] hover:bg-emerald-100 cursor-pointer"
+                className="flex flex-col items-center justify-center gap-1 py-2 px-2 rounded-lg border border-emerald-200 bg-emerald-50 text-[11px] font-bold text-[#047857] hover:bg-emerald-100 cursor-pointer"
               >
                 <CheckCircle2 className="w-4 h-4" />
                 <span>Fechar Mesa</span>
@@ -1262,8 +1263,8 @@ export default function WaiterPage() {
 
             {/* Taxa de Serviço 10% (somente quando habilitada nas configurações da loja) */}
             {isServiceFeeEnabled && (
-              <div className="flex items-center justify-between p-2.5 rounded-xl bg-stone-50 border border-stone-200/80">
-                <div className="flex items-center gap-2 text-xs font-bold text-stone-700">
+              <div className="flex items-center justify-between p-2.5 rounded-lg bg-gray-50 border border-gray-200">
+                <div className="flex items-center gap-2 text-xs font-bold text-gray-700">
                   <Percent className="w-4 h-4 text-[#047857]" />
                   <span>Incluir {serviceFeeRate}% do Garçom</span>
                 </div>
@@ -1271,10 +1272,10 @@ export default function WaiterPage() {
                   type="button"
                   onClick={handleToggleServiceFee}
                   className={cn(
-                    "px-3 py-1 rounded-lg text-[11px] font-bold cursor-pointer transition-colors",
+                    "px-3 py-1 rounded-md text-[11px] font-bold cursor-pointer transition-colors",
                     selectedTable.includeServiceFee
                       ? "bg-[#047857] text-white"
-                      : "bg-white border border-stone-300 text-stone-600"
+                      : "bg-white border border-gray-300 text-gray-600"
                   )}
                 >
                   {selectedTable.includeServiceFee ? "Ativo" : "Dispensado"}
@@ -1284,9 +1285,9 @@ export default function WaiterPage() {
           </div>
 
           {/* Comandas / Pessoas na Mesa */}
-          <div className="bg-white rounded-2xl border border-stone-200 p-4 space-y-2.5 shadow-2xs">
+          <div className="bg-white rounded-lg border border-gray-200 p-4 space-y-2.5">
             <div className="flex items-center justify-between">
-              <h2 className="text-xs font-bold uppercase tracking-wider text-stone-500 flex items-center gap-1.5">
+              <h2 className="text-xs font-bold uppercase tracking-wider text-gray-500 flex items-center gap-1.5">
                 <Users className="w-3.5 h-3.5" />
                 Comandas na Mesa ({selectedTable.comandasList.length})
               </h2>
@@ -1302,7 +1303,7 @@ export default function WaiterPage() {
               </button>
             </div>
 
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap gap-1.5">
               {selectedTable.comandasList.map((cName) => {
                 const isSelected = selectedComandaName === cName;
                 const personInfo = selectedTable.byPerson.find(
@@ -1314,16 +1315,16 @@ export default function WaiterPage() {
                     type="button"
                     onClick={() => setSelectedComandaName(cName)}
                     className={cn(
-                      "px-3 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer flex items-center gap-1.5",
+                      "px-2.5 py-1.5 rounded-md text-xs font-bold border transition-all cursor-pointer flex items-center gap-1.5",
                       isSelected
                         ? "bg-[#047857] text-white border-[#047857]"
-                        : "bg-stone-50 text-stone-700 border-stone-200 hover:bg-stone-100"
+                        : "bg-gray-50 text-gray-700 border-gray-200 hover:bg-gray-100"
                     )}
                   >
                     {isSelected && <CheckCircle2 className="w-3.5 h-3.5" />}
                     <span>{cName}</span>
                     {personInfo && (
-                      <span className={cn("tabular-nums", isSelected ? "text-emerald-100" : "text-stone-500")}>
+                      <span className={cn("tabular-nums", isSelected ? "text-emerald-100" : "text-gray-500")}>
                         • R$ {formatMoney(personInfo.total)}
                       </span>
                     )}
@@ -1333,45 +1334,13 @@ export default function WaiterPage() {
             </div>
           </div>
 
-          {/* Divisão rápida por pessoas */}
-          {selectedTable.totalWithFee > 0 && (
-            <div className="bg-white rounded-2xl border border-stone-200 p-4 flex items-center justify-between gap-3 shadow-2xs">
-              <div>
-                <p className="text-xs font-bold text-stone-700">Dividir conta igualitária</p>
-                <p className="text-xs text-stone-500">
-                  Por pessoa:{" "}
-                  <strong className="text-stone-950 tabular-nums">
-                    R$ {formatMoney(selectedTable.totalWithFee / Math.max(1, splitPeople))}
-                  </strong>
-                </p>
-              </div>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setSplitPeople((p) => Math.max(1, p - 1))}
-                  className="w-8 h-8 rounded-lg bg-stone-100 flex items-center justify-center font-bold cursor-pointer"
-                >
-                  -
-                </button>
-                <span className="w-6 text-center text-sm font-black tabular-nums">{splitPeople}</span>
-                <button
-                  type="button"
-                  onClick={() => setSplitPeople((p) => Math.min(30, p + 1))}
-                  className="w-8 h-8 rounded-lg bg-stone-100 flex items-center justify-center font-bold cursor-pointer"
-                >
-                  +
-                </button>
-              </div>
-            </div>
-          )}
-
           {/* Lista de Pedidos Lançados */}
-          <div className="space-y-2.5">
-            <h2 className="text-xs font-bold uppercase tracking-wider text-stone-500 px-1">
+          <div className="space-y-2">
+            <h2 className="text-xs font-bold uppercase tracking-wider text-gray-500 px-0.5">
               Pedidos lançados ({selectedTable.tableOrders.length})
             </h2>
             {selectedTable.tableOrders.length === 0 ? (
-              <div className="bg-white rounded-2xl border border-stone-200 p-6 text-center text-sm text-stone-500">
+              <div className="bg-white rounded-lg border border-gray-200 p-6 text-center text-sm text-gray-500">
                 Nenhum item lançado nesta mesa ainda.
               </div>
             ) : (
@@ -1380,37 +1349,37 @@ export default function WaiterPage() {
                   pendente: { label: "Pendente", cls: "bg-amber-100 text-amber-800" },
                   confirmado: { label: "Confirmado", cls: "bg-sky-100 text-sky-800" },
                   preparando: { label: "Preparando", cls: "bg-indigo-100 text-indigo-800" },
-                  pronto: { label: "Pronto!", cls: "bg-emerald-600 text-white" },
-                  entregue: { label: "Entregue", cls: "bg-stone-100 text-stone-600" },
+                  pronto: { label: "Pronto", cls: "bg-emerald-600 text-white" },
+                  entregue: { label: "Entregue", cls: "bg-gray-100 text-gray-600" },
                 };
                 const stMeta = statusBadgeMap[ord.status] || {
                   label: ord.status || "Lançado",
-                  cls: "bg-stone-100 text-stone-700",
+                  cls: "bg-gray-100 text-gray-700",
                 };
                 return (
                 <div
                   key={ord.id}
-                  className="bg-white rounded-2xl border border-stone-200 p-3.5 space-y-2 shadow-2xs"
+                  className="bg-white rounded-lg border border-gray-200 p-3 space-y-1.5"
                 >
                   <div className="flex items-center justify-between gap-2 text-xs">
-                    <div className="flex items-center gap-1.5 font-bold text-stone-800 flex-wrap">
+                    <div className="flex items-center gap-1.5 font-bold text-gray-800 flex-wrap">
                       <span>{ord.customer_name || "Comanda"}</span>
-                      <Badge className={cn("border-0 text-[10px] font-bold", stMeta.cls)}>
+                      <Badge className={cn("border-0 rounded text-[10px] font-bold", stMeta.cls)}>
                         {stMeta.label}
                       </Badge>
                       {ord.waiter_name && (
-                        <Badge className="bg-emerald-50 text-[#047857] border border-emerald-200 text-[10px]">
+                        <Badge className="bg-emerald-50 text-[#047857] border border-emerald-200 rounded text-[10px]">
                           Garçom: {ord.waiter_name}
                         </Badge>
                       )}
                     </div>
-                    <span className="font-black text-stone-900 tabular-nums">
+                    <span className="font-black text-gray-900 tabular-nums">
                       R$ {formatMoney(ord.total_amount ?? ord.total ?? 0)}
                     </span>
                   </div>
-                  <div className="space-y-1">
+                  <div className="space-y-0.5">
                     {(Array.isArray(ord.items) ? ord.items : []).map((it, idx) => (
-                      <div key={idx} className="text-xs text-stone-600 flex justify-between gap-2">
+                      <div key={idx} className="text-xs text-gray-600 flex justify-between gap-2">
                         <span>
                           <strong>{it.quantity || 1}x</strong> {it.product_name || it.name}
                           {it.notes ? ` (${it.notes})` : ""}
@@ -1429,32 +1398,32 @@ export default function WaiterPage() {
       {/* VIEW 3: CATÁLOGO RÁPIDO MOBILE */}
       {viewMode === "catalog" && selectedTable && (
         <main className="p-4 space-y-3 max-w-3xl mx-auto w-full">
-          <div className="bg-emerald-50 border border-emerald-200 rounded-2xl px-3.5 py-2.5 flex items-center justify-between text-xs">
+          <div className="bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-2 flex items-center justify-between text-xs">
             <span className="font-semibold text-emerald-950">
-              Comanda ativa: <strong>{selectedComandaName || "Comanda 01"}</strong>
+              Comanda: <strong>{selectedComandaName || "Comanda 01"}</strong>
             </span>
             <span className="text-[#047857] font-bold">Garçom: {waiterName}</span>
           </div>
 
           <div className="relative">
-            <Search className="w-4 h-4 text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+            <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
             <Input
               value={productSearch}
               onChange={(e) => setProductSearch(e.target.value)}
               placeholder="Buscar produto..."
-              className="pl-10 h-11 rounded-2xl bg-white border-stone-200 text-sm"
+              className="pl-9 h-10 rounded-lg bg-white border-gray-200 text-sm"
             />
           </div>
 
-          <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-hide">
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-hide">
             <button
               type="button"
               onClick={() => setSelectedCatId("all")}
               className={cn(
-                "px-3.5 h-8 rounded-full text-xs font-bold whitespace-nowrap border cursor-pointer",
+                "px-3 h-8 rounded-md text-xs font-bold whitespace-nowrap border cursor-pointer",
                 selectedCatId === "all"
-                  ? "bg-stone-900 text-white border-stone-900"
-                  : "bg-white text-stone-600 border-stone-200"
+                  ? "bg-gray-900 text-white border-gray-900"
+                  : "bg-white text-gray-600 border-gray-200"
               )}
             >
               Todos
@@ -1465,10 +1434,10 @@ export default function WaiterPage() {
                 type="button"
                 onClick={() => setSelectedCatId(cat.id)}
                 className={cn(
-                  "px-3.5 h-8 rounded-full text-xs font-bold whitespace-nowrap border cursor-pointer",
+                  "px-3 h-8 rounded-md text-xs font-bold whitespace-nowrap border cursor-pointer",
                   selectedCatId === cat.id
-                    ? "bg-stone-900 text-white border-stone-900"
-                    : "bg-white text-stone-600 border-stone-200"
+                    ? "bg-gray-900 text-white border-gray-900"
+                    : "bg-white text-gray-600 border-gray-200"
                 )}
               >
                 {cat.name}
@@ -1476,21 +1445,21 @@ export default function WaiterPage() {
             ))}
           </div>
 
-          <div className="space-y-2.5">
+          <div className="space-y-2">
             {filteredProducts.map((prod) => {
               const inCart = cart.find((c) => c.id === prod.id);
               return (
                 <div
                   key={prod.id}
                   className={cn(
-                    "rounded-2xl border p-3 flex flex-col gap-2.5 shadow-2xs transition-all",
+                    "rounded-lg border p-2.5 flex flex-col gap-2 transition-all",
                     inCart
-                      ? "bg-emerald-50/40 border-[#047857] ring-1 ring-[#047857]/15"
-                      : "bg-white border-stone-200 hover:border-stone-300"
+                      ? "bg-emerald-50/40 border-[#047857]"
+                      : "bg-white border-gray-200 hover:border-gray-300"
                   )}
                 >
                   <div className="flex items-center justify-between gap-3">
-                    <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl overflow-hidden bg-stone-100 border border-stone-200/70 shrink-0 flex items-center justify-center relative">
+                    <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-md overflow-hidden bg-gray-100 border border-gray-200 shrink-0 flex items-center justify-center relative">
                       {prod.image_url ? (
                         <img
                           src={prod.image_url}
@@ -1499,25 +1468,25 @@ export default function WaiterPage() {
                           className="w-full h-full object-cover"
                         />
                       ) : (
-                        <UtensilsCrossed className="w-6 h-6 text-stone-300" />
+                        <UtensilsCrossed className="w-5 h-5 text-gray-300" />
                       )}
                       {inCart && (
-                        <span className="absolute top-1 left-1 min-w-[20px] h-5 px-1.5 rounded-full bg-[#047857] text-white text-[10px] font-black flex items-center justify-center shadow-xs">
+                        <span className="absolute top-0.5 left-0.5 min-w-[18px] h-4 px-1 rounded bg-[#047857] text-white text-[10px] font-black flex items-center justify-center">
                           {inCart.qty}
                         </span>
                       )}
                     </div>
 
                     <div className="min-w-0 flex-1 space-y-0.5">
-                      <p className="text-sm font-extrabold text-stone-900 line-clamp-1">
+                      <p className="text-sm font-bold text-gray-900 line-clamp-1">
                         {prod.name}
                       </p>
                       {prod.description && (
-                        <p className="text-[11px] text-stone-500 line-clamp-1">
+                        <p className="text-[11px] text-gray-500 line-clamp-1">
                           {prod.description}
                         </p>
                       )}
-                      <p className="text-sm font-black text-[#047857] tabular-nums pt-0.5">
+                      <p className="text-sm font-black text-[#047857] tabular-nums">
                         R$ {formatMoney(prod.price)}
                       </p>
                     </div>
@@ -1527,17 +1496,17 @@ export default function WaiterPage() {
                         <button
                           type="button"
                           onClick={() => updateCartQty(prod.id, -1)}
-                          className="w-9 h-9 rounded-xl bg-white border border-stone-200 hover:bg-stone-100 flex items-center justify-center cursor-pointer shadow-2xs"
+                          className="w-8 h-8 rounded-md bg-white border border-gray-200 hover:bg-gray-100 flex items-center justify-center cursor-pointer"
                         >
-                          <Minus className="w-4 h-4 text-stone-700" />
+                          <Minus className="w-4 h-4 text-gray-700" />
                         </button>
-                        <span className="w-6 text-center text-sm font-black tabular-nums text-stone-900">
+                        <span className="w-5 text-center text-sm font-black tabular-nums text-gray-900">
                           {inCart.qty}
                         </span>
                         <button
                           type="button"
                           onClick={() => updateCartQty(prod.id, 1)}
-                          className="w-9 h-9 rounded-xl bg-[#047857] hover:bg-[#036348] text-white flex items-center justify-center cursor-pointer shadow-xs"
+                          className="w-8 h-8 rounded-md bg-[#047857] hover:bg-[#036348] text-white flex items-center justify-center cursor-pointer"
                         >
                           <Plus className="w-4 h-4" />
                         </button>
@@ -1547,9 +1516,9 @@ export default function WaiterPage() {
                         type="button"
                         size="sm"
                         onClick={() => addProductToCart(prod)}
-                        className="h-9 px-3.5 rounded-xl bg-[#047857] hover:bg-[#036348] text-white font-bold text-xs cursor-pointer shrink-0 shadow-xs"
+                        className="h-8 px-3 rounded-md bg-[#047857] hover:bg-[#036348] text-white font-bold text-xs cursor-pointer shrink-0"
                       >
-                        <Plus className="w-4 h-4 mr-1" /> Adicionar
+                        <Plus className="w-3.5 h-3.5 mr-1" /> Adicionar
                       </Button>
                     )}
                   </div>
@@ -1559,7 +1528,7 @@ export default function WaiterPage() {
                       value={inCart.notes || ""}
                       onChange={(e) => updateCartNotes(prod.id, e.target.value)}
                       placeholder="Observação (ex: sem cebola, bem passado)..."
-                      className="h-8 text-xs rounded-lg bg-stone-50 border-stone-200"
+                      className="h-8 text-xs rounded-md bg-gray-50 border-gray-200"
                     />
                   )}
                 </div>
@@ -1571,13 +1540,13 @@ export default function WaiterPage() {
 
       {/* Barra fixa inferior para enviar pedido */}
       {viewMode === "catalog" && cartCount > 0 && (
-        <div className="fixed bottom-0 inset-x-0 z-40 bg-white border-t border-stone-200 p-3 shadow-lg">
+        <div className="fixed bottom-0 inset-x-0 z-40 bg-white border-t border-gray-200 p-3 shadow-md">
           <div className="max-w-3xl mx-auto flex items-center justify-between gap-3">
             <div>
-              <p className="text-[11px] font-semibold text-stone-500">
+              <p className="text-[11px] font-semibold text-gray-500">
                 {cartCount} {cartCount === 1 ? "item" : "itens"} • Mesa {selectedTable?.table_number}
               </p>
-              <p className="text-base font-black text-stone-950 tabular-nums">
+              <p className="text-base font-black text-gray-950 tabular-nums">
                 R$ {formatMoney(cartTotal)}
               </p>
             </div>
@@ -1585,7 +1554,7 @@ export default function WaiterPage() {
               type="button"
               onClick={handleSendOrder}
               disabled={isSubmitting}
-              className="h-11 px-5 rounded-xl bg-[#047857] hover:bg-[#036348] text-white font-bold text-sm cursor-pointer shadow-sm"
+              className="h-10 px-5 rounded-lg bg-[#047857] hover:bg-[#036348] text-white font-bold text-sm cursor-pointer"
             >
               <Send className="w-4 h-4 mr-2" />
               {isSubmitting ? "Enviando..." : "Enviar p/ Cozinha"}
@@ -1596,22 +1565,22 @@ export default function WaiterPage() {
 
       {/* Modal Abrir Mesa Livre */}
       <Dialog open={Boolean(openModalTable)} onOpenChange={(o) => !o && setOpenModalTable(null)}>
-        <DialogContent className="max-w-sm rounded-3xl">
+        <DialogContent className="max-w-sm rounded-xl">
           <DialogHeader>
-            <DialogTitle className="text-lg font-black">
+            <DialogTitle className="text-base font-extrabold">
               Abrir Mesa {openModalTable?.table_number}
             </DialogTitle>
           </DialogHeader>
           <form onSubmit={(e) => handleOpenTable(e, true)} className="space-y-4 mt-2">
             <div>
-              <label className="text-xs font-bold text-stone-700 block mb-1.5">
+              <label className="text-xs font-bold text-gray-700 block mb-1.5">
                 Nome do Cliente / Comanda (Opcional)
               </label>
               <Input
                 value={openCustomerName}
                 onChange={(e) => setOpenCustomerName(e.target.value)}
                 placeholder="Ex: João ou Comanda 01"
-                className="h-11 rounded-xl text-sm"
+                className="h-10 rounded-lg text-sm"
                 autoFocus
               />
             </div>
@@ -1619,7 +1588,7 @@ export default function WaiterPage() {
               <Button
                 type="submit"
                 disabled={isOpeningTable}
-                className="w-full h-11 rounded-xl bg-[#047857] hover:bg-[#036348] text-white font-bold cursor-pointer"
+                className="w-full h-10 rounded-lg bg-[#047857] hover:bg-[#036348] text-white font-bold cursor-pointer"
               >
                 {isOpeningTable ? "Abrindo..." : "Abrir e Lançar Pedido"}
               </Button>
@@ -1628,7 +1597,7 @@ export default function WaiterPage() {
                   type="button"
                   variant="outline"
                   onClick={() => setOpenModalTable(null)}
-                  className="h-10 rounded-xl font-bold cursor-pointer"
+                  className="h-9 rounded-lg font-bold cursor-pointer"
                 >
                   Cancelar
                 </Button>
@@ -1637,7 +1606,7 @@ export default function WaiterPage() {
                   variant="outline"
                   disabled={isOpeningTable}
                   onClick={(e) => handleOpenTable(e, false)}
-                  className="h-10 rounded-xl font-bold cursor-pointer"
+                  className="h-9 rounded-lg font-bold cursor-pointer"
                 >
                   Só Abrir Mesa
                 </Button>
@@ -1649,20 +1618,20 @@ export default function WaiterPage() {
 
       {/* Modal Nova Comanda */}
       <Dialog open={isAddComandaOpen} onOpenChange={setIsAddComandaOpen}>
-        <DialogContent className="max-w-sm rounded-3xl">
+        <DialogContent className="max-w-sm rounded-xl">
           <DialogHeader>
-            <DialogTitle className="text-lg font-black">Nova Comanda na Mesa</DialogTitle>
+            <DialogTitle className="text-base font-extrabold">Nova Comanda na Mesa</DialogTitle>
           </DialogHeader>
           <form onSubmit={handleAddComanda} className="space-y-4 mt-2">
             <div>
-              <label className="text-xs font-bold text-stone-700 block mb-1.5">
+              <label className="text-xs font-bold text-gray-700 block mb-1.5">
                 Nome da Pessoa / Comanda
               </label>
               <Input
                 value={newComandaName}
                 onChange={(e) => setNewComandaName(e.target.value)}
                 placeholder="Ex: Maria, Comanda 02..."
-                className="h-11 rounded-xl text-sm"
+                className="h-10 rounded-lg text-sm"
                 autoFocus
               />
             </div>
@@ -1671,13 +1640,13 @@ export default function WaiterPage() {
                 type="button"
                 variant="outline"
                 onClick={() => setIsAddComandaOpen(false)}
-                className="h-10 rounded-xl font-bold cursor-pointer"
+                className="h-9 rounded-lg font-bold cursor-pointer"
               >
                 Cancelar
               </Button>
               <Button
                 type="submit"
-                className="h-10 px-5 rounded-xl bg-[#047857] hover:bg-[#036348] text-white font-bold cursor-pointer"
+                className="h-9 px-5 rounded-lg bg-[#047857] hover:bg-[#036348] text-white font-bold cursor-pointer"
               >
                 Adicionar
               </Button>
@@ -1688,40 +1657,40 @@ export default function WaiterPage() {
 
       {/* Modal Pré-Conta Visual na Tela */}
       <Dialog open={isPreBillOpen} onOpenChange={setIsPreBillOpen}>
-        <DialogContent className="max-w-sm rounded-3xl max-h-[85vh] flex flex-col">
+        <DialogContent className="max-w-sm rounded-xl max-h-[85vh] flex flex-col">
           <DialogHeader>
-            <DialogTitle className="text-lg font-black">
+            <DialogTitle className="text-base font-extrabold">
               Pré-Conta — Mesa {selectedTable?.table_number}
             </DialogTitle>
           </DialogHeader>
           {selectedTable && (
             <div className="space-y-3 overflow-y-auto pr-1 text-xs">
-              <div className="bg-stone-50 border border-stone-200 rounded-2xl p-3 space-y-1">
-                <p className="font-extrabold text-stone-900 uppercase">{storeName}</p>
-                <p className="text-stone-600">Garçom: <strong>{waiterName}</strong></p>
-                <p className="text-stone-500">
+              <div className="bg-gray-50 border border-gray-200 rounded-lg p-3 space-y-1">
+                <p className="font-bold text-gray-900 uppercase">{storeName}</p>
+                <p className="text-gray-600">Garçom: <strong>{waiterName}</strong></p>
+                <p className="text-gray-500">
                   Comandas: {selectedTable.comandasList.join(", ") || "Comanda 01"}
                 </p>
               </div>
 
-              <div className="border border-stone-200 rounded-2xl p-3 space-y-2 bg-white">
-                <p className="font-bold text-stone-500 uppercase text-[10px] tracking-wider">
+              <div className="border border-gray-200 rounded-lg p-3 space-y-2 bg-white">
+                <p className="font-bold text-gray-500 uppercase text-[10px] tracking-wider">
                   Itens Consumidos
                 </p>
                 {selectedTable.tableOrders.length === 0 ? (
-                  <p className="text-stone-400">Nenhum item lançado.</p>
+                  <p className="text-gray-400">Nenhum item lançado.</p>
                 ) : (
-                  <div className="space-y-1.5 divide-y divide-stone-100">
+                  <div className="space-y-1.5 divide-y divide-gray-100">
                     {selectedTable.tableOrders.flatMap((o) =>
                       (Array.isArray(o.items) ? o.items : []).map((it, idx) => {
                         const q = it.quantity || 1;
                         const sub = Number(it.subtotal || (it.price || 0) * q);
                         return (
                           <div key={`${o.id}-${idx}`} className="pt-1.5 first:pt-0 flex justify-between gap-2">
-                            <span className="text-stone-800">
+                            <span className="text-gray-800">
                               <strong>{q}x</strong> {it.product_name || it.name}
                             </span>
-                            <span className="font-bold text-stone-900 tabular-nums shrink-0">
+                            <span className="font-bold text-gray-900 tabular-nums shrink-0">
                               R$ {formatMoney(sub)}
                             </span>
                           </div>
@@ -1731,29 +1700,21 @@ export default function WaiterPage() {
                   </div>
                 )}
 
-                <div className="border-t border-dashed border-stone-300 pt-2 space-y-1">
-                  <div className="flex justify-between text-stone-600">
+                <div className="border-t border-dashed border-gray-300 pt-2 space-y-1">
+                  <div className="flex justify-between text-gray-600">
                     <span>Subtotal</span>
                     <span className="tabular-nums font-semibold">R$ {formatMoney(selectedTable.subtotal)}</span>
                   </div>
                   {selectedTable.includeServiceFee && (
-                    <div className="flex justify-between text-stone-600">
+                    <div className="flex justify-between text-gray-600">
                       <span>Taxa de Serviço ({serviceFeeRate}%)</span>
                       <span className="tabular-nums font-semibold">R$ {formatMoney(selectedTable.serviceFeeAmount)}</span>
                     </div>
                   )}
-                  <div className="flex justify-between text-sm font-black text-stone-950 pt-1">
+                  <div className="flex justify-between text-sm font-black text-gray-950 pt-1">
                     <span>TOTAL</span>
                     <span className="tabular-nums">R$ {formatMoney(selectedTable.totalWithFee)}</span>
                   </div>
-                  {splitPeople > 1 && (
-                    <div className="flex justify-between text-emerald-700 font-bold pt-0.5">
-                      <span>Dividido por {splitPeople} pessoas</span>
-                      <span className="tabular-nums">
-                        R$ {formatMoney(selectedTable.totalWithFee / splitPeople)} / cada
-                      </span>
-                    </div>
-                  )}
                 </div>
               </div>
 
@@ -1762,7 +1723,7 @@ export default function WaiterPage() {
                   type="button"
                   variant="outline"
                   onClick={handlePrintPreBill}
-                  className="h-10 rounded-xl font-bold cursor-pointer"
+                  className="h-9 rounded-lg font-bold cursor-pointer"
                 >
                   <Printer className="w-4 h-4 mr-1.5" /> Imprimir
                 </Button>
@@ -1773,7 +1734,7 @@ export default function WaiterPage() {
                     setCloseDiscount("");
                     setIsCloseTableOpen(true);
                   }}
-                  className="h-10 rounded-xl bg-[#047857] hover:bg-[#036348] text-white font-bold cursor-pointer"
+                  className="h-9 rounded-lg bg-[#047857] hover:bg-[#036348] text-white font-bold cursor-pointer"
                 >
                   Fechar e Liberar
                 </Button>
@@ -1786,7 +1747,7 @@ export default function WaiterPage() {
                     await handleRequestPreBill();
                     setIsPreBillOpen(false);
                   }}
-                  className="w-full h-9 rounded-xl text-xs font-semibold text-stone-600 hover:text-stone-900 cursor-pointer"
+                  className="w-full h-8 rounded-lg text-xs font-semibold text-gray-600 hover:text-gray-900 cursor-pointer"
                 >
                   Apenas avisar caixa (Pedir Conta)
                 </Button>
@@ -1796,7 +1757,7 @@ export default function WaiterPage() {
         </DialogContent>
       </Dialog>
 
-      {/* Modal Fechar & Liberar Mesa (Padrão PDV / Saipos Profissional) */}
+      {/* Modal Fechar & Liberar Mesa (Limpo e Quadrado, padrão PDV) */}
       <Dialog
         open={isCloseTableOpen}
         onOpenChange={(open) => {
@@ -1807,7 +1768,7 @@ export default function WaiterPage() {
           }
         }}
       >
-        <DialogContent className="max-w-md rounded-3xl p-0 overflow-hidden max-h-[92vh] flex flex-col">
+        <DialogContent className="max-w-md rounded-xl p-5 max-h-[92vh] overflow-y-auto">
           {selectedTable && (() => {
             const discountNum = Math.max(0, Number(String(closeDiscount || "0").replace(",", ".")) || 0);
             const totalWithDiscount = Math.max(0, selectedTable.totalWithFee - discountNum);
@@ -1819,43 +1780,14 @@ export default function WaiterPage() {
 
             return (
               <>
-                <div className="bg-stone-900 text-white px-5 pt-5 pb-4 space-y-3">
-                  <DialogHeader className="text-left space-y-0.5 pr-8">
-                    <DialogTitle className="text-base font-extrabold text-white tracking-tight">
-                      Fechar Mesa {selectedTable.table_number}
-                    </DialogTitle>
-                    <p className="text-xs text-stone-400">
-                      {selectedTable.activeSession?.customer_name || "Comanda 01"} • Garçom: {waiterName}
-                    </p>
-                  </DialogHeader>
-
-                  <div className="bg-white/10 border border-white/10 rounded-2xl p-3.5 flex items-end justify-between gap-3">
-                    <div>
-                      <span className="text-[11px] uppercase tracking-wider font-bold text-emerald-300 block">
-                        Saldo a Receber
-                      </span>
-                      <span className="text-3xl font-black tracking-tight tabular-nums leading-none mt-1 block">
-                        R$ {formatMoney(remainingNow)}
-                      </span>
-                    </div>
-                    <div className="text-right text-[11px] text-stone-300 space-y-0.5 tabular-nums">
-                      <div>Consumo: R$ {formatMoney(selectedTable.subtotal)}</div>
-                      {selectedTable.includeServiceFee && (
-                        <div>Taxa ({serviceFeeRate}%): R$ {formatMoney(selectedTable.serviceFeeAmount)}</div>
-                      )}
-                      {selectedTable.priorPaidTotal > 0 && (
-                        <div className="text-emerald-300 font-bold">
-                          Pago: -R$ {formatMoney(selectedTable.priorPaidTotal)}
-                        </div>
-                      )}
-                      {discountNum > 0 && (
-                        <div className="text-amber-300 font-bold">
-                          Desc.: -R$ {formatMoney(discountNum)}
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                </div>
+                <DialogHeader className="text-left pb-3 border-b border-gray-200">
+                  <DialogTitle className="text-base font-extrabold text-gray-900">
+                    Fechar Mesa {selectedTable.table_number}
+                  </DialogTitle>
+                  <p className="text-xs text-gray-500">
+                    {selectedTable.activeSession?.customer_name || "Comanda 01"} • Garçom: {waiterName}
+                  </p>
+                </DialogHeader>
 
                 <form
                   onSubmit={(e) => {
@@ -1866,18 +1798,45 @@ export default function WaiterPage() {
                       handleCloseAndReleaseTable(e);
                     }
                   }}
-                  className="p-5 space-y-4 overflow-y-auto flex-1 bg-white"
+                  className="space-y-4 pt-3"
                 >
+                  <div className="bg-gray-50 border border-gray-200 rounded-lg p-3 space-y-1 text-xs">
+                    <div className="flex justify-between text-gray-600">
+                      <span>Consumo</span>
+                      <span className="font-semibold tabular-nums">R$ {formatMoney(selectedTable.subtotal)}</span>
+                    </div>
+                    {selectedTable.includeServiceFee && (
+                      <div className="flex justify-between text-gray-600">
+                        <span>Taxa ({serviceFeeRate}%)</span>
+                        <span className="font-semibold tabular-nums">R$ {formatMoney(selectedTable.serviceFeeAmount)}</span>
+                      </div>
+                    )}
+                    {selectedTable.priorPaidTotal > 0 && (
+                      <div className="flex justify-between text-emerald-700 font-semibold">
+                        <span>Já Pago (Parciais)</span>
+                        <span className="tabular-nums">- R$ {formatMoney(selectedTable.priorPaidTotal)}</span>
+                      </div>
+                    )}
+                    {discountNum > 0 && (
+                      <div className="flex justify-between text-amber-700 font-semibold">
+                        <span>Desconto</span>
+                        <span className="tabular-nums">- R$ {formatMoney(discountNum)}</span>
+                      </div>
+                    )}
+                    <div className="flex justify-between text-base font-black text-gray-950 pt-1.5 border-t border-gray-200">
+                      <span>Saldo a Receber</span>
+                      <span className="tabular-nums">R$ {formatMoney(remainingNow)}</span>
+                    </div>
+                  </div>
+
                   {selectedTable.priorPayments?.length > 0 && (
-                    <div className="bg-emerald-50 border border-emerald-200/80 rounded-2xl p-3 space-y-1.5 text-xs">
-                      <p className="font-extrabold text-emerald-950 text-[11px] uppercase tracking-wider">
-                        Pagamentos Registrados ({selectedTable.priorPayments.length})
-                      </p>
+                    <div className="bg-emerald-50 border border-emerald-200 rounded-lg p-2.5 space-y-1 text-xs">
+                      <p className="font-bold text-emerald-900">Pagamentos registrados:</p>
                       {selectedTable.priorPayments.map((p, idx) => (
-                        <div key={p.id || idx} className="flex justify-between text-emerald-900">
+                        <div key={p.id || idx} className="flex justify-between text-emerald-800">
                           <span className="truncate pr-2">
                             {p.method_label || getWaiterPaymentLabel(p.method)}
-                            {p.customer_name ? ` • ${p.customer_name}` : ""}
+                            {p.customer_name ? ` (${p.customer_name})` : ""}
                           </span>
                           <span className="font-bold tabular-nums shrink-0">R$ {formatMoney(p.amount)}</span>
                         </div>
@@ -1888,15 +1847,15 @@ export default function WaiterPage() {
                   {remainingNow > 0 && (
                     <>
                       {selectedTable.activeSession?.id && (
-                        <div className="grid grid-cols-2 p-1 rounded-2xl bg-stone-100 border border-stone-200/80">
+                        <div className="grid grid-cols-2 p-1 rounded-lg bg-gray-100 border border-gray-200">
                           <button
                             type="button"
                             onClick={() => setCloseMode("full")}
                             className={cn(
-                              "h-9 rounded-xl text-xs font-extrabold transition-all cursor-pointer",
+                              "h-8 rounded-md text-xs font-bold transition-all cursor-pointer",
                               closeMode === "full"
-                                ? "bg-white text-stone-950 shadow-2xs"
-                                : "text-stone-500 hover:text-stone-800"
+                                ? "bg-white text-gray-950 shadow-2xs"
+                                : "text-gray-500 hover:text-gray-800"
                             )}
                           >
                             Quitar Tudo
@@ -1905,10 +1864,10 @@ export default function WaiterPage() {
                             type="button"
                             onClick={() => setCloseMode("partial")}
                             className={cn(
-                              "h-9 rounded-xl text-xs font-extrabold transition-all cursor-pointer",
+                              "h-8 rounded-md text-xs font-bold transition-all cursor-pointer",
                               closeMode === "partial"
-                                ? "bg-white text-stone-950 shadow-2xs"
-                                : "text-stone-500 hover:text-stone-800"
+                                ? "bg-white text-gray-950 shadow-2xs"
+                                : "text-gray-500 hover:text-gray-800"
                             )}
                           >
                             Pagamento Parcial
@@ -1917,39 +1876,23 @@ export default function WaiterPage() {
                       )}
 
                       {closeMode === "partial" && (
-                        <div className="space-y-2 bg-stone-50 border border-stone-200 rounded-2xl p-3">
-                          <div className="flex items-center justify-between">
-                            <label className="text-xs font-bold text-stone-700">
-                              Valor do Pagamento Parcial (R$)
-                            </label>
-                            <div className="flex items-center gap-1">
-                              {[2, 3, 4].map((div) => (
-                                <button
-                                  key={div}
-                                  type="button"
-                                  onClick={() =>
-                                    setPartialAmountInput((remainingNow / div).toFixed(2).replace(".", ","))
-                                  }
-                                  className="px-2 py-0.5 rounded-lg bg-white border border-stone-200 text-[11px] font-bold text-stone-700 hover:bg-stone-100 cursor-pointer"
-                                >
-                                  1/{div}
-                                </button>
-                              ))}
-                            </div>
-                          </div>
+                        <div>
+                          <label className="text-xs font-bold text-gray-700 block mb-1.5">
+                            Valor do Pagamento Parcial (R$)
+                          </label>
                           <Input
                             type="text"
                             inputMode="decimal"
                             value={partialAmountInput}
                             onChange={(e) => setPartialAmountInput(e.target.value)}
-                            placeholder={`Ex: ${formatMoney(remainingNow / 2)}`}
-                            className="h-11 rounded-xl text-base font-black text-center bg-white"
+                            placeholder="0,00"
+                            className="h-10 rounded-lg text-sm font-bold"
                           />
                         </div>
                       )}
 
                       <div>
-                        <label className="text-[11px] font-extrabold uppercase tracking-wider text-stone-500 block mb-2">
+                        <label className="text-xs font-bold text-gray-700 block mb-1.5">
                           Forma de Pagamento
                         </label>
                         <div className="grid grid-cols-2 gap-2">
@@ -1962,11 +1905,11 @@ export default function WaiterPage() {
                                 type="button"
                                 onClick={() => setClosePaymentMethod(pm.id)}
                                 className={cn(
-                                  "h-11 px-3 rounded-xl text-xs font-bold border transition-all cursor-pointer flex items-center justify-center gap-2",
+                                  "h-10 px-3 rounded-lg text-xs font-bold border transition-all cursor-pointer flex items-center justify-center gap-2",
                                   pm.fullWidth && "col-span-2",
                                   isActive
-                                    ? "bg-[#047857] text-white border-[#047857] shadow-xs"
-                                    : "bg-white text-stone-700 border-stone-200 hover:bg-stone-50"
+                                    ? "bg-[#047857] text-white border-[#047857]"
+                                    : "bg-white text-gray-700 border-gray-200 hover:bg-gray-50"
                                 )}
                               >
                                 <Icon className="w-4 h-4 shrink-0" />
@@ -1978,41 +1921,22 @@ export default function WaiterPage() {
                       </div>
 
                       {closePaymentMethod === "dinheiro" && (
-                        <div className="bg-stone-50 border border-stone-200 rounded-2xl p-3 space-y-2">
-                          <div className="flex items-center justify-between gap-2">
-                            <label className="text-xs font-bold text-stone-700">
-                              Valor Recebido (Troco)
-                            </label>
-                            <div className="flex items-center gap-1">
-                              {[
-                                { label: "Exato", val: remainingNow },
-                                { label: "R$ 50", val: 50 },
-                                { label: "R$ 100", val: 100 },
-                              ].map((q) => (
-                                <button
-                                  key={q.label}
-                                  type="button"
-                                  onClick={() => setCloseCashGiven(Number(q.val).toFixed(2).replace(".", ","))}
-                                  className="px-2 py-0.5 rounded-lg bg-white border border-stone-200 text-[11px] font-bold text-stone-700 hover:bg-stone-100 cursor-pointer"
-                                >
-                                  {q.label}
-                                </button>
-                              ))}
-                            </div>
-                          </div>
+                        <div>
+                          <label className="text-xs font-bold text-gray-700 block mb-1.5">
+                            Valor Recebido / Troco para (Opcional)
+                          </label>
                           <Input
                             type="text"
                             inputMode="decimal"
                             value={closeCashGiven}
                             onChange={(e) => setCloseCashGiven(e.target.value)}
-                            placeholder={`Ex: ${formatMoney(Math.ceil(remainingNow))}`}
-                            className="h-10 rounded-xl text-sm font-bold bg-white"
+                            placeholder="0,00"
+                            className="h-10 rounded-lg text-sm font-bold"
                           />
                           {changePreview > 0 && (
-                            <div className="flex justify-between items-center text-xs font-extrabold text-[#047857] pt-0.5">
-                              <span>Troco a devolver:</span>
-                              <span className="tabular-nums text-sm">R$ {formatMoney(changePreview)}</span>
-                            </div>
+                            <p className="text-xs font-bold text-[#047857] mt-1">
+                              Troco: R$ {formatMoney(changePreview)}
+                            </p>
                           )}
                         </div>
                       )}
@@ -2023,20 +1947,19 @@ export default function WaiterPage() {
                             <button
                               type="button"
                               onClick={() => setShowDiscountInput(true)}
-                              className="inline-flex items-center gap-1.5 text-xs font-bold text-stone-500 hover:text-stone-900 cursor-pointer"
+                              className="inline-flex items-center gap-1.5 text-xs font-bold text-gray-500 hover:text-gray-900 cursor-pointer"
                             >
                               <Tag className="w-3.5 h-3.5" /> Adicionar desconto
                             </button>
                           ) : (
-                            <div className="flex items-center gap-2 bg-stone-50 border border-stone-200 rounded-xl p-2.5">
-                              <Tag className="w-4 h-4 text-stone-400 shrink-0" />
+                            <div className="flex items-center gap-2">
                               <Input
                                 type="text"
                                 inputMode="decimal"
                                 value={closeDiscount}
                                 onChange={(e) => setCloseDiscount(e.target.value)}
                                 placeholder="Desconto em R$ (ex: 5,00)"
-                                className="h-9 rounded-lg text-sm bg-white border-stone-200"
+                                className="h-9 rounded-lg text-sm"
                               />
                               <button
                                 type="button"
@@ -2044,7 +1967,7 @@ export default function WaiterPage() {
                                   setCloseDiscount("");
                                   setShowDiscountInput(false);
                                 }}
-                                className="text-xs font-bold text-stone-500 px-2 cursor-pointer"
+                                className="text-xs font-bold text-gray-500 px-2 cursor-pointer"
                               >
                                 Limpar
                               </button>
@@ -2055,19 +1978,19 @@ export default function WaiterPage() {
                     </>
                   )}
 
-                  <div className="grid grid-cols-2 gap-2.5 pt-2 border-t border-stone-100">
+                  <div className="grid grid-cols-2 gap-2 pt-2 border-t border-gray-200">
                     <Button
                       type="button"
                       variant="outline"
                       onClick={() => setIsCloseTableOpen(false)}
-                      className="h-11 rounded-xl font-bold cursor-pointer"
+                      className="h-10 rounded-lg font-bold cursor-pointer"
                     >
                       Cancelar
                     </Button>
                     <Button
                       type="submit"
                       disabled={isClosingTable || (closeMode === "partial" && !partialAmountInput)}
-                      className="h-11 rounded-xl bg-[#047857] hover:bg-[#036348] text-white font-extrabold cursor-pointer shadow-sm"
+                      className="h-10 rounded-lg bg-[#047857] hover:bg-[#036348] text-white font-bold cursor-pointer"
                     >
                       {isClosingTable
                         ? "Processando..."
@@ -2085,21 +2008,21 @@ export default function WaiterPage() {
 
       {/* Modal Trocar / Transferir Mesa */}
       <Dialog open={isTransferOpen} onOpenChange={setIsTransferOpen}>
-        <DialogContent className="max-w-sm rounded-3xl">
+        <DialogContent className="max-w-sm rounded-xl">
           <DialogHeader>
-            <DialogTitle className="text-lg font-black">
+            <DialogTitle className="text-base font-extrabold">
               Transferir Mesa {selectedTable?.table_number}
             </DialogTitle>
           </DialogHeader>
           <form onSubmit={handleTransferTable} className="space-y-4 mt-2">
             <div>
-              <label className="text-xs font-bold text-stone-700 block mb-1.5">
+              <label className="text-xs font-bold text-gray-700 block mb-1.5">
                 Escolha a mesa livre de destino
               </label>
               <select
                 value={transferTargetId}
                 onChange={(e) => setTransferTargetId(e.target.value)}
-                className="w-full h-11 rounded-xl border border-stone-300 px-3 text-sm bg-white"
+                className="w-full h-10 rounded-lg border border-gray-300 px-3 text-sm bg-white"
               >
                 <option value="">Selecione uma mesa...</option>
                 {freeTablesForTransfer.map((t) => (
@@ -2114,14 +2037,14 @@ export default function WaiterPage() {
                 type="button"
                 variant="outline"
                 onClick={() => setIsTransferOpen(false)}
-                className="h-10 rounded-xl font-bold cursor-pointer"
+                className="h-9 rounded-lg font-bold cursor-pointer"
               >
                 Cancelar
               </Button>
               <Button
                 type="submit"
                 disabled={!transferTargetId || isTransferring}
-                className="h-10 px-5 rounded-xl bg-[#047857] hover:bg-[#036348] text-white font-bold cursor-pointer"
+                className="h-9 px-5 rounded-lg bg-[#047857] hover:bg-[#036348] text-white font-bold cursor-pointer"
               >
                 {isTransferring ? "Transferindo..." : "Confirmar Troca"}
               </Button>
