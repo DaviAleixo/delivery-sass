@@ -209,6 +209,7 @@ export default function WaiterPage() {
   const [tableSearch, setTableSearch] = useState("");
   const [deliveringOrderId, setDeliveringOrderId] = useState(null);
   const [readySectorFilter, setReadySectorFilter] = useState("all");
+  const [tableDetailTab, setTableDetailTab] = useState("by_person"); // "by_person" | "summary" | "rounds"
   const [isCounterCheckoutOpen, setIsCounterCheckoutOpen] = useState(false);
   const [counterCustomerName, setCounterCustomerName] = useState("");
   const [counterPaymentMethod, setCounterPaymentMethod] = useState("pix");
@@ -599,12 +600,97 @@ export default function WaiterPage() {
         const priorPaidTotal = priorPayments.reduce((s, p) => s + (Number(p.amount) || 0), 0);
         const remainingBalance = Math.max(0, totalWithFee - priorPaidTotal);
 
+        const chronologicalOrders = [...tableOrders].sort(
+          (a, b) => new Date(a.created_date || 0).getTime() - new Date(b.created_date || 0).getTime()
+        );
+
+        const aggregatedMap = {};
+        let totalItemsCount = 0;
+        chronologicalOrders.forEach((ord) => {
+          const items = Array.isArray(ord.items) ? ord.items : [];
+          items.forEach((it) => {
+            const qty = Number(it.quantity || it.qty || 1) || 1;
+            const unitPrice = Number(it.product_price ?? it.price ?? 0) || 0;
+            const name = it.product_name || it.name || "Item";
+            const notes = it.notes || "";
+            const totalPrice = Number(it.subtotal ?? unitPrice * qty) || unitPrice * qty;
+            totalItemsCount += qty;
+            const key = `${name}__${unitPrice}__${notes}`;
+            if (!aggregatedMap[key]) {
+              aggregatedMap[key] = { name, unitPrice, notes, quantity: 0, totalPrice: 0 };
+            }
+            aggregatedMap[key].quantity += qty;
+            aggregatedMap[key].totalPrice += totalPrice;
+          });
+        });
+        const aggregatedItems = Object.values(aggregatedMap);
+
+        const ordersByCustomerMap = {};
+        comandasList.forEach((cName) => {
+          const key = cName.trim().toLowerCase();
+          if (!ordersByCustomerMap[key]) {
+            ordersByCustomerMap[key] = {
+              name: cName.trim(),
+              items: [],
+              itemsCount: 0,
+              totalAmount: 0,
+              paidAmount: 0,
+              lastPaymentMethod: "",
+            };
+          }
+        });
+        chronologicalOrders.forEach((ord) => {
+          const pName = (ord.customer_name || activeSession?.customer_name || "Comanda 01").trim();
+          const key = pName.toLowerCase();
+          if (!ordersByCustomerMap[key]) {
+            ordersByCustomerMap[key] = {
+              name: pName,
+              items: [],
+              itemsCount: 0,
+              totalAmount: 0,
+              paidAmount: 0,
+              lastPaymentMethod: "",
+            };
+          }
+          const ordItems = Array.isArray(ord.items) ? ord.items : [];
+          ordItems.forEach((it) => {
+            const qty = Number(it.quantity || it.qty || 1) || 1;
+            const unitPrice = Number(it.product_price ?? it.price ?? 0) || 0;
+            const sub = Number(it.subtotal ?? unitPrice * qty) || unitPrice * qty;
+            ordersByCustomerMap[key].itemsCount += qty;
+            ordersByCustomerMap[key].items.push({
+              name: it.product_name || it.name || "Item",
+              quantity: qty,
+              notes: it.notes || "",
+              totalPrice: sub,
+            });
+          });
+          ordersByCustomerMap[key].totalAmount += Number(ord.total_amount ?? ord.total ?? 0) || 0;
+        });
+        priorPayments.forEach((p) => {
+          const pName = (p.customer_name || "").trim().toLowerCase();
+          if (pName && ordersByCustomerMap[pName]) {
+            ordersByCustomerMap[pName].paidAmount += Number(p.amount) || 0;
+            ordersByCustomerMap[pName].lastPaymentMethod =
+              p.method_label || getWaiterPaymentLabel(p.method);
+          }
+        });
+        const ordersByCustomer = Object.values(ordersByCustomerMap).map((person) => {
+          const remainingAmount = Math.max(0, person.totalAmount - person.paidAmount);
+          const isPaid = person.totalAmount > 0 && remainingAmount <= 0.01;
+          return { ...person, remainingAmount, isPaid };
+        });
+
         return {
           ...tbl,
           isOccupied,
           isBillRequested,
           activeSession: activeSession || null,
           tableOrders,
+          chronologicalOrders,
+          aggregatedItems,
+          totalItemsCount,
+          ordersByCustomer,
           subtotal,
           includeServiceFee,
           serviceFeeAmount,
@@ -1900,18 +1986,141 @@ export default function WaiterPage() {
               </div>
             </div>
 
-            {/* Lista de Pedidos Edge-to-Edge */}
+            {/* Abas: Por Pessoa | Itens | Rodadas */}
             <div className="flex-1 bg-white">
-              <div className="px-3.5 py-2 bg-gray-50 border-b border-gray-200 text-[11px] font-extrabold uppercase tracking-wider text-gray-500">
-                Pedidos lançados ({selectedTable.tableOrders.length})
+              <div className="p-2 bg-gray-50 border-b border-gray-200 grid grid-cols-3 gap-1.5">
+                {[
+                  {
+                    id: "by_person",
+                    label: `Por Pessoa (${selectedTable.ordersByCustomer.length})`,
+                  },
+                  {
+                    id: "summary",
+                    label: `Itens (${selectedTable.totalItemsCount})`,
+                  },
+                  {
+                    id: "rounds",
+                    label: `Rodadas (${selectedTable.chronologicalOrders.length})`,
+                  },
+                ].map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setTableDetailTab(tab.id)}
+                    className={cn(
+                      "h-8 px-1.5 rounded-[4px] text-[11px] font-bold border cursor-pointer truncate",
+                      tableDetailTab === tab.id
+                        ? "bg-gray-900 text-white border-gray-900"
+                        : "bg-white text-gray-700 border-gray-300"
+                    )}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
               </div>
-              {selectedTable.tableOrders.length === 0 ? (
+
+              {selectedTable.tableOrders.length === 0 && tableDetailTab !== "by_person" ? (
                 <div className="p-8 text-center text-sm text-gray-500">
                   Nenhum item lançado nesta mesa ainda.
                 </div>
+              ) : tableDetailTab === "by_person" ? (
+                <div className="p-3 space-y-2.5 bg-gray-50 pb-24">
+                  {selectedTable.ordersByCustomer.map((person) => (
+                    <div
+                      key={person.name}
+                      className={cn(
+                        "bg-white border rounded-[4px] overflow-hidden",
+                        person.isPaid ? "border-emerald-300" : "border-gray-200"
+                      )}
+                    >
+                      <div className="p-3 bg-gray-50 border-b border-gray-200 flex items-center justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className="text-sm font-extrabold text-gray-950 capitalize truncate">
+                              {person.name}
+                            </span>
+                            {person.isPaid ? (
+                              <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-[3px] bg-emerald-100 text-emerald-800">
+                                Quitado ({person.lastPaymentMethod || "Pago"})
+                              </span>
+                            ) : person.totalAmount === 0 ? (
+                              <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-[3px] bg-gray-100 text-gray-600">
+                                Aberta (0 itens)
+                              </span>
+                            ) : person.paidAmount > 0 ? (
+                              <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-[3px] bg-amber-100 text-amber-800">
+                                Parcial (Resta R$ {formatMoney(person.remainingAmount)})
+                              </span>
+                            ) : null}
+                          </div>
+                          <p className="text-[11px] text-gray-500">
+                            {person.itemsCount} {person.itemsCount === 1 ? "item" : "itens"}
+                          </p>
+                        </div>
+                        <span className="text-sm font-black text-gray-950 tabular-nums shrink-0">
+                          R$ {formatMoney(person.totalAmount)}
+                        </span>
+                      </div>
+
+                      {person.items.length > 0 && (
+                        <div className="p-3 space-y-1">
+                          {person.items.map((it, iIdx) => (
+                            <div key={iIdx} className="flex items-start justify-between gap-2 text-xs">
+                              <span className="text-gray-700">
+                                <strong>{it.quantity}x</strong> {it.name}
+                                {it.notes ? (
+                                  <span className="text-[11px] text-amber-700"> ({it.notes})</span>
+                                ) : null}
+                              </span>
+                              <span className="font-bold text-gray-900 tabular-nums shrink-0">
+                                R$ {formatMoney(it.totalPrice)}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+
+                      <div className="px-3 pb-2.5 pt-1 flex justify-end">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedComandaName(person.name);
+                            setCart([]);
+                            setViewMode("catalog");
+                          }}
+                          className="text-[11px] font-bold text-[#047857] hover:underline cursor-pointer flex items-center gap-1"
+                        >
+                          <Plus className="w-3 h-3" /> Lançar p/ {person.name}
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : tableDetailTab === "summary" ? (
+                <div className="divide-y divide-gray-200 border-b border-gray-200 pb-20">
+                  {selectedTable.aggregatedItems.map((it, idx) => (
+                    <div key={idx} className="p-3.5 flex items-center justify-between gap-3">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <span className="w-7 h-7 rounded-[4px] bg-emerald-50 border border-emerald-200 text-[#047857] font-black text-xs flex items-center justify-center shrink-0">
+                          {it.quantity}x
+                        </span>
+                        <div className="min-w-0">
+                          <p className="text-xs font-bold text-gray-900 truncate">{it.name}</p>
+                          <p className="text-[11px] text-gray-500">
+                            R$ {formatMoney(it.unitPrice)} cada
+                            {it.notes ? ` • ${it.notes}` : ""}
+                          </p>
+                        </div>
+                      </div>
+                      <span className="text-sm font-black text-gray-950 tabular-nums shrink-0">
+                        R$ {formatMoney(it.totalPrice)}
+                      </span>
+                    </div>
+                  ))}
+                </div>
               ) : (
-                <div className="divide-y divide-gray-200 border-b border-gray-200">
-                  {selectedTable.tableOrders.map((ord) => {
+                <div className="divide-y divide-gray-200 border-b border-gray-200 pb-20">
+                  {selectedTable.chronologicalOrders.map((ord, rIdx) => {
                     const statusBadgeMap = {
                       pendente: { label: "Pendente", cls: "bg-amber-100 text-amber-800" },
                       confirmado: { label: "Confirmado", cls: "bg-sky-100 text-sky-800" },
@@ -1923,11 +2132,21 @@ export default function WaiterPage() {
                       label: ord.status || "Lançado",
                       cls: "bg-gray-100 text-gray-700",
                     };
+                    const orderTime = ord.created_date
+                      ? new Date(ord.created_date).toLocaleTimeString("pt-BR", {
+                          hour: "2-digit",
+                          minute: "2-digit",
+                        })
+                      : "";
                     return (
                       <div key={ord.id} className="p-3.5 space-y-1.5">
                         <div className="flex items-center justify-between gap-2 text-xs">
                           <div className="flex items-center gap-1.5 font-bold text-gray-900 flex-wrap">
+                            <span className="px-1.5 py-0.5 rounded-[3px] bg-gray-100 text-gray-800 text-[10px] font-black">
+                              Rodada {rIdx + 1}
+                            </span>
                             <span>{ord.customer_name || "Comanda"}</span>
+                            {orderTime && <span className="text-[11px] font-normal text-gray-400">({orderTime})</span>}
                             <span className={cn("px-1.5 py-0.5 rounded-[3px] text-[10px] font-bold", stMeta.cls)}>
                               {stMeta.label}
                             </span>
@@ -1937,7 +2156,19 @@ export default function WaiterPage() {
                               </span>
                             )}
                           </div>
-                          <div className="flex items-center gap-2 shrink-0">
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                enqueueOrders([ord]);
+                                dispatchToLocalSpoolerHub(ord).catch(() => {});
+                                toast.success(`Rodada ${rIdx + 1} enviada para reimpressão!`);
+                              }}
+                              className="p-1 rounded-[3px] text-gray-600 hover:bg-gray-100 cursor-pointer"
+                              title={`Reimprimir Rodada ${rIdx + 1}`}
+                            >
+                              <Printer className="w-3.5 h-3.5" />
+                            </button>
                             <span className="font-black text-gray-950 tabular-nums">
                               R$ {formatMoney(ord.total_amount ?? ord.total ?? 0)}
                             </span>
