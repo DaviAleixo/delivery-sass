@@ -14,7 +14,12 @@ import { invalidateCache } from "@/entities/storage";
 import { runRpcWithOfflineQueue, dispatchToLocalSpoolerHub } from "@/lib/offlineSync";
 import { useAuth } from "@/lib/AuthContext";
 import { useTenant } from "@/lib/TenantContext";
-import { stampOrderItemsWithSectors } from "@/utils/sectorUtils";
+import {
+  stampOrderItemsWithSectors,
+  filterOrderItemsForSector,
+  getDefaultKdsFallbackSector,
+  resolveItemSector,
+} from "@/utils/sectorUtils";
 import { useFifoPrintQueue } from "@/hooks/useFifoPrintQueue";
 import ProductDetailModal from "@/components/menu/ProductDetailModal";
 import PizzaBuilderModal from "@/components/menu/PizzaBuilderModal";
@@ -203,6 +208,7 @@ export default function WaiterPage() {
   const [filterStatus, setFilterStatus] = useState("all"); // all | available | occupied | bill_requested
   const [tableSearch, setTableSearch] = useState("");
   const [deliveringOrderId, setDeliveringOrderId] = useState(null);
+  const [readySectorFilter, setReadySectorFilter] = useState("all");
   const [isCounterCheckoutOpen, setIsCounterCheckoutOpen] = useState(false);
   const [counterCustomerName, setCounterCustomerName] = useState("");
   const [counterPaymentMethod, setCounterPaymentMethod] = useState("pix");
@@ -275,7 +281,7 @@ export default function WaiterPage() {
           ? Promise.resolve(
               supabase
                 .from("tenants")
-                .select("payment_methods, kds_show_dine_in")
+                .select("payment_methods, kds_show_dine_in, kds_show_pos")
                 .eq("id", activeTenantId)
                 .maybeSingle()
             ).catch(() => ({ data: null }))
@@ -430,23 +436,42 @@ export default function WaiterPage() {
     return Boolean(pm.mp_access_token || pm.mp_enabled);
   }, [tenantRuntimeConfig, tenant, settings]);
 
+  const kdsSectors = useMemo(
+    () =>
+      (Array.isArray(productionSectors) ? productionSectors : [])
+        .filter((s) => s.is_active !== false && s.operation_mode !== "print_only")
+        .sort((a, b) => (Number(a.order_index) || 0) - (Number(b.order_index) || 0)),
+    [productionSectors]
+  );
+
+  const sectorLookup = useMemo(() => {
+    const fallback = getDefaultKdsFallbackSector(productionSectors);
+    return {
+      sectors: productionSectors,
+      products,
+      categories,
+      fallbackSectorId: fallback?.id || null,
+    };
+  }, [productionSectors, products, categories]);
+
   const isKdsEnabled = useMemo(() => {
-    if (
-      tenantRuntimeConfig &&
-      tenantRuntimeConfig.kds_show_dine_in !== undefined &&
-      tenantRuntimeConfig.kds_show_dine_in !== null
-    ) {
-      return tenantRuntimeConfig.kds_show_dine_in !== false;
-    }
-    if (
-      settings &&
-      settings.kds_show_dine_in !== undefined &&
-      settings.kds_show_dine_in !== null
-    ) {
-      return settings.kds_show_dine_in !== false;
-    }
-    return true;
-  }, [tenantRuntimeConfig, settings]);
+    const dineInOn =
+      tenantRuntimeConfig?.kds_show_dine_in !== undefined &&
+      tenantRuntimeConfig?.kds_show_dine_in !== null
+        ? tenantRuntimeConfig.kds_show_dine_in !== false
+        : settings?.kds_show_dine_in !== undefined && settings?.kds_show_dine_in !== null
+        ? settings.kds_show_dine_in !== false
+        : true;
+    const posOn =
+      tenantRuntimeConfig?.kds_show_pos !== undefined &&
+      tenantRuntimeConfig?.kds_show_pos !== null
+        ? tenantRuntimeConfig.kds_show_pos !== false
+        : settings?.kds_show_pos !== undefined && settings?.kds_show_pos !== null
+        ? settings.kds_show_pos !== false
+        : true;
+    const hasActiveSectorKds = productionSectors.length === 0 || kdsSectors.length > 0;
+    return (dineInOn || posOn) && hasActiveSectorKds;
+  }, [tenantRuntimeConfig, settings, productionSectors.length, kdsSectors.length]);
 
   const readyOrders = useMemo(
     () =>
@@ -2163,75 +2188,144 @@ export default function WaiterPage() {
           </main>
         )}
 
-        {/* VIEW: PRONTOS (BOQUETA) */}
-        {viewMode === "ready" && (
-          <main className="flex-1 p-3 space-y-2.5 bg-gray-50">
-            {readyOrders.length === 0 ? (
-              <div className="bg-white border border-gray-200 rounded-[4px] p-8 text-center space-y-2">
-                <Bell className="w-8 h-8 text-gray-300 mx-auto" />
-                <p className="text-sm font-extrabold text-gray-800">Nenhum pedido pronto no momento</p>
-                <p className="text-xs text-gray-500">
-                  Assim que a cozinha finalizar um prato no KDS, ele aparecerá aqui para retirada.
-                </p>
-              </div>
-            ) : (
-              readyOrders.map((ord) => {
-                const itemsList = Array.isArray(ord.items) ? ord.items : [];
-                const isCounterOrd =
-                  String(ord.table_number || "").toLowerCase() === "balcão" ||
-                  ord.order_type === "pickup";
-                return (
-                  <div
-                    key={ord.id}
-                    className="bg-white border border-emerald-300 rounded-[4px] p-3 space-y-2.5"
+        {/* VIEW: PRONTOS (BOQUETA MULTI-KDS) */}
+        {viewMode === "ready" && (() => {
+          const activeReadySector =
+            readySectorFilter === "all"
+              ? null
+              : kdsSectors.find((s) => String(s.id) === String(readySectorFilter)) || null;
+          const filteredReadyOrders = activeReadySector
+            ? readyOrders.filter(
+                (ord) => filterOrderItemsForSector(ord, activeReadySector, sectorLookup).length > 0
+              )
+            : readyOrders;
+
+          return (
+            <main className="flex-1 p-3 space-y-2.5 bg-gray-50">
+              {kdsSectors.length > 1 && (
+                <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 scrollbar-hide">
+                  <button
+                    type="button"
+                    onClick={() => setReadySectorFilter("all")}
+                    className={cn(
+                      "px-3 h-8 rounded-[4px] text-xs font-bold whitespace-nowrap border cursor-pointer",
+                      readySectorFilter === "all"
+                        ? "bg-gray-900 text-white border-gray-900"
+                        : "bg-white text-gray-700 border-gray-300"
+                    )}
                   >
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <div className="flex items-center gap-1.5">
-                          <span className="px-2 py-0.5 rounded-[3px] bg-emerald-600 text-white text-[11px] font-black">
-                            {ord.table_number
-                              ? isCounterOrd
-                                ? "Balcão"
-                                : `Mesa ${ord.table_number}`
-                              : `#${String(ord.id).slice(0, 6)}`}
-                          </span>
-                          <span className="text-[11px] font-bold text-gray-500 flex items-center gap-1">
-                            <Clock className="w-3 h-3" />
-                            {formatElapsed(ord.updated_date || ord.created_date)}
-                          </span>
-                        </div>
-                        <p className="text-xs font-bold text-gray-900 mt-1">
-                          {ord.customer_name || "Cliente"}
-                          {ord.waiter_name ? ` • Garçom: ${ord.waiter_name}` : ""}
-                        </p>
-                      </div>
-                      <Button
+                    Todos KDS ({readyOrders.length})
+                  </button>
+                  {kdsSectors.map((sec) => {
+                    const secCount = readyOrders.filter(
+                      (ord) => filterOrderItemsForSector(ord, sec, sectorLookup).length > 0
+                    ).length;
+                    const active = String(readySectorFilter) === String(sec.id);
+                    return (
+                      <button
+                        key={sec.id}
                         type="button"
-                        size="sm"
-                        disabled={deliveringOrderId === ord.id}
-                        onClick={() => handleMarkOrderDelivered(ord.id)}
-                        className="h-9 px-3 !rounded-[4px] bg-[#047857] hover:bg-[#036348] text-white font-bold text-xs cursor-pointer shrink-0"
+                        onClick={() => setReadySectorFilter(String(sec.id))}
+                        className={cn(
+                          "px-3 h-8 rounded-[4px] text-xs font-bold whitespace-nowrap border cursor-pointer",
+                          active
+                            ? "bg-[#047857] text-white border-[#047857]"
+                            : "bg-white text-gray-700 border-gray-300"
+                        )}
                       >
-                        <Check className="w-3.5 h-3.5 mr-1" />
-                        {deliveringOrderId === ord.id ? "Salvando..." : "Entregue"}
-                      </Button>
+                        {sec.name} ({secCount})
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              {filteredReadyOrders.length === 0 ? (
+                <div className="bg-white border border-gray-200 rounded-[4px] p-8 text-center space-y-2">
+                  <Bell className="w-8 h-8 text-gray-300 mx-auto" />
+                  <p className="text-sm font-extrabold text-gray-800">Nenhum pedido pronto no momento</p>
+                  <p className="text-xs text-gray-500">
+                    Assim que qualquer setor no KDS finalizar um pedido, ele aparecerá aqui para retirada.
+                  </p>
+                </div>
+              ) : (
+                filteredReadyOrders.map((ord) => {
+                  const itemsList = activeReadySector
+                    ? filterOrderItemsForSector(ord, activeReadySector, sectorLookup)
+                    : Array.isArray(ord.items)
+                    ? ord.items
+                    : [];
+                  const sectorNames = Array.from(
+                    new Set(
+                      (Array.isArray(ord.items) ? ord.items : [])
+                        .map((it) => resolveItemSector(it, sectorLookup)?.sectorName)
+                        .filter(Boolean)
+                    )
+                  );
+                  const isCounterOrd =
+                    String(ord.table_number || "").toLowerCase() === "balcão" ||
+                    ord.order_type === "pickup";
+                  return (
+                    <div
+                      key={ord.id}
+                      className="bg-white border border-emerald-300 rounded-[4px] p-3 space-y-2.5"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className="px-2 py-0.5 rounded-[3px] bg-emerald-600 text-white text-[11px] font-black">
+                              {ord.table_number
+                                ? isCounterOrd
+                                  ? "Balcão"
+                                  : `Mesa ${ord.table_number}`
+                                : `#${String(ord.id).slice(0, 6)}`}
+                            </span>
+                            {sectorNames.map((sName) => (
+                              <span
+                                key={sName}
+                                className="px-1.5 py-0.5 rounded-[3px] bg-gray-100 border border-gray-300 text-gray-700 text-[10px] font-bold"
+                              >
+                                {sName}
+                              </span>
+                            ))}
+                            <span className="text-[11px] font-bold text-gray-500 flex items-center gap-1">
+                              <Clock className="w-3 h-3" />
+                              {formatElapsed(ord.updated_date || ord.created_date)}
+                            </span>
+                          </div>
+                          <p className="text-xs font-bold text-gray-900 mt-1">
+                            {ord.customer_name || "Cliente"}
+                            {ord.waiter_name ? ` • Garçom: ${ord.waiter_name}` : ""}
+                          </p>
+                        </div>
+                        <Button
+                          type="button"
+                          size="sm"
+                          disabled={deliveringOrderId === ord.id}
+                          onClick={() => handleMarkOrderDelivered(ord.id)}
+                          className="h-9 px-3 !rounded-[4px] bg-[#047857] hover:bg-[#036348] text-white font-bold text-xs cursor-pointer shrink-0"
+                        >
+                          <Check className="w-3.5 h-3.5 mr-1" />
+                          {deliveringOrderId === ord.id ? "Salvando..." : "Entregue"}
+                        </Button>
+                      </div>
+                      <div className="border-t border-gray-100 pt-2 space-y-1">
+                        {itemsList.map((it, idx) => (
+                          <p key={idx} className="text-xs text-gray-800 font-semibold">
+                            {it.quantity || 1}x {it.product_name || it.name}
+                            {it.notes ? (
+                              <span className="text-[11px] text-amber-700 font-normal"> ({it.notes})</span>
+                            ) : null}
+                          </p>
+                        ))}
+                      </div>
                     </div>
-                    <div className="border-t border-gray-100 pt-2 space-y-1">
-                      {itemsList.map((it, idx) => (
-                        <p key={idx} className="text-xs text-gray-800 font-semibold">
-                          {it.quantity || 1}x {it.product_name || it.name}
-                          {it.notes ? (
-                            <span className="text-[11px] text-amber-700 font-normal"> ({it.notes})</span>
-                          ) : null}
-                        </p>
-                      ))}
-                    </div>
-                  </div>
-                );
-              })
-            )}
-          </main>
-        )}
+                  );
+                })
+              )}
+            </main>
+          );
+        })()}
 
         {/* VIEW: MEU TURNO (RELATÓRIO DO GARÇOM) */}
         {viewMode === "shift" && (
