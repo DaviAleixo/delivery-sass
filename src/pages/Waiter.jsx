@@ -1,8 +1,12 @@
-import React, { useState, useEffect, useMemo, useCallback } from "react";
+import React, { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { RestaurantTable, TableSession } from "@/entities/RestaurantTable";
 import { Order } from "@/entities/Order";
 import { Category } from "@/entities/Category";
 import { Product } from "@/entities/Product";
+import { ProductAdditional } from "@/entities/ProductAdditional";
+import { ComplementGroup } from "@/entities/ComplementGroup";
+import { ComplementItem } from "@/entities/ComplementItem";
+import { ProductComplementGroup } from "@/entities/ProductComplementGroup";
 import { ProductionSector } from "@/entities/ProductionSector";
 import { Settings } from "@/entities/Settings";
 import { supabase, isSupabaseConfigured } from "@/lib/supabase";
@@ -12,6 +16,16 @@ import { useAuth } from "@/lib/AuthContext";
 import { useTenant } from "@/lib/TenantContext";
 import { stampOrderItemsWithSectors } from "@/utils/sectorUtils";
 import { useFifoPrintQueue } from "@/hooks/useFifoPrintQueue";
+import ProductDetailModal from "@/components/menu/ProductDetailModal";
+import PizzaBuilderModal from "@/components/menu/PizzaBuilderModal";
+import {
+  buildCategoryVariationComplementGroup,
+  findMatchingCategory,
+  hasPizzaPrices,
+  isVariationGridCategory,
+} from "@/utils/pizzaPricing";
+import { createPixPayment, checkPaymentStatus } from "@/services/mercadoPagoService";
+import { QRCodeSVG } from "qrcode.react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -42,10 +56,45 @@ import {
   CreditCard,
   QrCode,
   Tag,
+  BellRing,
+  Trash2,
+  Copy,
+  Loader2,
 } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { useNavigate } from "react-router-dom";
+
+const QUICK_NOTE_CHIPS = [
+  "Sem cebola",
+  "Sem tomate",
+  "Bem passado",
+  "Ao ponto",
+  "Gelo e limão",
+  "Para viagem",
+];
+
+function playWaiterAlertTone() {
+  try {
+    if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
+      navigator.vibrate([200, 100, 200]);
+    }
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(880, ctx.currentTime);
+    osc.frequency.setValueAtTime(1174, ctx.currentTime + 0.12);
+    gain.gain.setValueAtTime(0.12, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.35);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start();
+    osc.stop(ctx.currentTime + 0.36);
+  } catch {}
+}
 
 function getWaiterDisplayName(authUser) {
   if (authUser?.username) return authUser.username;
@@ -131,12 +180,18 @@ export default function WaiterPage() {
   const [orders, setOrders] = useState([]);
   const [categories, setCategories] = useState([]);
   const [products, setProducts] = useState([]);
+  const [complementGroups, setComplementGroups] = useState([]);
+  const [complementItems, setComplementItems] = useState([]);
+  const [productComplementGroups, setProductComplementGroups] = useState([]);
+  const [additionals, setAdditionals] = useState([]);
   const [productionSectors, setProductionSectors] = useState([]);
   const [settings, setSettings] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [nowTick, setNowTick] = useState(() => Date.now());
   const [realtimeConnected, setRealtimeConnected] = useState(false);
+  const knownReadyIdsRef = useRef(null);
+  const knownCallsRef = useRef(null);
 
   // Views: "tables" | "table_detail" | "catalog"
   const [viewMode, setViewMode] = useState("tables");
@@ -149,11 +204,13 @@ export default function WaiterPage() {
   const [openCustomerName, setOpenCustomerName] = useState("");
   const [isOpeningTable, setIsOpeningTable] = useState(false);
 
-  // Comanda & Transfer & Split modals
+  // Comanda & Transfer & Split & Cancel modals
   const [isAddComandaOpen, setIsAddComandaOpen] = useState(false);
   const [newComandaName, setNewComandaName] = useState("");
   const [isTransferOpen, setIsTransferOpen] = useState(false);
+  const [transferMode, setTransferMode] = useState("move"); // "move" | "merge" | "comanda"
   const [transferTargetId, setTransferTargetId] = useState("");
+  const [transferComandaName, setTransferComandaName] = useState("");
   const [isTransferring, setIsTransferring] = useState(false);
   const [isPreBillOpen, setIsPreBillOpen] = useState(false);
   const [isCloseTableOpen, setIsCloseTableOpen] = useState(false);
@@ -165,6 +222,19 @@ export default function WaiterPage() {
   const [partialAmountInput, setPartialAmountInput] = useState("");
   const [isClosingTable, setIsClosingTable] = useState(false);
   const [splitPeople, setSplitPeople] = useState(1);
+
+  // PIX dinâmico no fechamento
+  const [waiterPixData, setWaiterPixData] = useState(null);
+  const [isGeneratingPix, setIsGeneratingPix] = useState(false);
+
+  // Cancelamento de pedido
+  const [cancellingOrder, setCancellingOrder] = useState(null);
+  const [cancelReason, setCancelReason] = useState("");
+  const [isCancellingOrder, setIsCancellingOrder] = useState(false);
+
+  // Modais de customização (Complementos / Pizza)
+  const [selectedProductModal, setSelectedProductModal] = useState(null);
+  const [selectedPizzaModal, setSelectedPizzaModal] = useState(null);
 
   // Catalog & cart state
   const [selectedComandaName, setSelectedComandaName] = useState("");
@@ -179,25 +249,71 @@ export default function WaiterPage() {
       invalidateCache("restaurant_tables");
       invalidateCache("table_sessions");
       invalidateCache("orders");
-      const [tbls, sess, ords, cats, prods, sectors, sets] = await Promise.all([
+      const [tbls, sess, ords, cats, prods, groups, cItems, pcg, addits, sectors, sets] = await Promise.all([
         RestaurantTable.list("table_number").catch(() => []),
         TableSession.list("-opened_at", 150).catch(() => []),
         Order.list("-created_date", 250).catch(() => []),
         Category.list("order_index").catch(() => []),
         Product.filter({ available: true }).catch(() => []),
+        ComplementGroup.list("order_index").catch(() => []),
+        ComplementItem.list("order_index").catch(() => []),
+        ProductComplementGroup.list("-created_date").catch(() => []),
+        ProductAdditional.list().catch(() => []),
         ProductionSector.list("order_index").catch(() => []),
         Settings.list().catch(() => []),
       ]);
 
-      setTables(Array.isArray(tbls) ? tbls : []);
-      setSessions(
-        Array.isArray(sess)
-          ? sess.filter((s) => s.status === "open" || s.status === "bill_requested")
-          : []
+      const safeOrders = Array.isArray(ords) ? ords : [];
+      const safeSessions = Array.isArray(sess)
+        ? sess.filter((s) => s.status === "open" || s.status === "bill_requested")
+        : [];
+
+      // Alerta sonoro/vibração quando pedido fica Pronto no KDS
+      const currentReadyIds = new Set(
+        safeOrders.filter((o) => o.status === "pronto").map((o) => o.id)
       );
-      setOrders(Array.isArray(ords) ? ords : []);
+      if (knownReadyIdsRef.current !== null) {
+        const newlyReady = safeOrders.filter(
+          (o) => o.status === "pronto" && !knownReadyIdsRef.current.has(o.id)
+        );
+        if (newlyReady.length > 0) {
+          playWaiterAlertTone();
+          const first = newlyReady[0];
+          toast.success(
+            `Pedido pronto na cozinha${first.table_number ? ` — Mesa ${first.table_number}` : ""}!`
+          );
+        }
+      }
+      knownReadyIdsRef.current = currentReadyIds;
+
+      // Alerta quando cliente aperta "Chamar Garçom" no QR Code
+      const currentCalls = new Map();
+      safeSessions.forEach((s) => {
+        if (s.payment_details?.waiter_called_at) {
+          currentCalls.set(s.id, s.payment_details.waiter_called_at);
+        }
+      });
+      if (knownCallsRef.current !== null) {
+        for (const [sid, ts] of currentCalls.entries()) {
+          if (knownCallsRef.current.get(sid) !== ts) {
+            const sessObj = safeSessions.find((s) => s.id === sid);
+            playWaiterAlertTone();
+            toast.warning(`Mesa ${sessObj?.table_number || ""} chamando garçom!`);
+            break;
+          }
+        }
+      }
+      knownCallsRef.current = currentCalls;
+
+      setTables(Array.isArray(tbls) ? tbls : []);
+      setSessions(safeSessions);
+      setOrders(safeOrders);
       setCategories(Array.isArray(cats) ? cats : []);
       setProducts(Array.isArray(prods) ? prods : []);
+      setComplementGroups(Array.isArray(groups) ? groups : []);
+      setComplementItems(Array.isArray(cItems) ? cItems : []);
+      setProductComplementGroups(Array.isArray(pcg) ? pcg : []);
+      setAdditionals(Array.isArray(addits) ? addits : []);
       setProductionSectors(Array.isArray(sectors) ? sectors : []);
       if (Array.isArray(sets) && sets.length > 0) setSettings(sets[0]);
     } catch (err) {
@@ -358,6 +474,8 @@ export default function WaiterPage() {
             ? Math.max(0, Math.floor((nowTick - lastActivityTs) / 60000))
             : 0;
         const hasReadyOrder = tableOrders.some((o) => o.status === "pronto");
+        const waiterCalledAt = activeSession?.payment_details?.waiter_called_at || null;
+        const hasWaiterCall = Boolean(waiterCalledAt);
 
         const priorPayments = getSessionPaymentsList(activeSession);
         const priorPaidTotal = priorPayments.reduce((s, p) => s + (Number(p.amount) || 0), 0);
@@ -380,6 +498,8 @@ export default function WaiterPage() {
           byPerson: Object.values(byPersonMap),
           idleMinutes,
           hasReadyOrder,
+          hasWaiterCall,
+          waiterCalledAt,
         };
       });
   }, [tables, sessions, orders, nowTick, isServiceFeeEnabled, defaultFeeIncluded, serviceFeeRate]);
@@ -851,8 +971,106 @@ export default function WaiterPage() {
         }
       }
     } catch {}
+    if (typeof window !== "undefined" && typeof window.print === "function") {
+      window.print();
+      return;
+    }
     toast.info("Nenhuma impressora conectada neste aparelho — solicite a impressão no caixa.");
   };
+
+  const handleDismissWaiterCall = async (tbl = selectedTable) => {
+    if (!tbl?.activeSession?.id) return;
+    try {
+      const details = {
+        ...(typeof tbl.activeSession.payment_details === "object" && !Array.isArray(tbl.activeSession.payment_details)
+          ? tbl.activeSession.payment_details
+          : {}),
+      };
+      delete details.waiter_called_at;
+      await TableSession.update(tbl.activeSession.id, { payment_details: details });
+      invalidateCache("table_sessions");
+      toast.success(`Chamado da Mesa ${tbl.table_number} atendido!`);
+      await loadAllData(true);
+    } catch {
+      toast.error("Erro ao marcar chamado como atendido.");
+    }
+  };
+
+  const handleCancelOrder = async (e) => {
+    e?.preventDefault();
+    if (!cancellingOrder) return;
+    setIsCancellingOrder(true);
+    try {
+      await Order.update(cancellingOrder.id, {
+        status: "cancelado",
+        cancel_reason: cancelReason.trim() || `Cancelado pelo garçom ${waiterName}`,
+        cancelled_at: new Date().toISOString(),
+      });
+      invalidateCache("orders");
+      window.dispatchEvent(new CustomEvent("db_event_orders", { detail: { type: "update" } }));
+      toast.success("Item/pedido cancelado da mesa.");
+      setCancellingOrder(null);
+      setCancelReason("");
+      await loadAllData(true);
+    } catch (err) {
+      console.error("[WaiterPage] Erro ao cancelar pedido:", err);
+      toast.error("Erro ao cancelar pedido.");
+    } finally {
+      setIsCancellingOrder(false);
+    }
+  };
+
+  const handleGenerateWaiterPix = async (amountToCharge) => {
+    if (!selectedTable || amountToCharge <= 0) return;
+    setIsGeneratingPix(true);
+    try {
+      const pixRefId =
+        selectedTable.activeSession?.id || `mesa_${selectedTable.table_number}_${Date.now()}`;
+      const res = await createPixPayment({
+        orderId: pixRefId,
+        orderNumber: selectedTable.table_number,
+        amount: Number(amountToCharge.toFixed(2)),
+        description: `${storeName} - Mesa ${selectedTable.table_number}`,
+        payerName: selectedTable.activeSession?.customer_name || `Mesa ${selectedTable.table_number}`,
+        payerPhone: selectedTable.activeSession?.customer_phone || "",
+      });
+      if (!res?.success || !res?.qr_code) {
+        toast.error(res?.error || "PIX online não configurado nesta loja (verifique Mercado Pago).");
+        return;
+      }
+      setWaiterPixData({
+        paymentId: res.payment_id,
+        orderId: pixRefId,
+        qrCode: res.qr_code,
+        qrCodeBase64: res.qr_code_base64 || null,
+        amount: amountToCharge,
+      });
+    } catch (err) {
+      console.error("[WaiterPage] Erro ao gerar PIX:", err);
+      toast.error("Erro ao gerar QR Code PIX.");
+    } finally {
+      setIsGeneratingPix(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!waiterPixData?.paymentId || !isCloseTableOpen) return;
+    const timer = setInterval(async () => {
+      try {
+        const st = await checkPaymentStatus({
+          paymentId: waiterPixData.paymentId,
+          orderId: waiterPixData.orderId,
+        });
+        if (st?.isApproved || st?.status === "approved") {
+          clearInterval(timer);
+          setWaiterPixData(null);
+          toast.success("PIX aprovado automaticamente!");
+          await handleCloseAndReleaseTable();
+        }
+      } catch {}
+    }, 3000);
+    return () => clearInterval(timer);
+  }, [waiterPixData, isCloseTableOpen]);
 
   const handleTransferTable = async (e) => {
     e?.preventDefault();
@@ -862,55 +1080,191 @@ export default function WaiterPage() {
 
     setIsTransferring(true);
     try {
-      if (selectedTable.activeSession?.id) {
-        await TableSession.update(selectedTable.activeSession.id, {
-          table_id: targetTbl.id,
-          table_number: String(targetTbl.table_number),
+      if (transferMode === "comanda") {
+        const targetComanda = transferComandaName || selectedComandaName;
+        const ordersToMove = selectedTable.tableOrders.filter(
+          (o) => (o.customer_name || "Comanda 01").toLowerCase() === String(targetComanda).toLowerCase()
+        );
+        let destSessionId = targetTbl.activeSession?.id || null;
+        if (!destSessionId) {
+          const newSess = await TableSession.create({
+            tenant_id: activeTenantId,
+            table_id: targetTbl.id,
+            table_number: String(targetTbl.table_number),
+            customer_name: targetComanda,
+            people_count: 1,
+            opened_at: new Date().toISOString(),
+            status: "open",
+            payment_details: { comandas: [targetComanda], payments: [] },
+          });
+          destSessionId = newSess?.id || null;
+          await RestaurantTable.update(targetTbl.id, { status: "occupied" });
+        } else {
+          const destComandas = Array.isArray(targetTbl.activeSession?.payment_details?.comandas)
+            ? targetTbl.activeSession.payment_details.comandas
+            : [];
+          if (!destComandas.some((c) => c.toLowerCase() === targetComanda.toLowerCase())) {
+            await TableSession.update(destSessionId, {
+              payment_details: {
+                ...(typeof targetTbl.activeSession.payment_details === "object"
+                  ? targetTbl.activeSession.payment_details
+                  : {}),
+                comandas: [...destComandas, targetComanda],
+              },
+            }).catch(() => {});
+          }
+        }
+        for (const ord of ordersToMove) {
+          await Order.update(ord.id, {
+            table_number: String(targetTbl.table_number),
+            ...(destSessionId ? { table_session_id: destSessionId } : {}),
+          }).catch(() => {});
+        }
+        toast.success(`Comanda "${targetComanda}" movida para Mesa ${targetTbl.table_number}!`);
+      } else if (transferMode === "merge" && targetTbl.activeSession?.id) {
+        // Juntar Mesa atual dentro da Mesa ocupada destino
+        const destSessionId = targetTbl.activeSession.id;
+        for (const ord of selectedTable.tableOrders) {
+          await Order.update(ord.id, {
+            table_number: String(targetTbl.table_number),
+            table_session_id: destSessionId,
+          }).catch(() => {});
+        }
+        const mergedComandas = Array.from(
+          new Set([...(targetTbl.comandasList || []), ...(selectedTable.comandasList || [])])
+        );
+        const mergedPayments = [
+          ...(targetTbl.priorPayments || []),
+          ...(selectedTable.priorPayments || []),
+        ];
+        await TableSession.update(destSessionId, {
+          payment_details: {
+            ...(typeof targetTbl.activeSession.payment_details === "object"
+              ? targetTbl.activeSession.payment_details
+              : {}),
+            comandas: mergedComandas,
+            payments: mergedPayments,
+          },
+        }).catch(() => {});
+        if (selectedTable.activeSession?.id) {
+          await TableSession.update(selectedTable.activeSession.id, {
+            status: "closed",
+            closed_at: new Date().toISOString(),
+          }).catch(() => {});
+        }
+        await RestaurantTable.update(selectedTable.id, { status: "available", current_session_id: null });
+        toast.success(`Mesa ${selectedTable.table_number} juntada com Mesa ${targetTbl.table_number}!`);
+      } else {
+        // Trocar para mesa livre
+        if (selectedTable.activeSession?.id) {
+          await TableSession.update(selectedTable.activeSession.id, {
+            table_id: targetTbl.id,
+            table_number: String(targetTbl.table_number),
+          });
+        }
+        for (const ord of selectedTable.tableOrders) {
+          await Order.update(ord.id, { table_number: String(targetTbl.table_number) }).catch(() => {});
+        }
+        await RestaurantTable.update(selectedTable.id, { status: "available", current_session_id: null });
+        await RestaurantTable.update(targetTbl.id, {
+          status: selectedTable.isBillRequested ? "bill_requested" : "occupied",
         });
+        toast.success(`Mesa ${selectedTable.table_number} transferida para Mesa ${targetTbl.table_number}!`);
       }
-      for (const ord of selectedTable.tableOrders) {
-        await Order.update(ord.id, { table_number: String(targetTbl.table_number) }).catch(() => {});
-      }
-      await RestaurantTable.update(selectedTable.id, { status: "available" });
-      await RestaurantTable.update(targetTbl.id, {
-        status: selectedTable.isBillRequested ? "bill_requested" : "occupied",
-      });
 
-      toast.success(`Mesa ${selectedTable.table_number} transferida para Mesa ${targetTbl.table_number}!`);
+      invalidateCache("restaurant_tables");
+      invalidateCache("table_sessions");
+      invalidateCache("orders");
       setIsTransferOpen(false);
       setTransferTargetId("");
       setSelectedTableId(targetTbl.id);
       await loadAllData(true);
     } catch (err) {
-      console.error("[WaiterPage] Erro ao transferir mesa:", err);
+      console.error("[WaiterPage] Erro ao transferir/juntar mesa:", err);
       toast.error("Erro ao transferir mesa.");
     } finally {
       setIsTransferring(false);
     }
   };
 
+  const handleProductTap = (prod) => {
+    const matchedCat = findMatchingCategory(prod, categories);
+    if (matchedCat?.type === "pizza") {
+      setSelectedPizzaModal(prod);
+      return;
+    }
+    const linkedGroupIds = productComplementGroups
+      .filter((pcg) => pcg.product_id === prod.id)
+      .map((pcg) => pcg.group_id);
+    const hasGroups = complementGroups.some(
+      (g) => g.active !== false && linkedGroupIds.includes(g.id)
+    );
+    const hasAdds = additionals.some((a) => a.product_id === prod.id);
+    const hasGrid = isVariationGridCategory(matchedCat) || hasPizzaPrices(prod);
+
+    if (hasGroups || hasAdds || hasGrid) {
+      setSelectedProductModal(prod);
+      return;
+    }
+    addProductToCart(prod);
+  };
+
+  const handleAddCustomizedItemToCart = (cartItem) => {
+    const unitPrice = Number(cartItem.total_price ?? cartItem.price ?? 0) / Math.max(1, Number(cartItem.quantity || 1));
+    const newEntry = {
+      ...cartItem,
+      cartKey: `${cartItem.id}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      price: Number.isFinite(unitPrice) ? unitPrice : Number(cartItem.price || 0),
+      qty: Number(cartItem.quantity || 1),
+      notes: cartItem.notes || "",
+    };
+    setCart((prev) => [...prev, newEntry]);
+    setSelectedProductModal(null);
+    setSelectedPizzaModal(null);
+    toast.success(`${cartItem.name} adicionado!`);
+  };
+
   const addProductToCart = (prod) => {
     setCart((prev) => {
-      const idx = prev.findIndex((i) => i.id === prod.id);
+      const idx = prev.findIndex((i) => i.id === prod.id && !i.cartKey);
       if (idx >= 0) {
         const next = [...prev];
         next[idx] = { ...next[idx], qty: next[idx].qty + 1 };
         return next;
       }
-      return [...prev, { ...prod, qty: 1, notes: "" }];
+      return [...prev, { ...prod, cartKey: prod.id, qty: 1, notes: "" }];
     });
   };
 
-  const updateCartQty = (prodId, delta) => {
+  const updateCartQty = (cartKey, delta) => {
     setCart((prev) =>
       prev
-        .map((item) => (item.id === prodId ? { ...item, qty: item.qty + delta } : item))
+        .map((item) => ((item.cartKey || item.id) === cartKey ? { ...item, qty: item.qty + delta } : item))
         .filter((item) => item.qty > 0)
     );
   };
 
-  const updateCartNotes = (prodId, notes) => {
-    setCart((prev) => prev.map((item) => (item.id === prodId ? { ...item, notes } : item)));
+  const updateCartNotes = (cartKey, notes) => {
+    setCart((prev) =>
+      prev.map((item) => ((item.cartKey || item.id) === cartKey ? { ...item, notes } : item))
+    );
+  };
+
+  const toggleQuickChip = (cartKey, chip) => {
+    setCart((prev) =>
+      prev.map((item) => {
+        if ((item.cartKey || item.id) !== cartKey) return item;
+        const parts = String(item.notes || "")
+          .split(",")
+          .map((s) => s.trim())
+          .filter(Boolean);
+        const exists = parts.some((p) => p.toLowerCase() === chip.toLowerCase());
+        const nextParts = exists
+          ? parts.filter((p) => p.toLowerCase() !== chip.toLowerCase())
+          : [...parts, chip];
+        return { ...item, notes: nextParts.join(", ") };
+      })
+    );
   };
 
   const handleSendOrder = async () => {
@@ -950,7 +1304,10 @@ export default function WaiterPage() {
               category_name: cat?.name || "Geral",
               quantity: item.qty,
               subtotal: (Number(item.price) || 0) * item.qty,
-              additionals: [],
+              additionals: Array.isArray(item.additionals) ? item.additionals : [],
+              complements: Array.isArray(item.complements) ? item.complements : [],
+              pizza_size_id: item.pizza_size_id || null,
+              pizza_flavors: Array.isArray(item.pizza_flavors) ? item.pizza_flavors : [],
               notes: item.notes || "",
             };
           }),
@@ -1182,7 +1539,11 @@ export default function WaiterPage() {
                               <span className="text-sm font-black text-gray-950 tabular-nums">
                                 R$ {formatMoney(tbl.totalWithFee)}
                               </span>
-                              {tbl.hasReadyOrder ? (
+                              {tbl.hasWaiterCall ? (
+                                <span className="text-[10px] font-bold px-1 py-0.5 rounded-[3px] bg-rose-600 text-white animate-pulse">
+                                  Chamando
+                                </span>
+                              ) : tbl.hasReadyOrder ? (
                                 <span className="text-[10px] font-bold px-1 py-0.5 rounded-[3px] bg-emerald-600 text-white">
                                   Pronto
                                 </span>
@@ -1259,6 +1620,23 @@ export default function WaiterPage() {
                   </button>
                 </div>
               </div>
+
+              {selectedTable.hasWaiterCall && (
+                <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-[4px] bg-rose-50 border border-rose-300 text-rose-900">
+                  <div className="flex items-center gap-2 text-xs font-bold">
+                    <BellRing className="w-4 h-4 text-rose-600 shrink-0 animate-bounce" />
+                    <span>Cliente chamando o garçom!</span>
+                  </div>
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={() => handleDismissWaiterCall(selectedTable)}
+                    className="h-7 px-2.5 !rounded-[3px] bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-bold cursor-pointer"
+                  >
+                    Atender
+                  </Button>
+                </div>
+              )}
 
               {isServiceFeeEnabled && (
                 <div className="flex items-center justify-between px-2.5 py-2 rounded-[4px] bg-white border border-gray-200">
@@ -1367,9 +1745,22 @@ export default function WaiterPage() {
                               </span>
                             )}
                           </div>
-                          <span className="font-black text-gray-950 tabular-nums">
-                            R$ {formatMoney(ord.total_amount ?? ord.total ?? 0)}
-                          </span>
+                          <div className="flex items-center gap-2 shrink-0">
+                            <span className="font-black text-gray-950 tabular-nums">
+                              R$ {formatMoney(ord.total_amount ?? ord.total ?? 0)}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setCancelReason("");
+                                setCancellingOrder(ord);
+                              }}
+                              className="p-1 rounded-[3px] text-rose-600 hover:bg-rose-50 cursor-pointer"
+                              title="Cancelar pedido"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
                         </div>
                         <div className="space-y-0.5">
                           {(Array.isArray(ord.items) ? ord.items : []).map((it, idx) => (
@@ -1467,90 +1858,133 @@ export default function WaiterPage() {
               </div>
             </div>
 
+            {cart.length > 0 && (
+              <div className="bg-emerald-50/60 border-b border-emerald-200 p-3 space-y-2">
+                <p className="text-[11px] font-extrabold uppercase tracking-wider text-emerald-900">
+                  Itens no Pedido ({cartCount})
+                </p>
+                <div className="space-y-2">
+                  {cart.map((cItem) => {
+                    const key = cItem.cartKey || cItem.id;
+                    return (
+                      <div key={key} className="bg-white border border-emerald-200 rounded-[4px] p-2.5 space-y-1.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="min-w-0 flex-1">
+                            <p className="text-xs font-bold text-gray-900 truncate">{cItem.name}</p>
+                            <p className="text-[11px] font-black text-[#047857] tabular-nums">
+                              R$ {formatMoney((Number(cItem.price) || 0) * cItem.qty)}
+                            </p>
+                          </div>
+                          <div className="flex items-center gap-1 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => updateCartQty(key, -1)}
+                              className="w-7 h-7 rounded-[4px] bg-gray-100 border border-gray-300 flex items-center justify-center cursor-pointer"
+                            >
+                              <Minus className="w-3.5 h-3.5" />
+                            </button>
+                            <span className="w-5 text-center text-xs font-black tabular-nums">{cItem.qty}</span>
+                            <button
+                              type="button"
+                              onClick={() => updateCartQty(key, 1)}
+                              className="w-7 h-7 rounded-[4px] bg-[#047857] text-white flex items-center justify-center cursor-pointer"
+                            >
+                              <Plus className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                        <Input
+                          value={cItem.notes || ""}
+                          onChange={(e) => updateCartNotes(key, e.target.value)}
+                          placeholder="Observação do item..."
+                          className="h-7 text-[11px] !rounded-[3px] bg-gray-50 border-gray-200"
+                        />
+                        <div className="flex flex-wrap gap-1">
+                          {QUICK_NOTE_CHIPS.map((chip) => {
+                            const active = String(cItem.notes || "")
+                              .toLowerCase()
+                              .includes(chip.toLowerCase());
+                            return (
+                              <button
+                                key={chip}
+                                type="button"
+                                onClick={() => toggleQuickChip(key, chip)}
+                                className={cn(
+                                  "px-1.5 py-0.5 rounded-[3px] text-[10px] font-semibold border cursor-pointer",
+                                  active
+                                    ? "bg-gray-900 text-white border-gray-900"
+                                    : "bg-gray-50 text-gray-600 border-gray-200"
+                                )}
+                              >
+                                {chip}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
             <div className="divide-y divide-gray-200 border-b border-gray-200 bg-white">
               {filteredProducts.map((prod) => {
-                const inCart = cart.find((c) => c.id === prod.id);
+                const qtyTotal = cart
+                  .filter((c) => c.id === prod.id)
+                  .reduce((s, c) => s + c.qty, 0);
                 return (
                   <div
                     key={prod.id}
+                    onClick={() => handleProductTap(prod)}
                     className={cn(
-                      "p-3 flex flex-col gap-2",
-                      inCart ? "bg-emerald-50/40" : "bg-white"
+                      "p-3 flex items-center justify-between gap-3 cursor-pointer active:bg-gray-50",
+                      qtyTotal > 0 ? "bg-emerald-50/30" : "bg-white"
                     )}
                   >
-                    <div className="flex items-center justify-between gap-3">
-                      <div className="w-14 h-14 rounded-[4px] overflow-hidden bg-gray-100 border border-gray-200 shrink-0 flex items-center justify-center relative">
-                        {prod.image_url ? (
-                          <img
-                            src={prod.image_url}
-                            alt={prod.name}
-                            loading="lazy"
-                            className="w-full h-full object-cover"
-                          />
-                        ) : (
-                          <UtensilsCrossed className="w-5 h-5 text-gray-300" />
-                        )}
-                        {inCart && (
-                          <span className="absolute top-0.5 left-0.5 min-w-[18px] h-4 px-1 rounded-[2px] bg-[#047857] text-white text-[10px] font-black flex items-center justify-center">
-                            {inCart.qty}
-                          </span>
-                        )}
-                      </div>
-
-                      <div className="min-w-0 flex-1 space-y-0.5">
-                        <p className="text-sm font-bold text-gray-900 line-clamp-1">
-                          {prod.name}
-                        </p>
-                        {prod.description && (
-                          <p className="text-[11px] text-gray-500 line-clamp-1">
-                            {prod.description}
-                          </p>
-                        )}
-                        <p className="text-sm font-black text-[#047857] tabular-nums">
-                          R$ {formatMoney(prod.price)}
-                        </p>
-                      </div>
-
-                      {inCart ? (
-                        <div className="flex items-center gap-1.5 shrink-0">
-                          <button
-                            type="button"
-                            onClick={() => updateCartQty(prod.id, -1)}
-                            className="w-8 h-8 rounded-[4px] bg-white border border-gray-300 hover:bg-gray-100 flex items-center justify-center cursor-pointer"
-                          >
-                            <Minus className="w-4 h-4 text-gray-700" />
-                          </button>
-                          <span className="w-5 text-center text-sm font-black tabular-nums text-gray-900">
-                            {inCart.qty}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => updateCartQty(prod.id, 1)}
-                            className="w-8 h-8 rounded-[4px] bg-[#047857] hover:bg-[#036348] text-white flex items-center justify-center cursor-pointer"
-                          >
-                            <Plus className="w-4 h-4" />
-                          </button>
-                        </div>
+                    <div className="w-14 h-14 rounded-[4px] overflow-hidden bg-gray-100 border border-gray-200 shrink-0 flex items-center justify-center relative">
+                      {prod.image_url ? (
+                        <img
+                          src={prod.image_url}
+                          alt={prod.name}
+                          loading="lazy"
+                          className="w-full h-full object-cover"
+                        />
                       ) : (
-                        <Button
-                          type="button"
-                          size="sm"
-                          onClick={() => addProductToCart(prod)}
-                          className="h-8 px-3 !rounded-[4px] bg-[#047857] hover:bg-[#036348] text-white font-bold text-xs cursor-pointer shrink-0"
-                        >
-                          <Plus className="w-3.5 h-3.5 mr-1" /> Add
-                        </Button>
+                        <UtensilsCrossed className="w-5 h-5 text-gray-300" />
+                      )}
+                      {qtyTotal > 0 && (
+                        <span className="absolute top-0.5 left-0.5 min-w-[18px] h-4 px-1 rounded-[2px] bg-[#047857] text-white text-[10px] font-black flex items-center justify-center">
+                          {qtyTotal}
+                        </span>
                       )}
                     </div>
 
-                    {inCart && (
-                      <Input
-                        value={inCart.notes || ""}
-                        onChange={(e) => updateCartNotes(prod.id, e.target.value)}
-                        placeholder="Observação (ex: sem cebola, bem passado)..."
-                        className="h-8 text-xs !rounded-[4px] bg-gray-50 border-gray-300"
-                      />
-                    )}
+                    <div className="min-w-0 flex-1 space-y-0.5">
+                      <p className="text-sm font-bold text-gray-900 line-clamp-1">
+                        {prod.name}
+                      </p>
+                      {prod.description && (
+                        <p className="text-[11px] text-gray-500 line-clamp-1">
+                          {prod.description}
+                        </p>
+                      )}
+                      <p className="text-sm font-black text-[#047857] tabular-nums">
+                        R$ {formatMoney(prod.price)}
+                      </p>
+                    </div>
+
+                    <Button
+                      type="button"
+                      size="sm"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleProductTap(prod);
+                      }}
+                      className="h-8 px-3 !rounded-[4px] bg-[#047857] hover:bg-[#036348] text-white font-bold text-xs cursor-pointer shrink-0"
+                    >
+                      <Plus className="w-3.5 h-3.5 mr-1" /> Add
+                    </Button>
                   </div>
                 );
               })}
@@ -1940,6 +2374,62 @@ export default function WaiterPage() {
                           </div>
                         </div>
 
+                        {closePaymentMethod === "pix" && (
+                          <div className="bg-emerald-50 border border-emerald-200 rounded-[4px] p-3 space-y-2">
+                            {!waiterPixData ? (
+                              <Button
+                                type="button"
+                                variant="outline"
+                                disabled={isGeneratingPix}
+                                onClick={() => handleGenerateWaiterPix(remainingNow)}
+                                className="w-full h-9 !rounded-[4px] bg-white border-emerald-300 text-[#047857] font-bold text-xs cursor-pointer"
+                              >
+                                {isGeneratingPix ? (
+                                  <>
+                                    <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" />
+                                    Gerando QR Code...
+                                  </>
+                                ) : (
+                                  <>
+                                    <QrCode className="w-3.5 h-3.5 mr-1.5" />
+                                    Gerar QR Code PIX na Tela
+                                  </>
+                                )}
+                              </Button>
+                            ) : (
+                              <div className="flex flex-col items-center gap-2 text-center">
+                                <div className="bg-white p-2 rounded-[4px] border border-gray-200">
+                                  <QRCodeSVG value={waiterPixData.qrCode} size={150} />
+                                </div>
+                                <p className="text-[11px] font-bold text-emerald-900">
+                                  Aguardando pagamento PIX de R$ {formatMoney(waiterPixData.amount)}...
+                                </p>
+                                <div className="flex gap-1.5 w-full">
+                                  <Button
+                                    type="button"
+                                    variant="outline"
+                                    onClick={() => {
+                                      navigator.clipboard?.writeText(waiterPixData.qrCode);
+                                      toast.success("Código PIX copiado!");
+                                    }}
+                                    className="flex-1 h-8 !rounded-[4px] bg-white text-xs font-bold cursor-pointer"
+                                  >
+                                    <Copy className="w-3.5 h-3.5 mr-1" /> Copiar
+                                  </Button>
+                                  <Button
+                                    type="button"
+                                    variant="ghost"
+                                    onClick={() => setWaiterPixData(null)}
+                                    className="h-8 px-2.5 !rounded-[4px] text-xs font-bold text-gray-600 cursor-pointer"
+                                  >
+                                    Fechar QR
+                                  </Button>
+                                </div>
+                              </div>
+                            )}
+                          </div>
+                        )}
+
                         {closePaymentMethod === "dinheiro" && (
                           <div>
                             <label className="text-xs font-bold text-gray-700 block mb-1">
@@ -2026,18 +2516,73 @@ export default function WaiterPage() {
           </DialogContent>
         </Dialog>
 
-        {/* Modal Trocar / Transferir Mesa */}
-        <Dialog open={isTransferOpen} onOpenChange={setIsTransferOpen}>
+        {/* Modal Trocar / Juntar Mesa / Mover Comanda */}
+        <Dialog
+          open={isTransferOpen}
+          onOpenChange={(o) => {
+            setIsTransferOpen(o);
+            if (!o) {
+              setTransferMode("move");
+              setTransferTargetId("");
+            }
+          }}
+        >
           <DialogContent className="max-w-sm !rounded-[6px]">
             <DialogHeader>
               <DialogTitle className="text-base font-extrabold">
-                Transferir Mesa {selectedTable?.table_number}
+                Mesa {selectedTable?.table_number} — Mover / Juntar
               </DialogTitle>
             </DialogHeader>
-            <form onSubmit={handleTransferTable} className="space-y-4 mt-2">
+            <form onSubmit={handleTransferTable} className="space-y-3.5 mt-2">
+              <div className="grid grid-cols-3 p-0.5 rounded-[4px] bg-gray-100 border border-gray-200">
+                {[
+                  { id: "move", label: "Trocar" },
+                  { id: "merge", label: "Juntar" },
+                  { id: "comanda", label: "1 Comanda" },
+                ].map((m) => (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => {
+                      setTransferMode(m.id);
+                      setTransferTargetId("");
+                    }}
+                    className={cn(
+                      "h-8 rounded-[3px] text-xs font-bold cursor-pointer",
+                      transferMode === m.id
+                        ? "bg-white text-gray-950 border border-gray-200"
+                        : "text-gray-500"
+                    )}
+                  >
+                    {m.label}
+                  </button>
+                ))}
+              </div>
+
+              {transferMode === "comanda" && selectedTable && (
+                <div>
+                  <label className="text-xs font-bold text-gray-700 block mb-1">
+                    Comanda a mover
+                  </label>
+                  <select
+                    value={transferComandaName || selectedComandaName}
+                    onChange={(e) => setTransferComandaName(e.target.value)}
+                    className="w-full h-10 rounded-[4px] border border-gray-300 px-3 text-sm bg-white"
+                  >
+                    {selectedTable.comandasList.map((c) => (
+                      <option key={c} value={c}>{c}</option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
               <div>
-                <label className="text-xs font-bold text-gray-700 block mb-1.5">
-                  Escolha a mesa livre de destino
+                <label className="text-xs font-bold text-gray-700 block mb-1">
+                  {transferMode === "merge"
+                    ? "Escolha a mesa ocupada para juntar"
+                    : transferMode === "comanda"
+                    ? "Mesa de destino"
+                    : "Escolha a mesa livre de destino"}
                 </label>
                 <select
                   value={transferTargetId}
@@ -2045,11 +2590,18 @@ export default function WaiterPage() {
                   className="w-full h-10 rounded-[4px] border border-gray-300 px-3 text-sm bg-white"
                 >
                   <option value="">Selecione uma mesa...</option>
-                  {freeTablesForTransfer.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      Mesa {t.table_number} ({t.label || "Salão"})
-                    </option>
-                  ))}
+                  {enrichedTables
+                    .filter((t) => {
+                      if (t.id === selectedTable?.id) return false;
+                      if (transferMode === "move") return !t.isOccupied;
+                      if (transferMode === "merge") return t.isOccupied;
+                      return true;
+                    })
+                    .map((t) => (
+                      <option key={t.id} value={t.id}>
+                        Mesa {t.table_number} ({t.isOccupied ? "Ocupada" : "Livre"})
+                      </option>
+                    ))}
                 </select>
               </div>
               <div className="flex justify-end gap-2">
@@ -2066,12 +2618,113 @@ export default function WaiterPage() {
                   disabled={!transferTargetId || isTransferring}
                   className="h-9 px-5 !rounded-[4px] bg-[#047857] hover:bg-[#036348] text-white font-bold cursor-pointer"
                 >
-                  {isTransferring ? "Transferindo..." : "Confirmar Troca"}
+                  {isTransferring ? "Salvando..." : "Confirmar"}
                 </Button>
               </div>
             </form>
           </DialogContent>
         </Dialog>
+
+        {/* Modal Cancelar Item / Pedido da Mesa */}
+        <Dialog open={Boolean(cancellingOrder)} onOpenChange={(o) => !o && setCancellingOrder(null)}>
+          <DialogContent className="max-w-sm !rounded-[6px]">
+            <DialogHeader>
+              <DialogTitle className="text-base font-extrabold text-rose-700">
+                Cancelar Pedido da Mesa {selectedTable?.table_number}
+              </DialogTitle>
+            </DialogHeader>
+            <form onSubmit={handleCancelOrder} className="space-y-3 mt-1">
+              <p className="text-xs text-gray-600">
+                Confirma o cancelamento deste lançamento de{" "}
+                <strong>R$ {formatMoney(cancellingOrder?.total_amount ?? cancellingOrder?.total ?? 0)}</strong>?
+              </p>
+              <Input
+                value={cancelReason}
+                onChange={(e) => setCancelReason(e.target.value)}
+                placeholder="Motivo (opcional, ex: cliente desistiu)"
+                className="h-9 !rounded-[4px] text-sm"
+              />
+              <div className="flex justify-end gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setCancellingOrder(null)}
+                  className="h-9 !rounded-[4px] font-bold cursor-pointer"
+                >
+                  Voltar
+                </Button>
+                <Button
+                  type="submit"
+                  disabled={isCancellingOrder}
+                  className="h-9 px-4 !rounded-[4px] bg-rose-600 hover:bg-rose-700 text-white font-bold cursor-pointer"
+                >
+                  {isCancellingOrder ? "Cancelando..." : "Confirmar Cancelamento"}
+                </Button>
+              </div>
+            </form>
+          </DialogContent>
+        </Dialog>
+
+        {/* Modais de Customização (Complementos, Tamanhos & Pizza Meio-a-Meio) */}
+        {selectedProductModal && (
+          <ProductDetailModal
+            product={selectedProductModal}
+            complementGroups={(() => {
+              const matchedCategory = findMatchingCategory(selectedProductModal, categories);
+              const virtualVariationGroup = buildCategoryVariationComplementGroup(
+                selectedProductModal,
+                matchedCategory
+              );
+              const linkedGroupIds = productComplementGroups
+                .filter((pcg) => pcg.product_id === selectedProductModal.id)
+                .map((pcg) => pcg.group_id);
+              const dbGroups = complementGroups
+                .filter((g) => g.active !== false && linkedGroupIds.includes(g.id))
+                .sort((a, b) => (a.order_index || 0) - (b.order_index || 0))
+                .map((g) => ({
+                  ...g,
+                  items: complementItems
+                    .filter((i) => i.group_id === g.id && i.active !== false)
+                    .sort((a, b) => (a.order_index || 0) - (b.order_index || 0)),
+                }));
+              return virtualVariationGroup ? [virtualVariationGroup, ...dbGroups] : dbGroups;
+            })()}
+            additionals={additionals.filter((a) => a.product_id === selectedProductModal.id)}
+            isOpen={Boolean(selectedProductModal)}
+            onClose={() => setSelectedProductModal(null)}
+            onAddToCart={handleAddCustomizedItemToCart}
+            isVisualOnly={false}
+          />
+        )}
+
+        {selectedPizzaModal && (() => {
+          const matchedPizzaCategory = findMatchingCategory(selectedPizzaModal, categories);
+          const categoryFlavors = products.filter((p) => {
+            if (!matchedPizzaCategory) {
+              return p.category === selectedPizzaModal.category || p.category_id === selectedPizzaModal.category_id;
+            }
+            return (
+              p.category === matchedPizzaCategory.id ||
+              p.category_id === matchedPizzaCategory.id ||
+              (p.category && typeof p.category === "string" && p.category.toLowerCase() === matchedPizzaCategory.name?.toLowerCase())
+            );
+          });
+          return (
+            <PizzaBuilderModal
+              isOpen={Boolean(selectedPizzaModal)}
+              onClose={() => setSelectedPizzaModal(null)}
+              initialProduct={selectedPizzaModal}
+              category={matchedPizzaCategory}
+              allCategoryProducts={categoryFlavors}
+              allComplementGroups={complementGroups}
+              allComplementItems={complementItems}
+              productComplementGroups={productComplementGroups}
+              pricingRule={tenant?.pizza_pricing_rule || "highest_price"}
+              onAddToCart={handleAddCustomizedItemToCart}
+              isVisualOnly={false}
+            />
+          );
+        })()}
       </div>
     </div>
   );
