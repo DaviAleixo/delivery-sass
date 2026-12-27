@@ -61,10 +61,34 @@ function Icon({ type }) {
 
 function Card({ card, index, shift, initial, onHover }) {
   const video = useRef(null);
+  const cardRef = useRef(null);
   const [paused, setPaused] = useState(true);
+  const [shouldLoadVideo, setShouldLoadVideo] = useState(false);
+
+  useEffect(() => {
+    const el = cardRef.current;
+    if (!el || typeof IntersectionObserver === "undefined") {
+      setShouldLoadVideo(true);
+      return;
+    }
+    const obs = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) {
+          setShouldLoadVideo(true);
+        } else {
+          video.current?.pause();
+          setPaused(true);
+        }
+      },
+      { rootMargin: "150px" }
+    );
+    obs.observe(el);
+    return () => obs.disconnect();
+  }, []);
 
   const handleEnter = () => {
     onHover();
+    setShouldLoadVideo(true);
     video.current?.play().catch(() => {});
     setPaused(false);
   };
@@ -76,6 +100,7 @@ function Card({ card, index, shift, initial, onHover }) {
 
   return (
     <article
+      ref={cardRef}
       className={"card " + (initial ? "initial" : "")}
       style={{ transform: `translate3d(0,${shift * (index + 1)}%,0)` }}
       onMouseEnter={handleEnter}
@@ -84,11 +109,11 @@ function Card({ card, index, shift, initial, onHover }) {
       <div className="media">
         <video
           ref={video}
-          src={`${card.src}#t=0.5`}
+          src={shouldLoadVideo ? `${card.src}#t=0.5` : undefined}
           muted
           loop
           playsInline
-          preload="metadata"
+          preload={shouldLoadVideo ? "metadata" : "none"}
         />
         <div className="shade" />
         <button
