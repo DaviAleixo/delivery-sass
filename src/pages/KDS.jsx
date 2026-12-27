@@ -480,6 +480,10 @@ export default function KDSPage() {
     return tenant?.payment_methods?.kds_show_pos !== false;
   }, [tenant]);
 
+  const waiterAppEnabled = useMemo(() => {
+    return tenant?.payment_methods?.waiter_app_enabled !== false;
+  }, [tenant]);
+
   const activeOrders = useMemo(() => {
     return orders.filter((o) => {
       const normalizedStatus = String(o.status || "").trim().toLowerCase();
@@ -741,7 +745,7 @@ export default function KDSPage() {
                     <CheckCircle2 className="w-4 h-4 shrink-0" />
                     <span className="truncate">Aguardando Motoboy</span>
                   </div>
-                ) : isMesa ? (
+                ) : isMesa && waiterAppEnabled ? (
                   <div className="flex-1 min-w-0 flex items-center gap-1.5">
                     <div className="flex-1 min-w-0 h-10 px-2.5 rounded-xl bg-emerald-50 border border-emerald-200/90 text-[#047857] text-[11px] font-bold flex items-center justify-center gap-1">
                       <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
