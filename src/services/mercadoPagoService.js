@@ -184,3 +184,50 @@ export async function refundPixPayment({ paymentId, amount, orderId = null, tena
     };
   }
 }
+
+export async function createTablePixPayment({ tenantId, sessionId, tableNumber, amount, payerName, payerEmail }) {
+  if (!tenantId || !amount || Number(amount) <= 0) {
+    return { success: false, error: "Dados da mesa inválidos para PIX" };
+  }
+  try {
+    const res = await fetch(MP_FUNCTION_URL, {
+      method: "POST",
+      headers: await getAdminAuthHeaders(),
+      body: JSON.stringify({
+        action: "create_table_pix_payment",
+        tenantId,
+        sessionId,
+        tableNumber,
+        amount,
+        payerName,
+        payerEmail,
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok || data.error) {
+      return { success: false, error: data.error || "Falha ao gerar PIX da mesa" };
+    }
+    return data;
+  } catch (err) {
+    return { success: false, error: err.message || "Erro ao conectar com o serviço de PIX" };
+  }
+}
+
+export async function checkTablePixStatus({ paymentId, tenantId }) {
+  if (!paymentId || !tenantId) return { status: "pending", isApproved: false };
+  try {
+    const res = await fetch(MP_FUNCTION_URL, {
+      method: "POST",
+      headers: await getAdminAuthHeaders(),
+      body: JSON.stringify({
+        action: "check_table_pix_status",
+        paymentId,
+        tenantId,
+      }),
+    });
+    if (!res.ok) return { status: "pending", isApproved: false };
+    return await res.json();
+  } catch {
+    return { status: "pending", isApproved: false };
+  }
+}

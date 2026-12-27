@@ -24,7 +24,7 @@ import {
   hasPizzaPrices,
   isVariationGridCategory,
 } from "@/utils/pizzaPricing";
-import { createPixPayment, checkPaymentStatus } from "@/services/mercadoPagoService";
+import { createTablePixPayment, checkTablePixStatus } from "@/services/mercadoPagoService";
 import { QRCodeSVG } from "qrcode.react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -60,6 +60,10 @@ import {
   Trash2,
   Copy,
   Loader2,
+  Bell,
+  Store,
+  BarChart3,
+  Check,
 } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
@@ -186,6 +190,7 @@ export default function WaiterPage() {
   const [additionals, setAdditionals] = useState([]);
   const [productionSectors, setProductionSectors] = useState([]);
   const [settings, setSettings] = useState(null);
+  const [tenantRuntimeConfig, setTenantRuntimeConfig] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [nowTick, setNowTick] = useState(() => Date.now());
@@ -193,10 +198,15 @@ export default function WaiterPage() {
   const knownReadyIdsRef = useRef(null);
   const knownCallsRef = useRef(null);
 
-  // Views: "tables" | "table_detail" | "catalog"
+  // Views: "tables" | "ready" | "counter" | "shift" | "table_detail" | "catalog"
   const [viewMode, setViewMode] = useState("tables");
   const [filterStatus, setFilterStatus] = useState("all"); // all | available | occupied | bill_requested
   const [tableSearch, setTableSearch] = useState("");
+  const [deliveringOrderId, setDeliveringOrderId] = useState(null);
+  const [isCounterCheckoutOpen, setIsCounterCheckoutOpen] = useState(false);
+  const [counterCustomerName, setCounterCustomerName] = useState("");
+  const [counterPaymentMethod, setCounterPaymentMethod] = useState("pix");
+  const [isConfirmingCounter, setIsConfirmingCounter] = useState(false);
 
   // Selected table & modals
   const [selectedTableId, setSelectedTableId] = useState(null);
@@ -249,7 +259,7 @@ export default function WaiterPage() {
       invalidateCache("restaurant_tables");
       invalidateCache("table_sessions");
       invalidateCache("orders");
-      const [tbls, sess, ords, cats, prods, groups, cItems, pcg, addits, sectors, sets] = await Promise.all([
+      const [tbls, sess, ords, cats, prods, groups, cItems, pcg, addits, sectors, sets, tenantCfgRes] = await Promise.all([
         RestaurantTable.list("table_number").catch(() => []),
         TableSession.list("-opened_at", 150).catch(() => []),
         Order.list("-created_date", 250).catch(() => []),
@@ -261,6 +271,14 @@ export default function WaiterPage() {
         ProductAdditional.list().catch(() => []),
         ProductionSector.list("order_index").catch(() => []),
         Settings.list().catch(() => []),
+        isSupabaseConfigured() && supabase && activeTenantId
+          ? supabase
+              .from("tenants")
+              .select("payment_methods, kds_show_dine_in")
+              .eq("id", activeTenantId)
+              .maybeSingle()
+              .catch(() => ({ data: null }))
+          : Promise.resolve({ data: null }),
       ]);
 
       const safeOrders = Array.isArray(ords) ? ords : [];
@@ -316,13 +334,14 @@ export default function WaiterPage() {
       setAdditionals(Array.isArray(addits) ? addits : []);
       setProductionSectors(Array.isArray(sectors) ? sectors : []);
       if (Array.isArray(sets) && sets.length > 0) setSettings(sets[0]);
+      if (tenantCfgRes?.data) setTenantRuntimeConfig(tenantCfgRes.data);
     } catch (err) {
       console.error("[WaiterPage] Erro ao carregar dados:", err);
     } finally {
       setIsLoading(false);
       setIsRefreshing(false);
     }
-  }, []);
+  }, [activeTenantId]);
 
   useEffect(() => {
     loadAllData();
@@ -400,6 +419,79 @@ export default function WaiterPage() {
   const defaultFeeIncluded =
     settings?.table_service_fee_default_included === true ||
     settings?.payment_methods?.table_service_fee_default_included === true;
+
+  const hasMercadoPago = useMemo(() => {
+    const pm =
+      tenantRuntimeConfig?.payment_methods ||
+      tenant?.payment_methods ||
+      settings?.payment_methods ||
+      {};
+    return Boolean(pm.mp_access_token || pm.mp_enabled);
+  }, [tenantRuntimeConfig, tenant, settings]);
+
+  const isKdsEnabled = useMemo(() => {
+    if (
+      tenantRuntimeConfig &&
+      tenantRuntimeConfig.kds_show_dine_in !== undefined &&
+      tenantRuntimeConfig.kds_show_dine_in !== null
+    ) {
+      return tenantRuntimeConfig.kds_show_dine_in !== false;
+    }
+    if (
+      settings &&
+      settings.kds_show_dine_in !== undefined &&
+      settings.kds_show_dine_in !== null
+    ) {
+      return settings.kds_show_dine_in !== false;
+    }
+    return true;
+  }, [tenantRuntimeConfig, settings]);
+
+  const readyOrders = useMemo(
+    () =>
+      orders
+        .filter((o) => o.status === "pronto")
+        .sort(
+          (a, b) =>
+            new Date(a.updated_date || a.created_date || 0).getTime() -
+            new Date(b.updated_date || b.created_date || 0).getTime()
+        ),
+    [orders]
+  );
+
+  const showReadyTab = isKdsEnabled || readyOrders.length > 0;
+
+  const myShiftStats = useMemo(() => {
+    const todayStr = new Date().toDateString();
+    const normWaiter = waiterName.trim().toLowerCase();
+    const myOrdersToday = orders.filter((o) => {
+      if (o.status === "cancelado") return false;
+      const ordWaiter = String(o.waiter_name || "").trim().toLowerCase();
+      if (!ordWaiter || ordWaiter !== normWaiter) return false;
+      if (!o.created_date) return false;
+      return new Date(o.created_date).toDateString() === todayStr;
+    });
+    const totalSold = myOrdersToday.reduce(
+      (sum, o) => sum + (Number(o.total_amount ?? o.total ?? 0) || 0),
+      0
+    );
+    const uniqueTables = new Set(
+      myOrdersToday
+        .map((o) => String(o.table_number || "").trim())
+        .filter((t) => t && t.toLowerCase() !== "balcão")
+    );
+    const sorted = [...myOrdersToday].sort(
+      (a, b) =>
+        new Date(b.created_date || 0).getTime() - new Date(a.created_date || 0).getTime()
+    );
+    return {
+      totalSold,
+      orderCount: myOrdersToday.length,
+      tablesServed: uniqueTables.size,
+      estimatedCommission: isServiceFeeEnabled ? totalSold * (serviceFeeRate / 100) : 0,
+      recentOrders: sorted.slice(0, 20),
+    };
+  }, [orders, waiterName, isServiceFeeEnabled, serviceFeeRate]);
 
   const enrichedTables = useMemo(() => {
     return [...tables]
@@ -1024,25 +1116,27 @@ export default function WaiterPage() {
     if (!selectedTable || amountToCharge <= 0) return;
     setIsGeneratingPix(true);
     try {
-      const pixRefId =
-        selectedTable.activeSession?.id || `mesa_${selectedTable.table_number}_${Date.now()}`;
-      const res = await createPixPayment({
-        orderId: pixRefId,
-        orderNumber: selectedTable.table_number,
+      const sessionId =
+        selectedTable.activeSession?.id &&
+        !String(selectedTable.activeSession.id).startsWith("virtual_")
+          ? selectedTable.activeSession.id
+          : null;
+      const res = await createTablePixPayment({
+        tenantId: activeTenantId,
+        sessionId,
+        tableNumber: selectedTable.table_number,
         amount: Number(amountToCharge.toFixed(2)),
-        description: `${storeName} - Mesa ${selectedTable.table_number}`,
         payerName: selectedTable.activeSession?.customer_name || `Mesa ${selectedTable.table_number}`,
-        payerPhone: selectedTable.activeSession?.customer_phone || "",
+        payerEmail: "",
       });
-      if (!res?.success || !res?.qr_code) {
+      if (!res?.success || !res?.qrCode) {
         toast.error(res?.error || "PIX online não configurado nesta loja (verifique Mercado Pago).");
         return;
       }
       setWaiterPixData({
-        paymentId: res.payment_id,
-        orderId: pixRefId,
-        qrCode: res.qr_code,
-        qrCodeBase64: res.qr_code_base64 || null,
+        paymentId: res.paymentId,
+        qrCode: res.qrCode,
+        qrCodeBase64: res.qrCodeBase64 || null,
         amount: amountToCharge,
       });
     } catch (err) {
@@ -1057,9 +1151,9 @@ export default function WaiterPage() {
     if (!waiterPixData?.paymentId || !isCloseTableOpen) return;
     const timer = setInterval(async () => {
       try {
-        const st = await checkPaymentStatus({
+        const st = await checkTablePixStatus({
           paymentId: waiterPixData.paymentId,
-          orderId: waiterPixData.orderId,
+          tenantId: activeTenantId,
         });
         if (st?.isApproved || st?.status === "approved") {
           clearInterval(timer);
@@ -1070,7 +1164,7 @@ export default function WaiterPage() {
       } catch {}
     }, 3000);
     return () => clearInterval(timer);
-  }, [waiterPixData, isCloseTableOpen]);
+  }, [waiterPixData, isCloseTableOpen, activeTenantId]);
 
   const handleTransferTable = async (e) => {
     e?.preventDefault();
@@ -1267,6 +1361,30 @@ export default function WaiterPage() {
     );
   };
 
+  const buildStampedOrderItems = (cartList) =>
+    stampOrderItemsWithSectors(
+      cartList.map((item) => {
+        const cat = categories.find((c) => c.id === item.category_id || c.id === item.category);
+        return {
+          product_id: item.id,
+          product_name: item.name,
+          name: item.name,
+          product_price: Number(item.price) || 0,
+          price: Number(item.price) || 0,
+          category_id: cat?.id || item.category_id || item.category || null,
+          category_name: cat?.name || "Geral",
+          quantity: item.qty,
+          subtotal: (Number(item.price) || 0) * item.qty,
+          additionals: Array.isArray(item.additionals) ? item.additionals : [],
+          complements: Array.isArray(item.complements) ? item.complements : [],
+          pizza_size_id: item.pizza_size_id || null,
+          pizza_flavors: Array.isArray(item.pizza_flavors) ? item.pizza_flavors : [],
+          notes: item.notes || "",
+        };
+      }),
+      { sectors: productionSectors, products, categories }
+    );
+
   const handleSendOrder = async () => {
     if (!selectedTable || cart.length === 0) return;
     setIsSubmitting(true);
@@ -1291,28 +1409,7 @@ export default function WaiterPage() {
             ? selectedTable.activeSession.id
             : null,
         waiter_name: waiterName,
-        items: stampOrderItemsWithSectors(
-          cart.map((item) => {
-            const cat = categories.find((c) => c.id === item.category_id || c.id === item.category);
-            return {
-              product_id: item.id,
-              product_name: item.name,
-              name: item.name,
-              product_price: Number(item.price) || 0,
-              price: Number(item.price) || 0,
-              category_id: cat?.id || item.category_id || item.category || null,
-              category_name: cat?.name || "Geral",
-              quantity: item.qty,
-              subtotal: (Number(item.price) || 0) * item.qty,
-              additionals: Array.isArray(item.additionals) ? item.additionals : [],
-              complements: Array.isArray(item.complements) ? item.complements : [],
-              pizza_size_id: item.pizza_size_id || null,
-              pizza_flavors: Array.isArray(item.pizza_flavors) ? item.pizza_flavors : [],
-              notes: item.notes || "",
-            };
-          }),
-          { sectors: productionSectors, products, categories }
-        ),
+        items: buildStampedOrderItems(cart),
       };
 
       const createdOrder = await Order.create(orderData);
@@ -1339,6 +1436,64 @@ export default function WaiterPage() {
     }
   };
 
+  const handleMarkOrderDelivered = async (orderId) => {
+    if (!orderId) return;
+    setDeliveringOrderId(orderId);
+    try {
+      await Order.update(orderId, { status: "entregue" });
+      invalidateCache("orders");
+      await loadAllData(true);
+      toast.success("Pedido marcado como entregue!");
+    } catch (err) {
+      console.error("[WaiterPage] Erro ao marcar pedido entregue:", err);
+      toast.error("Erro ao atualizar status do pedido.");
+    } finally {
+      setDeliveringOrderId(null);
+    }
+  };
+
+  const handleConfirmCounterOrder = async (e) => {
+    e?.preventDefault();
+    if (cart.length === 0) return;
+    setIsConfirmingCounter(true);
+    try {
+      const orderData = {
+        tenant_id: activeTenantId,
+        customer_name: counterCustomerName.trim() || "Cliente Balcão",
+        customer_phone: "",
+        total_amount: cartTotal,
+        status: "confirmado",
+        payment_status: "paid",
+        payment_method: counterPaymentMethod,
+        order_type: "pickup",
+        table_number: "Balcão",
+        waiter_name: waiterName,
+        items: buildStampedOrderItems(cart),
+      };
+
+      const createdOrder = await Order.create(orderData);
+      if (createdOrder) {
+        enqueueOrders([createdOrder]);
+        if (createdOrder._offlineQueued) {
+          dispatchToLocalSpoolerHub(createdOrder).catch(() => {});
+          toast.warning("Venda balcão salva offline!");
+        } else {
+          toast.success("Venda rápida no balcão lançada!");
+        }
+      }
+
+      setCart([]);
+      setCounterCustomerName("");
+      setIsCounterCheckoutOpen(false);
+      await loadAllData(true);
+    } catch (err) {
+      console.error("[WaiterPage] Erro ao lançar venda balcão:", err);
+      toast.error("Erro ao registrar venda no balcão.");
+    } finally {
+      setIsConfirmingCounter(false);
+    }
+  };
+
   const storeName = settings?.restaurant_name || tenant?.name || "PedeMuleke";
   const occupiedCount = enrichedTables.filter((t) => t.isOccupied).length;
   const availableCount = enrichedTables.length - occupiedCount;
@@ -1355,11 +1510,16 @@ export default function WaiterPage() {
         fontFamily: "'Adyen', Helvetica, Arial, sans-serif",
       }}
     >
-      <div className="w-full max-w-md min-h-screen bg-white sm:border-x sm:border-gray-200 flex flex-col pb-20">
+      <div
+        className={cn(
+          "w-full max-w-md min-h-screen bg-white sm:border-x sm:border-gray-200 flex flex-col",
+          viewMode === "counter" && cartCount > 0 ? "pb-36" : "pb-20"
+        )}
+      >
         {/* Header Mobile-First Quadrado */}
         <header className="sticky top-0 z-30 bg-white border-b border-gray-200 px-3.5 py-2.5 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
-            {viewMode !== "tables" ? (
+            {viewMode === "table_detail" || viewMode === "catalog" ? (
               <button
                 type="button"
                 onClick={() => {
@@ -1381,6 +1541,12 @@ export default function WaiterPage() {
               <h1 className="text-sm font-extrabold text-gray-950 truncate leading-tight">
                 {viewMode === "tables"
                   ? storeName
+                  : viewMode === "ready"
+                  ? "Prontos (Boqueta)"
+                  : viewMode === "counter"
+                  ? "Balcão • Venda Rápida"
+                  : viewMode === "shift"
+                  ? "Meu Turno"
                   : viewMode === "table_detail" && selectedTable
                   ? `Mesa ${selectedTable.table_number}`
                   : selectedTable
@@ -1806,13 +1972,17 @@ export default function WaiterPage() {
           </main>
         )}
 
-        {/* VIEW 3: CATÁLOGO RÁPIDO MOBILE */}
-        {viewMode === "catalog" && selectedTable && (
+        {/* VIEW 3: CATÁLOGO RÁPIDO MOBILE (MESA OU BALCÃO) */}
+        {((viewMode === "catalog" && selectedTable) || viewMode === "counter") && (
           <main className="flex-1 flex flex-col">
             <div className="p-3 bg-gray-50 border-b border-gray-200 space-y-2.5">
               <div className="bg-emerald-50 border border-emerald-200 rounded-[4px] px-3 py-1.5 flex items-center justify-between text-xs">
                 <span className="font-semibold text-emerald-950">
-                  Comanda: <strong>{selectedComandaName || "Comanda 01"}</strong>
+                  {viewMode === "counter" ? (
+                    <>Venda Rápida — <strong>Balcão / Retirada</strong></>
+                  ) : (
+                    <>Comanda: <strong>{selectedComandaName || "Comanda 01"}</strong></>
+                  )}
                 </span>
                 <span className="text-[#047857] font-bold">{waiterName}</span>
               </div>
@@ -1992,30 +2162,328 @@ export default function WaiterPage() {
           </main>
         )}
 
-        {/* Barra fixa inferior para enviar pedido */}
-        {viewMode === "catalog" && cartCount > 0 && (
-          <div className="fixed bottom-0 inset-x-0 z-40 flex justify-center pointer-events-none">
+        {/* VIEW: PRONTOS (BOQUETA) */}
+        {viewMode === "ready" && (
+          <main className="flex-1 p-3 space-y-2.5 bg-gray-50">
+            {readyOrders.length === 0 ? (
+              <div className="bg-white border border-gray-200 rounded-[4px] p-8 text-center space-y-2">
+                <Bell className="w-8 h-8 text-gray-300 mx-auto" />
+                <p className="text-sm font-extrabold text-gray-800">Nenhum pedido pronto no momento</p>
+                <p className="text-xs text-gray-500">
+                  Assim que a cozinha finalizar um prato no KDS, ele aparecerá aqui para retirada.
+                </p>
+              </div>
+            ) : (
+              readyOrders.map((ord) => {
+                const itemsList = Array.isArray(ord.items) ? ord.items : [];
+                const isCounterOrd =
+                  String(ord.table_number || "").toLowerCase() === "balcão" ||
+                  ord.order_type === "pickup";
+                return (
+                  <div
+                    key={ord.id}
+                    className="bg-white border border-emerald-300 rounded-[4px] p-3 space-y-2.5"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <div className="flex items-center gap-1.5">
+                          <span className="px-2 py-0.5 rounded-[3px] bg-emerald-600 text-white text-[11px] font-black">
+                            {ord.table_number
+                              ? isCounterOrd
+                                ? "Balcão"
+                                : `Mesa ${ord.table_number}`
+                              : `#${String(ord.id).slice(0, 6)}`}
+                          </span>
+                          <span className="text-[11px] font-bold text-gray-500 flex items-center gap-1">
+                            <Clock className="w-3 h-3" />
+                            {formatElapsed(ord.updated_date || ord.created_date)}
+                          </span>
+                        </div>
+                        <p className="text-xs font-bold text-gray-900 mt-1">
+                          {ord.customer_name || "Cliente"}
+                          {ord.waiter_name ? ` • Garçom: ${ord.waiter_name}` : ""}
+                        </p>
+                      </div>
+                      <Button
+                        type="button"
+                        size="sm"
+                        disabled={deliveringOrderId === ord.id}
+                        onClick={() => handleMarkOrderDelivered(ord.id)}
+                        className="h-9 px-3 !rounded-[4px] bg-[#047857] hover:bg-[#036348] text-white font-bold text-xs cursor-pointer shrink-0"
+                      >
+                        <Check className="w-3.5 h-3.5 mr-1" />
+                        {deliveringOrderId === ord.id ? "Salvando..." : "Entregue"}
+                      </Button>
+                    </div>
+                    <div className="border-t border-gray-100 pt-2 space-y-1">
+                      {itemsList.map((it, idx) => (
+                        <p key={idx} className="text-xs text-gray-800 font-semibold">
+                          {it.quantity || 1}x {it.product_name || it.name}
+                          {it.notes ? (
+                            <span className="text-[11px] text-amber-700 font-normal"> ({it.notes})</span>
+                          ) : null}
+                        </p>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </main>
+        )}
+
+        {/* VIEW: MEU TURNO (RELATÓRIO DO GARÇOM) */}
+        {viewMode === "shift" && (
+          <main className="flex-1 p-3 space-y-3 bg-gray-50">
+            <div className="bg-white border border-gray-200 rounded-[4px] p-3">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-gray-500">
+                Resumo de Hoje • {waiterName}
+              </p>
+              <p className="text-2xl font-black text-gray-950 tabular-nums mt-0.5">
+                R$ {formatMoney(myShiftStats.totalSold)}
+              </p>
+              <p className="text-[11px] text-gray-500 mt-0.5">
+                Total vendido apenas nos pedidos lançados por você hoje
+              </p>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              <div className="bg-white border border-gray-200 rounded-[4px] p-3">
+                <p className="text-[11px] font-bold text-gray-500 uppercase">Pedidos Lançados</p>
+                <p className="text-xl font-black text-gray-950 tabular-nums mt-0.5">
+                  {myShiftStats.orderCount}
+                </p>
+              </div>
+              <div className="bg-white border border-gray-200 rounded-[4px] p-3">
+                <p className="text-[11px] font-bold text-gray-500 uppercase">Mesas Atendidas</p>
+                <p className="text-xl font-black text-gray-950 tabular-nums mt-0.5">
+                  {myShiftStats.tablesServed}
+                </p>
+              </div>
+              {isServiceFeeEnabled && (
+                <div className="col-span-2 bg-emerald-50 border border-emerald-200 rounded-[4px] p-3 flex items-center justify-between">
+                  <div>
+                    <p className="text-[11px] font-bold text-emerald-900 uppercase">
+                      Comissão Estimada ({serviceFeeRate}%)
+                    </p>
+                    <p className="text-[11px] text-emerald-700">
+                      Baseada na taxa de serviço configurada
+                    </p>
+                  </div>
+                  <p className="text-lg font-black text-[#047857] tabular-nums">
+                    R$ {formatMoney(myShiftStats.estimatedCommission)}
+                  </p>
+                </div>
+              )}
+            </div>
+
+            <div className="space-y-1.5">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-gray-500 px-0.5">
+                Seus Últimos Lançamentos ({myShiftStats.recentOrders.length})
+              </p>
+              {myShiftStats.recentOrders.length === 0 ? (
+                <div className="bg-white border border-gray-200 rounded-[4px] p-6 text-center text-xs text-gray-500">
+                  Você ainda não lançou pedidos hoje.
+                </div>
+              ) : (
+                <div className="bg-white border border-gray-200 rounded-[4px] divide-y divide-gray-200">
+                  {myShiftStats.recentOrders.map((ord) => (
+                    <div key={ord.id} className="p-2.5 flex items-center justify-between gap-2 text-xs">
+                      <div className="min-w-0">
+                        <p className="font-bold text-gray-900 truncate">
+                          {ord.table_number
+                            ? String(ord.table_number).toLowerCase() === "balcão"
+                              ? "Balcão"
+                              : `Mesa ${ord.table_number}`
+                            : "Pedido"}{" "}
+                          • {ord.customer_name || "Cliente"}
+                        </p>
+                        <p className="text-[11px] text-gray-500">
+                          {ord.created_date
+                            ? new Date(ord.created_date).toLocaleTimeString("pt-BR", {
+                                hour: "2-digit",
+                                minute: "2-digit",
+                              })
+                            : ""}{" "}
+                          • {ord.status}
+                        </p>
+                      </div>
+                      <span className="font-black text-gray-950 tabular-nums shrink-0">
+                        R$ {formatMoney(ord.total_amount ?? ord.total ?? 0)}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </main>
+        )}
+
+        {/* Barra fixa inferior para enviar pedido (Mesa ou Balcão) */}
+        {(viewMode === "catalog" || viewMode === "counter") && cartCount > 0 && (
+          <div
+            className={cn(
+              "fixed inset-x-0 z-40 flex justify-center pointer-events-none",
+              viewMode === "counter" ? "bottom-16" : "bottom-0"
+            )}
+          >
             <div className="w-full max-w-md bg-white border-t border-gray-200 p-3 flex items-center justify-between gap-3 pointer-events-auto">
               <div>
                 <p className="text-[11px] font-semibold text-gray-500">
-                  {cartCount} {cartCount === 1 ? "item" : "itens"} • Mesa {selectedTable?.table_number}
+                  {cartCount} {cartCount === 1 ? "item" : "itens"} •{" "}
+                  {viewMode === "counter" ? "Balcão" : `Mesa ${selectedTable?.table_number}`}
                 </p>
                 <p className="text-base font-black text-gray-950 tabular-nums">
                   R$ {formatMoney(cartTotal)}
                 </p>
               </div>
-              <Button
-                type="button"
-                onClick={handleSendOrder}
-                disabled={isSubmitting}
-                className="h-10 px-4 !rounded-[4px] bg-[#047857] hover:bg-[#036348] text-white font-bold text-xs cursor-pointer"
-              >
-                <Send className="w-4 h-4 mr-1.5" />
-                {isSubmitting ? "Enviando..." : "Enviar p/ Cozinha"}
-              </Button>
+              {viewMode === "counter" ? (
+                <Button
+                  type="button"
+                  onClick={() => setIsCounterCheckoutOpen(true)}
+                  className="h-10 px-4 !rounded-[4px] bg-[#047857] hover:bg-[#036348] text-white font-bold text-xs cursor-pointer"
+                >
+                  <CheckCircle2 className="w-4 h-4 mr-1.5" />
+                  Finalizar Venda
+                </Button>
+              ) : (
+                <Button
+                  type="button"
+                  onClick={handleSendOrder}
+                  disabled={isSubmitting}
+                  className="h-10 px-4 !rounded-[4px] bg-[#047857] hover:bg-[#036348] text-white font-bold text-xs cursor-pointer"
+                >
+                  <Send className="w-4 h-4 mr-1.5" />
+                  {isSubmitting ? "Enviando..." : "Enviar p/ Cozinha"}
+                </Button>
+              )}
             </div>
           </div>
         )}
+
+        {/* Bottom Navigation Bar (Abas Principais) */}
+        {["tables", "ready", "counter", "shift"].includes(viewMode) && (
+          <nav className="fixed bottom-0 inset-x-0 z-40 flex justify-center pointer-events-none">
+            <div className="w-full max-w-md h-16 bg-white border-t border-gray-200 grid auto-cols-fr grid-flow-col pointer-events-auto">
+              {[
+                { id: "tables", label: "Mesas", icon: UtensilsCrossed },
+                ...(showReadyTab
+                  ? [{ id: "ready", label: "Prontos", icon: Bell, badge: readyOrders.length }]
+                  : []),
+                { id: "counter", label: "Balcão", icon: Store },
+                { id: "shift", label: "Meu Turno", icon: BarChart3 },
+              ].map((navItem) => {
+                const NavIcon = navItem.icon;
+                const active = viewMode === navItem.id;
+                return (
+                  <button
+                    key={navItem.id}
+                    type="button"
+                    onClick={() => {
+                      if (navItem.id === "counter" && viewMode !== "counter") {
+                        setCart([]);
+                        setSelectedCatId("all");
+                        setProductSearch("");
+                      }
+                      setViewMode(navItem.id);
+                    }}
+                    className={cn(
+                      "flex flex-col items-center justify-center gap-1 relative cursor-pointer border-t-2 transition-colors",
+                      active
+                        ? "border-[#047857] text-[#047857] bg-emerald-50/40"
+                        : "border-transparent text-gray-500 hover:text-gray-900"
+                    )}
+                  >
+                    <div className="relative">
+                      <NavIcon className="w-5 h-5" />
+                      {navItem.badge > 0 && (
+                        <span className="absolute -top-1.5 -right-2.5 min-w-[16px] h-4 px-1 rounded-[3px] bg-rose-600 text-white text-[10px] font-black flex items-center justify-center">
+                          {navItem.badge}
+                        </span>
+                      )}
+                    </div>
+                    <span className="text-[11px] font-bold leading-none">{navItem.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </nav>
+        )}
+
+        {/* Modal Finalizar Venda Balcão */}
+        <Dialog open={isCounterCheckoutOpen} onOpenChange={setIsCounterCheckoutOpen}>
+          <DialogContent className="max-w-sm !rounded-[6px]">
+            <DialogHeader>
+              <DialogTitle className="text-base font-extrabold">
+                Finalizar Venda • Balcão
+              </DialogTitle>
+            </DialogHeader>
+            <form onSubmit={handleConfirmCounterOrder} className="space-y-3 pt-1">
+              <div className="bg-gray-50 border border-gray-200 rounded-[4px] p-3 flex items-center justify-between">
+                <span className="text-xs font-bold text-gray-600">Total ({cartCount} itens)</span>
+                <span className="text-lg font-black text-gray-950 tabular-nums">
+                  R$ {formatMoney(cartTotal)}
+                </span>
+              </div>
+              <div>
+                <label className="text-xs font-bold text-gray-700 block mb-1">
+                  Nome do Cliente (opcional)
+                </label>
+                <Input
+                  value={counterCustomerName}
+                  onChange={(e) => setCounterCustomerName(e.target.value)}
+                  placeholder="Ex: Cliente Balcão"
+                  className="h-10 !rounded-[4px]"
+                />
+              </div>
+              <div>
+                <label className="text-xs font-bold text-gray-700 block mb-1.5">
+                  Forma de Pagamento
+                </label>
+                <div className="grid grid-cols-2 gap-1.5">
+                  {WAITER_PAYMENT_METHODS.map((pm) => {
+                    const Icon = pm.icon;
+                    const active = counterPaymentMethod === pm.id;
+                    return (
+                      <button
+                        key={pm.id}
+                        type="button"
+                        onClick={() => setCounterPaymentMethod(pm.id)}
+                        className={cn(
+                          "h-10 px-3 rounded-[4px] text-xs font-bold border cursor-pointer flex items-center justify-center gap-2",
+                          pm.fullWidth && "col-span-2",
+                          active
+                            ? "bg-[#047857] text-white border-[#047857]"
+                            : "bg-white text-gray-700 border-gray-300"
+                        )}
+                      >
+                        <Icon className="w-4 h-4 shrink-0" />
+                        <span>{pm.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+              <div className="flex justify-end gap-2 pt-1">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setIsCounterCheckoutOpen(false)}
+                  className="!rounded-[4px]"
+                >
+                  Cancelar
+                </Button>
+                <Button
+                  type="submit"
+                  disabled={isConfirmingCounter}
+                  className="!rounded-[4px] bg-[#047857] hover:bg-[#036348] text-white font-bold"
+                >
+                  {isConfirmingCounter ? "Confirmando..." : "Confirmar Venda"}
+                </Button>
+              </div>
+            </form>
+          </DialogContent>
+        </Dialog>
 
         {/* Modal Abrir Mesa Livre */}
         <Dialog open={Boolean(openModalTable)} onOpenChange={(o) => !o && setOpenModalTable(null)}>
@@ -2374,7 +2842,7 @@ export default function WaiterPage() {
                           </div>
                         </div>
 
-                        {closePaymentMethod === "pix" && (
+                        {closePaymentMethod === "pix" && hasMercadoPago && (
                           <div className="bg-emerald-50 border border-emerald-200 rounded-[4px] p-3 space-y-2">
                             {!waiterPixData ? (
                               <Button
