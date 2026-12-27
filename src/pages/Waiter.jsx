@@ -62,6 +62,31 @@ function getActiveTenantId(tenant, authUser) {
   );
 }
 
+const WAITER_PAYMENT_METHODS = [
+  { id: "dinheiro", label: "Dinheiro" },
+  { id: "pix", label: "Pix" },
+  { id: "cartao_debito", label: "Cartão Débito" },
+  { id: "cartao_credito", label: "Cartão Crédito" },
+  { id: "vale_refeicao", label: "Vale Refeição" },
+];
+
+function getWaiterPaymentLabel(methodKey) {
+  const m = String(methodKey || "").toLowerCase();
+  if (m === "dinheiro" || m === "cash") return "Dinheiro";
+  if (m === "pix") return "Pix";
+  if (m === "cartao_debito" || m === "debito" || m === "debit") return "Cartão Débito";
+  if (m === "cartao_credito" || m === "credito" || m === "credit") return "Cartão Crédito";
+  if (m === "vale_refeicao" || m === "vale" || m === "refeicao" || m === "voucher") return "Vale Refeição";
+  if (m.startsWith("multiplo")) return "Múltiplos Meios";
+  return methodKey || "Outro";
+}
+
+function getSessionPaymentsList(session) {
+  const details = session?.payment_details;
+  if (!details || typeof details !== "object" || Array.isArray(details)) return [];
+  return Array.isArray(details.payments) ? details.payments : [];
+}
+
 function formatMoney(v) {
   return (Number(v) || 0).toFixed(2).replace(".", ",");
 }
@@ -130,6 +155,8 @@ export default function WaiterPage() {
   const [isCloseTableOpen, setIsCloseTableOpen] = useState(false);
   const [closePaymentMethod, setClosePaymentMethod] = useState("pix");
   const [closeDiscount, setCloseDiscount] = useState("");
+  const [closeCashGiven, setCloseCashGiven] = useState("");
+  const [partialAmountInput, setPartialAmountInput] = useState("");
   const [isClosingTable, setIsClosingTable] = useState(false);
   const [splitPeople, setSplitPeople] = useState(1);
 
@@ -326,6 +353,10 @@ export default function WaiterPage() {
             : 0;
         const hasReadyOrder = tableOrders.some((o) => o.status === "pronto");
 
+        const priorPayments = getSessionPaymentsList(activeSession);
+        const priorPaidTotal = priorPayments.reduce((s, p) => s + (Number(p.amount) || 0), 0);
+        const remainingBalance = Math.max(0, totalWithFee - priorPaidTotal);
+
         return {
           ...tbl,
           isOccupied,
@@ -336,6 +367,9 @@ export default function WaiterPage() {
           includeServiceFee,
           serviceFeeAmount,
           totalWithFee,
+          priorPayments,
+          priorPaidTotal,
+          remainingBalance,
           comandasList,
           byPerson: Object.values(byPersonMap),
           idleMinutes,
@@ -560,6 +594,65 @@ export default function WaiterPage() {
     }
   };
 
+  const handleRegisterPartialPayment = async () => {
+    if (!selectedTable?.activeSession?.id) return;
+    const amt = Number(String(partialAmountInput || "").replace(",", "."));
+    if (!Number.isFinite(amt) || amt <= 0) {
+      toast.error("Informe um valor válido para o pagamento parcial.");
+      return;
+    }
+    const maxPayable = Math.max(
+      0,
+      selectedTable.remainingBalance - (Number(String(closeDiscount || "0").replace(",", ".")) || 0)
+    );
+    if (amt > maxPayable + 0.01) {
+      toast.warning(`Valor excede o saldo restante (R$ ${formatMoney(maxPayable)}).`);
+      return;
+    }
+
+    setIsClosingTable(true);
+    try {
+      const targetSession = selectedTable.activeSession;
+      const cashGivenNum = closePaymentMethod === "dinheiro" && closeCashGiven
+        ? Number(String(closeCashGiven).replace(",", "."))
+        : null;
+      const changeVal = cashGivenNum && cashGivenNum > amt ? cashGivenNum - amt : 0;
+
+      const newPayRecord = {
+        id: `pay_${Date.now()}_waiter`,
+        amount: amt,
+        method: closePaymentMethod,
+        method_label: getWaiterPaymentLabel(closePaymentMethod),
+        customer_name: selectedComandaName || targetSession.customer_name || null,
+        notes: `Lançado por Garçom: ${waiterName}`,
+        cash_given: cashGivenNum,
+        change_amount: changeVal,
+        created_at: new Date().toISOString(),
+      };
+
+      const updatedPayments = [...(selectedTable.priorPayments || []), newPayRecord];
+      const updatedDetails = {
+        ...(typeof targetSession.payment_details === "object" && !Array.isArray(targetSession.payment_details)
+          ? targetSession.payment_details
+          : {}),
+        payments: updatedPayments,
+      };
+
+      await TableSession.update(targetSession.id, { payment_details: updatedDetails });
+      invalidateCache("table_sessions");
+      window.dispatchEvent(new CustomEvent("db_event_table_sessions", { detail: { type: "update" } }));
+      setPartialAmountInput("");
+      setCloseCashGiven("");
+      toast.success(`Pagamento parcial de R$ ${formatMoney(amt)} registrado!`);
+      await loadAllData(true);
+    } catch (err) {
+      console.error("[WaiterPage] Erro no pagamento parcial:", err);
+      toast.error("Erro ao registrar pagamento parcial.");
+    } finally {
+      setIsClosingTable(false);
+    }
+  };
+
   const handleCloseAndReleaseTable = async (e) => {
     e?.preventDefault();
     if (!selectedTable) return;
@@ -570,27 +663,54 @@ export default function WaiterPage() {
       const isRealSession = Boolean(targetSessionId && !String(targetSessionId).startsWith("virtual_"));
       const discountVal = Math.max(0, Number(String(closeDiscount || "0").replace(",", ".")) || 0);
       const serviceFeeVal = selectedTable.includeServiceFee ? selectedTable.serviceFeeAmount : 0;
-      const finalTotal = Math.max(0, selectedTable.subtotal + serviceFeeVal - discountVal);
-      const finalMethod = finalTotal <= 0 ? "sem_consumo" : closePaymentMethod;
+      const totalAmount = Math.max(0, selectedTable.subtotal + serviceFeeVal - discountVal);
+
+      const priorPayments = selectedTable.priorPayments || [];
+      const priorPaidTotal = priorPayments.reduce((s, p) => s + (Number(p.amount) || 0), 0);
+      const remainingToSettle = Math.max(0, totalAmount - priorPaidTotal);
+
+      const allFinalPayments = [...priorPayments];
+      if (remainingToSettle > 0) {
+        const cashGivenNum = closePaymentMethod === "dinheiro" && closeCashGiven
+          ? Number(String(closeCashGiven).replace(",", "."))
+          : null;
+        const changeVal = cashGivenNum && cashGivenNum > remainingToSettle
+          ? cashGivenNum - remainingToSettle
+          : 0;
+
+        allFinalPayments.push({
+          id: `pay_${Date.now()}_final`,
+          amount: remainingToSettle,
+          method: closePaymentMethod,
+          method_label: getWaiterPaymentLabel(closePaymentMethod),
+          customer_name: targetSession?.customer_name || null,
+          notes: `Fechado por Garçom: ${waiterName}`,
+          cash_given: cashGivenNum,
+          change_amount: changeVal,
+          created_at: new Date().toISOString(),
+        });
+      }
+
+      const uniqueMethods = [...new Set(allFinalPayments.map((p) => p.method).filter(Boolean))];
+      const finalMethod =
+        totalAmount <= 0 && allFinalPayments.length === 0
+          ? "sem_consumo"
+          : uniqueMethods.length > 1
+          ? "multiplo"
+          : uniqueMethods[0] || closePaymentMethod;
 
       const finalPaymentDetails = {
         ...(typeof targetSession?.payment_details === "object" && !Array.isArray(targetSession?.payment_details)
           ? targetSession.payment_details
           : {}),
+        cash_given:
+          closePaymentMethod === "dinheiro" && closeCashGiven
+            ? Number(String(closeCashGiven).replace(",", "."))
+            : null,
         service_fee_included: selectedTable.includeServiceFee,
         discount: discountVal,
         closed_by_waiter: waiterName,
-        payments: finalTotal > 0
-          ? [
-              {
-                id: `pay_${Date.now()}_waiter`,
-                amount: finalTotal,
-                method: finalMethod,
-                customer_name: targetSession?.customer_name || null,
-                created_at: new Date().toISOString(),
-              },
-            ]
-          : [],
+        payments: allFinalPayments,
       };
 
       if (isSupabaseConfigured() && supabase) {
@@ -633,17 +753,37 @@ export default function WaiterPage() {
           await TableSession.update(targetSessionId, {
             status: "closed",
             closed_at: new Date().toISOString(),
+            subtotal: selectedTable.subtotal,
+            service_fee: serviceFeeVal,
+            discount: discountVal,
+            total_amount: totalAmount,
             payment_method: finalMethod,
             payment_details: finalPaymentDetails,
           }).catch(() => {});
         }
         await RestaurantTable.update(selectedTable.id, { status: "available", current_session_id: null });
+        for (const ord of selectedTable.tableOrders) {
+          await Order.update(ord.id, {
+            status: "entregue",
+            payment_status: "paid",
+            payment_method: finalMethod,
+          }).catch(() => {});
+        }
       }
+
+      invalidateCache("restaurant_tables");
+      invalidateCache("table_sessions");
+      invalidateCache("orders");
+      window.dispatchEvent(new CustomEvent("db_event_restaurant_tables", { detail: { type: "update" } }));
+      window.dispatchEvent(new CustomEvent("db_event_table_sessions", { detail: { type: "update" } }));
+      window.dispatchEvent(new CustomEvent("db_event_orders", { detail: { type: "update" } }));
 
       toast.success(`Mesa ${selectedTable.table_number} fechada e liberada!`);
       setIsCloseTableOpen(false);
       setIsPreBillOpen(false);
       setCloseDiscount("");
+      setCloseCashGiven("");
+      setPartialAmountInput("");
       setSelectedTableId(null);
       setViewMode("tables");
       await loadAllData(true);
@@ -1650,100 +1790,171 @@ export default function WaiterPage() {
         </DialogContent>
       </Dialog>
 
-      {/* Modal Fechar & Liberar Mesa */}
+      {/* Modal Fechar & Liberar Mesa (sincronizado com Salão & Mesas) */}
       <Dialog open={isCloseTableOpen} onOpenChange={setIsCloseTableOpen}>
-        <DialogContent className="max-w-sm rounded-3xl">
+        <DialogContent className="max-w-sm rounded-3xl max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle className="text-lg font-black">
               Fechar e Liberar Mesa {selectedTable?.table_number}
             </DialogTitle>
           </DialogHeader>
-          {selectedTable && (
-            <form onSubmit={handleCloseAndReleaseTable} className="space-y-4 mt-2">
-              <div className="bg-stone-50 border border-stone-200 rounded-2xl p-3 space-y-1 text-xs">
-                <div className="flex justify-between text-stone-600">
-                  <span>Subtotal consumido</span>
-                  <span className="font-semibold tabular-nums">R$ {formatMoney(selectedTable.subtotal)}</span>
-                </div>
-                {selectedTable.includeServiceFee && (
+          {selectedTable && (() => {
+            const discountNum = Math.max(0, Number(String(closeDiscount || "0").replace(",", ".")) || 0);
+            const totalWithDiscount = Math.max(0, selectedTable.totalWithFee - discountNum);
+            const remainingNow = Math.max(0, totalWithDiscount - (selectedTable.priorPaidTotal || 0));
+            const cashGivenNum = Number(String(closeCashGiven || "0").replace(",", ".")) || 0;
+            const changePreview = closePaymentMethod === "dinheiro" && cashGivenNum > remainingNow
+              ? cashGivenNum - remainingNow
+              : 0;
+
+            return (
+              <form onSubmit={handleCloseAndReleaseTable} className="space-y-3.5 mt-2">
+                <div className="bg-stone-50 border border-stone-200 rounded-2xl p-3 space-y-1 text-xs">
                   <div className="flex justify-between text-stone-600">
-                    <span>Taxa ({serviceFeeRate}%)</span>
-                    <span className="font-semibold tabular-nums">R$ {formatMoney(selectedTable.serviceFeeAmount)}</span>
+                    <span>Subtotal consumido</span>
+                    <span className="font-semibold tabular-nums">R$ {formatMoney(selectedTable.subtotal)}</span>
+                  </div>
+                  {selectedTable.includeServiceFee && (
+                    <div className="flex justify-between text-stone-600">
+                      <span>Taxa ({serviceFeeRate}%)</span>
+                      <span className="font-semibold tabular-nums">R$ {formatMoney(selectedTable.serviceFeeAmount)}</span>
+                    </div>
+                  )}
+                  {selectedTable.priorPaidTotal > 0 && (
+                    <div className="flex justify-between text-emerald-700 font-semibold">
+                      <span>Já Pago (Parciais)</span>
+                      <span className="tabular-nums">- R$ {formatMoney(selectedTable.priorPaidTotal)}</span>
+                    </div>
+                  )}
+                  <div className="flex justify-between text-base font-black text-stone-950 pt-1 border-t border-stone-200">
+                    <span>Saldo a Receber</span>
+                    <span className="tabular-nums">R$ {formatMoney(remainingNow)}</span>
+                  </div>
+                </div>
+
+                {selectedTable.priorPayments?.length > 0 && (
+                  <div className="bg-emerald-50/70 border border-emerald-200 rounded-xl p-2.5 space-y-1 text-[11px]">
+                    <p className="font-bold text-emerald-900">Pagamentos já registrados:</p>
+                    {selectedTable.priorPayments.map((p, idx) => (
+                      <div key={p.id || idx} className="flex justify-between text-emerald-800">
+                        <span>{p.method_label || getWaiterPaymentLabel(p.method)}{p.customer_name ? ` (${p.customer_name})` : ""}</span>
+                        <span className="font-bold tabular-nums">R$ {formatMoney(p.amount)}</span>
+                      </div>
+                    ))}
                   </div>
                 )}
-                <div className="flex justify-between text-base font-black text-stone-950 pt-1 border-t border-stone-200">
-                  <span>Total a Receber</span>
-                  <span className="tabular-nums">
-                    R$ {formatMoney(Math.max(0, selectedTable.totalWithFee - (Number(String(closeDiscount || "0").replace(",", ".")) || 0)))}
-                  </span>
-                </div>
-              </div>
 
-              {selectedTable.totalWithFee > 0 && (
-                <>
-                  <div>
-                    <label className="text-xs font-bold text-stone-700 block mb-1.5">
-                      Forma de Pagamento
-                    </label>
-                    <div className="grid grid-cols-2 gap-2">
-                      {[
-                        { id: "pix", label: "PIX" },
-                        { id: "dinheiro", label: "Dinheiro" },
-                        { id: "credito", label: "Cartão Crédito" },
-                        { id: "debito", label: "Cartão Débito" },
-                      ].map((pm) => (
-                        <button
-                          key={pm.id}
-                          type="button"
-                          onClick={() => setClosePaymentMethod(pm.id)}
-                          className={cn(
-                            "h-10 rounded-xl text-xs font-bold border transition-all cursor-pointer",
-                            closePaymentMethod === pm.id
-                              ? "bg-[#047857] text-white border-[#047857]"
-                              : "bg-white text-stone-700 border-stone-200 hover:bg-stone-50"
-                          )}
-                        >
-                          {pm.label}
-                        </button>
-                      ))}
+                {remainingNow > 0 && (
+                  <>
+                    <div>
+                      <label className="text-xs font-bold text-stone-700 block mb-1.5">
+                        Forma de Pagamento
+                      </label>
+                      <div className="grid grid-cols-2 gap-2">
+                        {WAITER_PAYMENT_METHODS.map((pm) => (
+                          <button
+                            key={pm.id}
+                            type="button"
+                            onClick={() => setClosePaymentMethod(pm.id)}
+                            className={cn(
+                              "h-9 rounded-xl text-xs font-bold border transition-all cursor-pointer",
+                              closePaymentMethod === pm.id
+                                ? "bg-[#047857] text-white border-[#047857]"
+                                : "bg-white text-stone-700 border-stone-200 hover:bg-stone-50"
+                            )}
+                          >
+                            {pm.label}
+                          </button>
+                        ))}
+                      </div>
                     </div>
-                  </div>
 
-                  <div>
-                    <label className="text-xs font-bold text-stone-700 block mb-1.5">
-                      Desconto (R$) — Opcional
-                    </label>
-                    <Input
-                      type="text"
-                      inputMode="decimal"
-                      value={closeDiscount}
-                      onChange={(e) => setCloseDiscount(e.target.value)}
-                      placeholder="0,00"
-                      className="h-10 rounded-xl text-sm"
-                    />
-                  </div>
-                </>
-              )}
+                    {closePaymentMethod === "dinheiro" && (
+                      <div>
+                        <label className="text-xs font-bold text-stone-700 block mb-1">
+                          Valor Recebido / Troco para (Opcional)
+                        </label>
+                        <Input
+                          type="text"
+                          inputMode="decimal"
+                          value={closeCashGiven}
+                          onChange={(e) => setCloseCashGiven(e.target.value)}
+                          placeholder={`Ex: ${formatMoney(Math.ceil(remainingNow))}`}
+                          className="h-9 rounded-xl text-sm"
+                        />
+                        {changePreview > 0 && (
+                          <p className="text-xs font-bold text-emerald-700 mt-1">
+                            Troco: R$ {formatMoney(changePreview)}
+                          </p>
+                        )}
+                      </div>
+                    )}
 
-              <div className="flex justify-end gap-2 pt-1">
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => setIsCloseTableOpen(false)}
-                  className="h-10 rounded-xl font-bold cursor-pointer"
-                >
-                  Cancelar
-                </Button>
-                <Button
-                  type="submit"
-                  disabled={isClosingTable}
-                  className="h-10 px-5 rounded-xl bg-[#047857] hover:bg-[#036348] text-white font-bold cursor-pointer"
-                >
-                  {isClosingTable ? "Fechando..." : "Confirmar e Liberar"}
-                </Button>
-              </div>
-            </form>
-          )}
+                    <div className="grid grid-cols-2 gap-2">
+                      <div>
+                        <label className="text-xs font-bold text-stone-700 block mb-1">
+                          Desconto (R$)
+                        </label>
+                        <Input
+                          type="text"
+                          inputMode="decimal"
+                          value={closeDiscount}
+                          onChange={(e) => setCloseDiscount(e.target.value)}
+                          placeholder="0,00"
+                          className="h-9 rounded-xl text-sm"
+                        />
+                      </div>
+                      {selectedTable.activeSession?.id && (
+                        <div>
+                          <label className="text-xs font-bold text-stone-700 block mb-1">
+                            Abater Parcial (R$)
+                          </label>
+                          <div className="flex gap-1">
+                            <Input
+                              type="text"
+                              inputMode="decimal"
+                              value={partialAmountInput}
+                              onChange={(e) => setPartialAmountInput(e.target.value)}
+                              placeholder="0,00"
+                              className="h-9 rounded-xl text-sm"
+                            />
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              disabled={isClosingTable || !partialAmountInput}
+                              onClick={handleRegisterPartialPayment}
+                              className="h-9 px-2.5 rounded-xl text-xs font-bold cursor-pointer shrink-0"
+                            >
+                              +Pago
+                            </Button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  </>
+                )}
+
+                <div className="flex justify-end gap-2 pt-1">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => setIsCloseTableOpen(false)}
+                    className="h-10 rounded-xl font-bold cursor-pointer"
+                  >
+                    Cancelar
+                  </Button>
+                  <Button
+                    type="submit"
+                    disabled={isClosingTable}
+                    className="h-10 px-5 rounded-xl bg-[#047857] hover:bg-[#036348] text-white font-bold cursor-pointer"
+                  >
+                    {isClosingTable ? "Fechando..." : "Confirmar e Liberar"}
+                  </Button>
+                </div>
+              </form>
+            );
+          })()}
         </DialogContent>
       </Dialog>
 
