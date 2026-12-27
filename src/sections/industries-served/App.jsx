@@ -24,7 +24,7 @@ function Media({ item, active }) {
   return (
     <div className={`media-layer ${active ? "current" : ""} ${entering ? "entering" : ""}`} aria-hidden={!active}>
       {item.video ? (
-        <video ref={video} src={item.media} muted loop playsInline preload="metadata" />
+        active ? <video ref={video} src={item.media} muted loop playsInline preload="metadata" /> : null
       ) : (
         <img className="photo" src={item.media} alt={item.title} loading="lazy" decoding="async" />
       )}

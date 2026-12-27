@@ -67,24 +67,47 @@ const stories = [
 ];
 
 function Media({ story, refVideo, decorated = false, hoverPlay = false }) {
+  const wrapRef = useRef(null);
+  const [isNear, setIsNear] = useState(!hoverPlay);
+
+  useEffect(() => {
+    const el = wrapRef.current;
+    if (!el || typeof IntersectionObserver === "undefined") {
+      setIsNear(true);
+      return;
+    }
+    const obs = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) {
+          setIsNear(true);
+        } else if (refVideo?.current) {
+          refVideo.current.pause();
+        }
+      },
+      { rootMargin: "150px" }
+    );
+    obs.observe(el);
+    return () => obs.disconnect();
+  }, [refVideo]);
+
   const videoSrc = hoverPlay ? `${story.media}#t=0.5` : story.media;
   return (
-    <>
+    <span ref={wrapRef} className="contents">
       {story.video ? (
         <video
           ref={refVideo}
-          src={videoSrc}
-          autoPlay={!hoverPlay}
-          preload="metadata"
+          src={isNear ? videoSrc : undefined}
+          autoPlay={!hoverPlay && isNear}
+          preload={isNear ? "metadata" : "none"}
           loop
           muted
           playsInline
         />
       ) : (
-        <img src={story.media} alt={story.name} />
+        <img src={story.media} alt={story.name} loading="lazy" decoding="async" />
       )}
       {decorated && <span className="shade" />}
-    </>
+    </span>
   );
 }
 
