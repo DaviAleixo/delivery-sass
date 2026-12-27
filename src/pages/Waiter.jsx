@@ -582,8 +582,14 @@ export default function WaiterPage() {
     );
     const uniqueTables = new Set(
       myOrdersToday
-        .map((o) => String(o.table_number || "").trim())
-        .filter((t) => t && t.toLowerCase() !== "balcão")
+        .map((o) => {
+          const tblNum = String(o.table_number || "").trim();
+          if (!tblNum || tblNum.toLowerCase() === "balcão" || o.order_type === "pickup") {
+            return null;
+          }
+          return o.table_session_id ? `session:${o.table_session_id}` : `table:${tblNum}`;
+        })
+        .filter(Boolean)
     );
     const sorted = [...myOrdersToday].sort(
       (a, b) =>
