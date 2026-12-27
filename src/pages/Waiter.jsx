@@ -105,6 +105,24 @@ function playWaiterAlertTone() {
   } catch {}
 }
 
+function normalizeCompareStr(str) {
+  return String(str || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .trim()
+    .toLowerCase();
+}
+
+function getCommercialDayStartMs(cutoffHour = 4) {
+  const now = new Date();
+  const start = new Date(now);
+  start.setHours(cutoffHour, 0, 0, 0);
+  if (now.getHours() < cutoffHour) {
+    start.setDate(start.getDate() - 1);
+  }
+  return start.getTime();
+}
+
 function getWaiterDisplayName(authUser) {
   if (authUser?.username) return authUser.username;
   try {
@@ -535,15 +553,28 @@ export default function WaiterPage() {
   const showReadyTab = isKdsEnabled || readyOrders.length > 0;
 
   const myShiftStats = useMemo(() => {
-    const todayStr = new Date().toDateString();
-    const normWaiter = waiterName.trim().toLowerCase();
-    const myOrdersToday = orders.filter((o) => {
+    const shiftStartMs = getCommercialDayStartMs(4);
+    const normWaiter = normalizeCompareStr(waiterName);
+    const isAdminViewer = authUser?.role === "admin" || authUser?.role === "super_admin";
+
+    const todayValidOrders = orders.filter((o) => {
       if (o.status === "cancelado") return false;
-      const ordWaiter = String(o.waiter_name || "").trim().toLowerCase();
-      if (!ordWaiter || ordWaiter !== normWaiter) return false;
-      if (!o.created_date) return false;
-      return new Date(o.created_date).toDateString() === todayStr;
+      const dt = o.created_date || o.created_at;
+      if (!dt) return false;
+      return new Date(dt).getTime() >= shiftStartMs;
     });
+
+    let myOrdersToday = todayValidOrders.filter((o) => {
+      const ordWaiter = normalizeCompareStr(o.waiter_name);
+      return Boolean(ordWaiter) && ordWaiter === normWaiter;
+    });
+
+    // Se um admin/gerente abrir o App do Garçom sem ter pedidos no próprio nome, mostra o resumo do turno dos garçons
+    const showingAllWaiters = isAdminViewer && myOrdersToday.length === 0;
+    if (showingAllWaiters) {
+      myOrdersToday = todayValidOrders.filter((o) => Boolean(String(o.waiter_name || "").trim()));
+    }
+
     const totalSold = myOrdersToday.reduce(
       (sum, o) => sum + (Number(o.total_amount ?? o.total ?? 0) || 0),
       0
@@ -555,7 +586,8 @@ export default function WaiterPage() {
     );
     const sorted = [...myOrdersToday].sort(
       (a, b) =>
-        new Date(b.created_date || 0).getTime() - new Date(a.created_date || 0).getTime()
+        new Date(b.created_date || b.created_at || 0).getTime() -
+        new Date(a.created_date || a.created_at || 0).getTime()
     );
     return {
       totalSold,
@@ -563,8 +595,9 @@ export default function WaiterPage() {
       tablesServed: uniqueTables.size,
       estimatedCommission: isServiceFeeEnabled ? totalSold * (serviceFeeRate / 100) : 0,
       recentOrders: sorted.slice(0, 20),
+      showingAllWaiters,
     };
-  }, [orders, waiterName, isServiceFeeEnabled, serviceFeeRate]);
+  }, [orders, waiterName, authUser?.role, isServiceFeeEnabled, serviceFeeRate]);
 
   const enrichedTables = useMemo(() => {
     return [...tables]
@@ -2615,7 +2648,7 @@ export default function WaiterPage() {
           <main className="flex-1 p-3 space-y-3 bg-gray-50">
             <div className="bg-white border border-gray-200 rounded-[4px] p-3">
               <p className="text-[11px] font-bold uppercase tracking-wider text-gray-500">
-                Resumo de Hoje • {waiterName}
+                Resumo de Hoje • {myShiftStats.showingAllWaiters ? "Todos os Garçons" : waiterName}
               </p>
               <p className="text-2xl font-black text-gray-950 tabular-nums mt-0.5">
                 R$ {formatMoney(myShiftStats.totalSold)}

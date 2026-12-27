@@ -31,6 +31,8 @@ import {
 import { subDays, startOfMonth, endOfMonth, startOfYear, endOfYear, startOfDay, endOfDay, subMonths } from "date-fns";
 import { formatInBrasilia } from "@/utils/dateTime";
 import { supabase, isSupabaseConfigured } from "@/lib/supabase";
+import { useTenant } from "@/lib/TenantContext";
+import { useAuth } from "@/lib/AuthContext";
 import DailySalesChart from "@/components/admin/reports/DailySalesChart";
 import PeakHoursChart from "@/components/admin/reports/PeakHoursChart";
 import ServiceFeeAccumulatedChart from "@/components/admin/reports/ServiceFeeAccumulatedChart";
@@ -71,6 +73,8 @@ const ANALYTICS_SUBTABS = [
 ];
 
 export default function ReportsPage() {
+  const { tenant } = useTenant();
+  const { user: authUser } = useAuth();
   const [activeTab, setActiveTab] = useState("sales"); // "sales" | "export"
   const [analyticsSubTab, setAnalyticsSubTab] = useState("overview"); // "overview" | "products" | "channels" | "payments"
   const [reportPeriod, setReportPeriod] = useState("last_30_days");
@@ -118,12 +122,14 @@ export default function ReportsPage() {
 
   useEffect(() => {
     loadAllData();
-  }, [reportPeriod, customStartDate, customEndDate]);
+  }, [reportPeriod, customStartDate, customEndDate, tenant?.id, authUser?.tenant_id]);
 
   const loadAllData = async () => {
     setIsLoading(true);
     try {
       const activeTenantId =
+        tenant?.id ||
+        authUser?.tenant_id ||
         localStorage.getItem("current_tenant_id") ||
         "a0000000-0000-0000-0000-000000000001";
       const { start, end } = getDateRange();
