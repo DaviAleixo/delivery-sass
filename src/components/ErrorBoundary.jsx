@@ -16,7 +16,15 @@ export default class ErrorBoundary extends React.Component {
     console.error("ErrorBoundary capturou um erro não tratado:", error, errorInfo);
   }
 
-  handleReload = () => {
+  handleReload = async () => {
+    try {
+      if (typeof window !== "undefined" && "caches" in window) {
+        const keys = await caches.keys();
+        await Promise.all(
+          keys.filter((k) => k.startsWith("pedemuleke-admin-")).map((k) => caches.delete(k))
+        );
+      }
+    } catch {}
     window.location.reload();
   };
 
@@ -40,10 +48,13 @@ export default class ErrorBoundary extends React.Component {
               </p>
             </div>
 
-            {import.meta.env?.DEV && this.state.error?.message && (
-              <div className="bg-stone-100 rounded-xl p-3 text-left font-mono text-[11px] text-red-600 overflow-x-auto max-h-32">
-                {this.state.error.message}
-              </div>
+            {this.state.error?.message && (
+              <details className="bg-stone-100 rounded-xl p-3 text-left font-mono text-[11px] text-red-600 overflow-x-auto max-h-32">
+                <summary className="cursor-pointer font-sans font-semibold text-stone-600 select-none">
+                  Detalhes técnicos
+                </summary>
+                <div className="mt-1.5 break-all">{this.state.error.message}</div>
+              </details>
             )}
 
             <div className="flex flex-col sm:flex-row gap-2 pt-2">

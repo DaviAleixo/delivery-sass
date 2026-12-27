@@ -126,6 +126,7 @@ export default function SettingsPage() {
     business_day_cutoff_time: "04:00",
     kanban_show_dine_in: false,
     table_qr_visual_only: false,
+    waiter_app_enabled: true,
     kanban_show_pos: false,
     kds_show_dine_in: true,
     kds_show_pos: true,
@@ -262,6 +263,7 @@ export default function SettingsPage() {
             business_day_cutoff_time: tenantData.business_day_cutoff_time || "04:00",
             kanban_show_dine_in: tenantData.kanban_show_dine_in !== undefined ? tenantData.kanban_show_dine_in === true : tenantData.payment_methods?.kanban_show_dine_in === true,
             table_qr_visual_only: tenantData.table_qr_visual_only === true || tenantData.payment_methods?.table_qr_visual_only === true,
+            waiter_app_enabled: tenantData.payment_methods?.waiter_app_enabled !== false,
             kanban_show_pos: tenantData.kanban_show_pos !== undefined ? tenantData.kanban_show_pos === true : tenantData.payment_methods?.kanban_show_pos === true,
             kds_show_dine_in: tenantData.kds_show_dine_in !== undefined ? tenantData.kds_show_dine_in !== false : tenantData.payment_methods?.kds_show_dine_in !== false,
             kds_show_pos: tenantData.kds_show_pos !== undefined ? tenantData.kds_show_pos !== false : tenantData.payment_methods?.kds_show_pos !== false,
@@ -383,7 +385,7 @@ export default function SettingsPage() {
     const currentTenantId = localStorage.getItem("current_tenant_id") || tenantDetails?.id || settingsId;
     if (isSupabaseConfigured() && supabase && currentTenantId) {
       try {
-        const isPaymentMethodsOnlyField = field === "cashback_pdv_enabled" || field === "table_qr_visual_only" || field === "table_service_fee_default_included";
+        const isPaymentMethodsOnlyField = field === "cashback_pdv_enabled" || field === "table_qr_visual_only" || field === "table_service_fee_default_included" || field === "waiter_app_enabled";
         const payload = isPaymentMethodsOnlyField
           ? {
               ...(field === "cashback_pdv_enabled" ? { cashback_pdv_enabled: value } : {}),
@@ -850,9 +852,17 @@ export default function SettingsPage() {
       }
     }
 
-    const finalPermissions = userFormData.access_type === "all"
-      ? ["*"]
-      : (userFormData.permissions.length > 0 ? userFormData.permissions : ["Dashboard"]);
+    const normalizedRole =
+      userFormData.role === "admin" || userFormData.role === "garcom"
+        ? userFormData.role
+        : "staff";
+
+    const finalPermissions =
+      normalizedRole === "garcom"
+        ? ["Waiter"]
+        : userFormData.access_type === "all"
+        ? ["*"]
+        : (userFormData.permissions.length > 0 ? userFormData.permissions : ["Dashboard"]);
 
     setIsSavingUser(true);
     try {
@@ -864,7 +874,7 @@ export default function SettingsPage() {
             p_user_id: editingUserId,
             p_username: userFormData.username.trim(),
             p_password: userFormData.password.trim() || null,
-            p_role: userFormData.role,
+            p_role: normalizedRole,
             p_permissions: finalPermissions,
             p_active: userFormData.active,
           });
@@ -875,7 +885,7 @@ export default function SettingsPage() {
           const updatePayload = {
             tenant_id: currentTenantId,
             username: userFormData.username.trim(),
-            role: userFormData.role,
+            role: normalizedRole,
             active: userFormData.active,
             permissions: finalPermissions,
           };
@@ -891,7 +901,7 @@ export default function SettingsPage() {
             p_tenant_id: currentTenantId,
             p_username: userFormData.username.trim(),
             p_password: userFormData.password.trim(),
-            p_role: userFormData.role,
+            p_role: normalizedRole,
             p_permissions: finalPermissions,
           });
           if (rpcErr) {
@@ -902,7 +912,7 @@ export default function SettingsPage() {
             tenant_id: currentTenantId,
             username: userFormData.username.trim(),
             password: userFormData.password.trim(),
-            role: userFormData.role,
+            role: normalizedRole,
             active: userFormData.active,
             permissions: finalPermissions,
           };
@@ -1070,6 +1080,7 @@ export default function SettingsPage() {
             kds_show_pos: settings.kds_show_pos !== false,
             cashback_pdv_enabled: settings.cashback_pdv_enabled === true,
             table_qr_visual_only: settings.table_qr_visual_only === true,
+            waiter_app_enabled: settings.waiter_app_enabled !== false,
             table_service_fee_default_included: settings.table_service_fee_default_included === true,
           },
         };

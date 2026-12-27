@@ -697,6 +697,140 @@ serve(async (req: Request) => {
       });
     }
 
+    // 3b. Gerar e consultar PIX de Mesa/Salão (EXIGE usuário autenticado da loja)
+    if (action === "create_table_pix_payment") {
+      const { tenantId, sessionId, tableNumber, amount, payerName, payerEmail } = body;
+      if (!tenantId || !amount || Number(amount) <= 0) {
+        return new Response(JSON.stringify({ error: "tenantId e amount (> 0) são obrigatórios" }), {
+          status: 400,
+          headers: { ...corsHeaders, "Content-Type": "application/json" }
+        });
+      }
+
+      const authHeader = req.headers.get("Authorization") || "";
+      const jwt = authHeader.replace(/^Bearer\s+/i, "").trim();
+      const { data: userRes, error: authErr } = jwt
+        ? await supabase.auth.getUser(jwt)
+        : { data: null, error: true };
+      if (authErr || !userRes?.user) {
+        return new Response(JSON.stringify({ error: "Autenticação obrigatória para gerar PIX de mesa." }), {
+          status: 401,
+          headers: { ...corsHeaders, "Content-Type": "application/json" }
+        });
+      }
+
+      const { data: adminProf } = await supabase
+        .from("tenant_admins")
+        .select("tenant_id, role")
+        .eq("user_id", userRes.user.id)
+        .eq("is_active", true)
+        .maybeSingle();
+
+      if (!adminProf || (adminProf.role !== "super_admin" && adminProf.tenant_id !== tenantId)) {
+        return new Response(JSON.stringify({ error: "Acesso negado para gerar PIX nesta loja." }), {
+          status: 403,
+          headers: { ...corsHeaders, "Content-Type": "application/json" }
+        });
+      }
+
+      const { data: tenant } = await supabase
+        .from("tenants")
+        .select("name, payment_methods")
+        .eq("id", tenantId)
+        .maybeSingle();
+
+      const mpAccessToken = tenant?.payment_methods?.mp_access_token;
+      if (!mpAccessToken) {
+        return new Response(JSON.stringify({ error: "A loja não possui Access Token do Mercado Pago configurado." }), {
+          status: 400,
+          headers: { ...corsHeaders, "Content-Type": "application/json" }
+        });
+      }
+
+      const safeAmount = Number(Number(amount).toFixed(2));
+      const safeEmail = isValidEmail(payerEmail)
+        ? String(payerEmail).trim().toLowerCase()
+        : "pix.cliente@vruum.com.br";
+      const customerName = String(payerName || `Mesa ${tableNumber || ""}`).trim();
+      const refId = `tbl_${sessionId || tenantId}_${Date.now()}`;
+
+      const mpRes = await fetch("https://api.mercadopago.com/v1/payments", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Authorization": `Bearer ${mpAccessToken}`,
+          "X-Idempotency-Key": refId,
+        },
+        body: JSON.stringify({
+          transaction_amount: safeAmount,
+          description: `${tenant?.name || "Restaurante"} - Mesa ${tableNumber || ""}`.trim(),
+          payment_method_id: "pix",
+          payer: {
+            email: safeEmail,
+            first_name: customerName.split(" ")[0] || "Cliente",
+            last_name: customerName.split(" ").slice(1).join(" ") || "Salão",
+          },
+          external_reference: refId,
+        }),
+      });
+
+      const mpData = await mpRes.json();
+      if (!mpRes.ok) {
+        return new Response(JSON.stringify({ error: mpData?.message || "Erro ao gerar PIX no Mercado Pago" }), {
+          status: 400,
+          headers: { ...corsHeaders, "Content-Type": "application/json" }
+        });
+      }
+
+      const txData = mpData.point_of_interaction?.transaction_data || {};
+      return new Response(JSON.stringify({
+        success: true,
+        paymentId: mpData.id,
+        status: mpData.status,
+        officialAmount: safeAmount,
+        qrCode: txData.qr_code,
+        qrCodeBase64: txData.qr_code_base64,
+      }), {
+        headers: { ...corsHeaders, "Content-Type": "application/json" }
+      });
+    }
+
+    if (action === "check_table_pix_status") {
+      const { paymentId, tenantId } = body;
+      if (!paymentId || !tenantId) {
+        return new Response(JSON.stringify({ error: "paymentId e tenantId são obrigatórios" }), {
+          status: 400,
+          headers: { ...corsHeaders, "Content-Type": "application/json" }
+        });
+      }
+
+      const { data: tenant } = await supabase
+        .from("tenants")
+        .select("payment_methods")
+        .eq("id", tenantId)
+        .maybeSingle();
+
+      const mpAccessToken = tenant?.payment_methods?.mp_access_token;
+      if (!mpAccessToken) {
+        return new Response(JSON.stringify({ status: "error", isApproved: false }), {
+          status: 400,
+          headers: { ...corsHeaders, "Content-Type": "application/json" }
+        });
+      }
+
+      const mpRes = await fetch(`https://api.mercadopago.com/v1/payments/${encodeURIComponent(String(paymentId))}`, {
+        headers: { "Authorization": `Bearer ${mpAccessToken}` }
+      });
+      const mpData = await mpRes.json();
+      const st = String(mpData?.status || "pending").toLowerCase();
+      return new Response(JSON.stringify({
+        status: st,
+        isApproved: st === "approved",
+      }), {
+        headers: { ...corsHeaders, "Content-Type": "application/json" }
+      });
+    }
+
     // 4. Estorno Total ou Parcial (EXIGE Admin autenticado, idempotente e sincronizado no DB!)
     if (action === "refund_payment") {
       const { paymentId, amount, orderId } = body;

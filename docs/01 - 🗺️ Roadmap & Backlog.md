@@ -21,6 +21,16 @@
 - [ ] 💸 **Pagar & Dividir Conta da Mesa pelo QR Code via PIX (`Menu.jsx`, `Tables.jsx`, Mercado Pago)**:
   - [ ] Permitir que o cliente na mesa (`?mesa=X`) visualize a conta em tempo real, escolha pagar tudo, dividir por pessoa ou pagar apenas sua comanda individual via **PIX automático**, quitando/atualizando a mesa automaticamente no painel.
 
+- [ ] 💳 **Integração Pix Online via Pagar.me (StoneCo) (`Settings.jsx`, `PixOnlineModal.jsx`, Edge Functions)**:
+  - [ ] Adicionar o **Pagar.me (StoneCo)** como opção de gateway de **Pix Online** nas configurações de pagamentos da loja (ao lado do Mercado Pago), permitindo gerar **QR Code / Copia e Cola** no cardápio digital e confirmar pedidos automaticamente via webhook.
+
+- [x] 🖥️ **Aplicativo Desktop Windows (.exe) com Spooler Embutido & SQLite Local — Etapa 1 (`desktop-app/`, `desktop-spooler/sqliteStore.js`, `src/lib/offlineDb.js`)**:
+  - [x] Criada a estrutura Electron + `electron-builder` em `desktop-app/` para abrir o painel em janela nativa, rodar o `desktop-spooler` embutido via `ELECTRON_RUN_AS_NODE=1` e manter ícone do mascote (`icon.ico`) embutido no `.exe` e na bandeja do Windows.
+  - [x] **SQLite Local (`sqliteStore.js` + `sql.js`)**: Criado banco SQLite local em `%APPDATA%\PedeMuleke\pedemuleke.sqlite` com tabelas `catalog_cache` e `offline_outbox`, rotas `/sqlite/*` no `desktop-spooler/server.js` e integração transparente em [offlineDb.js](file:///c:/Users/Davi/Projetos/PedeMuleke/src/lib/offlineDb.js).
+  - [x] **Etapa 2 — Pré-carregamento Offline (`offlinePreload.js`, `Layout.jsx`)**: Após o login da loja, pré-carrega em segundo plano os chunks (`PDV`, `Tables`, `Orders`, `KDS`, `CashManagement`, `Products`) no `sw.js` e aquece o catálogo/mesas no IndexedDB + SQLite local.
+  - [x] **Etapa 3 — Rede Local do Salão & Auto-Update (`desktop-spooler/server.js`, `SpoolerManagerModal.jsx`, `electron-updater`)**: Spooler liberado na rede local (`0.0.0.0:9100` + `/network/info`), conector de IP do Caixa Mestre no [[01 - 🗺️ Roadmap & Backlog|SpoolerManagerModal.jsx]] para tablets de garçons no Wi-Fi sem internet, e `electron-updater` configurado para `downloads/` no Cloudflare R2.
+  - [ ] Subir `PedeMuleke-Setup-1.0.0.exe` e `latest.yml` gerados em `desktop-app/dist-electron/` para `downloads/` no Cloudflare R2.
+
 - [ ] ⚡ **Happy Hour Automático & "Modo Dia de Chuva" (`Products`, `Menu.jsx`)**:
   - [ ] Regras programadas por dia/horário para alteração automática de preços/descontos (ex.: Chopp com valor promocional das 17h às 20h) e botão rápido de **"Movimento Baixo"** no painel para ativar oferta relâmpago em 1 clique.
 
@@ -35,11 +45,18 @@
   - [x] Criada a função `public.cleanup_ephemeral_logs()` em Produção (`jqwtnzdsaivbjudvjhld`) e Homologação (`zecuwijuiqsaoeafonsv`) para remover `print_jobs` finalizados (> 15 dias) e `whatsapp_otp_codes` expirados (> 2 dias), com `REVOKE` de acesso público (`service_role`/PostgreSQL apenas).
   - [x] Agendada execução diária automática no [[01 - 🗺️ Roadmap & Backlog|daily-backup.yml]] logo após o backup no R2.
 
-- [ ] ⚡ **Escalabilidade: Cache de Cardápio Público na Borda (`Menu.jsx`, Cloudflare/R2)**:
-  - [ ] Consolidar a leitura pública do cardápio (loja, categorias, produtos, complementos, banners) em uma única chamada cacheada na borda (Cloudflare/R2), filtrando apenas campos públicos (sem credenciais como `mp_access_token`) e com invalidação automática ao editar produtos/categorias ou abrir/fechar loja.
+- [x] 📱 **App do Garçom PWA (`/:slug/garcom`) + Identificação do Garçom na Comanda (Homologação `feat/app-garcom`)**:
+  - [x] **Banco de Dados (`orders.waiter_name`)**: Coluna adicionada em Homologação (`zecuwijuiqsaoeafonsv`) via `20261226_waiter_app_and_waiter_name.sql`.
+  - [x] **Cadastro & Redirecionamento**: Cargo `garcom` em [[01 - 🗺️ Roadmap & Backlog|AdminUsersTab.jsx]] / `settingsConstants.js`, redirecionando automaticamente no [[01 - 🗺️ Roadmap & Backlog|AdminLogin.jsx]] para `/:slug/garcom` e travado em modo tela cheia no [Layout.jsx](file:///c:/Users/Davi/Projetos/PedeMuleke/src/Layout.jsx).
+  - [x] **Interface Mobile-First & Impressão**: Criada a tela [Waiter.jsx](file:///c:/Users/Davi/Projetos/PedeMuleke/src/pages/Waiter.jsx) sincronizada em tempo real com `Salão & Mesas` (`Tables.jsx`), `KDS` e Spooler, exibindo `Garçom: <nome>` em [ticketFormatter.js](file:///c:/Users/Davi/Projetos/PedeMuleke/desktop-spooler/ticketFormatter.js) e [PrintOrder.jsx](file:///c:/Users/Davi/Projetos/PedeMuleke/src/pages/PrintOrder.jsx).
+  - [x] **Suite Completa do Garçom & Preparação Maquininha**: Complementos/tamanhos/pizza meio-a-meio (`ProductDetailModal` / `PizzaBuilderModal`), chips rápidos de observação, cancelamento de pedido, juntar mesas / mover comanda individual, alerta sonoro + vibração no `Pronto` do KDS e chamado de garçom via QR Code (`request_waiter_call` em [Menu.jsx](file:///c:/Users/Davi/Projetos/PedeMuleke/src/pages/Menu.jsx)), PIX dinâmico na tela (`create_table_pix_payment` / `check_table_pix_status` em [mercadopago/index.ts](file:///c:/Users/Davi/Projetos/PedeMuleke/supabase/functions/mercadopago/index.ts), exibido somente se a loja tiver Mercado Pago configurado) e fallback de impressão via navegador.
+  - [x] **Barra Inferior Multi-Telas (`Mesas`, `Prontos`, `Balcão`, `Meu Turno`)**: Navegação mobile fixa em [Waiter.jsx](file:///c:/Users/Davi/Projetos/PedeMuleke/src/pages/Waiter.jsx) com aba `Prontos` (boqueta condicional quando KDS de salão estiver ativo ou houver pedidos prontos), `Balcão` (venda rápida direta com pagamento) e `Meu Turno` (totais, mesas atendidas, comissão estimada e últimos lançamentos exclusivos do garçom logado).
 
-- [ ] ⚡ **Escalabilidade: Paginação & Agregação de Relatórios/Kanban no Banco (`Reports.jsx`, `Orders.jsx`)**:
-  - [ ] Garantir que todas as agregações pesadas de gráficos/totais rodem via RPCs PostgreSQL filtradas por `(tenant_id, created_date)` com validação `is_authorized_for_tenant(p_tenant_id)` e paginação no Kanban.
+- [x] ⚡ **Escalabilidade: Bundle Único do Cardápio Público (`Menu.jsx`, `20261226_scalability_menu_bundle_and_reports_rpc.sql`)**:
+  - [x] Consolidada a leitura pública do cardápio (loja via `tenants_public`, categorias, produtos disponíveis, adicionais, grupos/itens de complementos, banners e setores) na RPC `get_public_menu_bundle(p_slug)`, reduzindo 9+ consultas paralelas para 1 única chamada segura (sem `mp_access_token`) com fallback automático.
+
+- [x] ⚡ **Escalabilidade: Paginação & Agregação de Relatórios/Kanban no Banco (`Reports.jsx`, `Orders.jsx`, `20261226_scalability_menu_bundle_and_reports_rpc.sql`)**:
+  - [x] Criada a RPC `get_tenant_reports_summary(p_tenant_id, p_start_date, p_end_date)` (protegida por `is_authorized_for_tenant`) e índices `idx_orders_tenant_created_desc` / `idx_products_tenant_available` em Homologação (`zecuwijuiqsaoeafonsv`) e Produção (`jqwtnzdsaivbjudvjhld`), integrada ao [[01 - 🗺️ Roadmap & Backlog|Reports.jsx]] e combinada com paginação sob demanda (`+250` pedidos antigos) no Kanban em [[01 - 🗺️ Roadmap & Backlog|Orders.jsx]].
 
 - [ ] 💎 **Controle de Planos & Trava de Módulos (Delivery `R$ 99,90` / Salão & PDV `R$ 199,90` / Completo `R$ 249,90`) (`tenants`, `Layout.jsx`, `SubscriptionTab.jsx`, `asaas`, `SuperAdmin.jsx`)**:
   - [ ] **Banco (`tenants`)**: Adicionar coluna `plan_tier` (`'delivery' | 'salao_pdv' | 'completo'`), mantendo `'completo'` liberado durante os **7 dias grátis (trial)** e preservando o plano das lojas atuais.
@@ -72,10 +89,9 @@
   - [x] Adicionado o bloco **Backup & Restauração da Loja** no Drawer 360° do [[01 - 🗺️ Roadmap & Backlog|SuperAdmin.jsx]] via [TenantBackupSection.jsx](file:///c:/Users/Davi/Projetos/PedeMuleke/src/components/superadmin/TenantBackupSection.jsx) para exportar `.json` na hora ou subir qualquer `.json` por empresa (inclusive os gerados no R2) com validação de loja e opção de incluir pedidos/cashback.
   - [x] Criado também o script CLI [restore-company.js](file:///c:/Users/Davi/Projetos/PedeMuleke/scripts/restore-company.js) com modo `--dry-run` e `--apply` por `tenant_id`.
 
-- [ ] 🎟️ **Cupom Exclusivo de Primeira Compra na Loja (`Coupons`, `OrderModal.jsx`, `UserProfileSheet.jsx`, `create_public_order`)**:
-  - [ ] **Banco de Dados (`coupons`)**: Adicionar coluna booleana `first_order_only` (`BOOLEAN DEFAULT false`) na tabela `coupons` e atualizar a validação no servidor (`validate_coupon` / `create_public_order`) para checar se o cliente já possui pedidos anteriores não cancelados naquela loja (`orders` por `tenant_id` + telefone/usuário).
-  - [ ] **Regra Anti-Abuso**: Exigir cliente autenticado via WhatsApp (ou histórico vinculado ao telefone normalizado) para impedir uso repetido trocando apenas o nome no checkout.
-  - [ ] **Painel Admin & Cardápio**: Adicionar toggle _"Válido apenas na 1ª compra do cliente"_ no cadastro/edição de cupons e badge explicativa em [[01 - 🗺️ Roadmap & Backlog|couponDisplay.js]], [[01 - 🗺️ Roadmap & Backlog|UserProfileSheet.jsx]] e [[01 - 🗺️ Roadmap & Backlog|OrderModal.jsx]].
+- [x] 🎟️ **Cupom Exclusivo de Primeira Compra na Loja (`Coupons.jsx`, `OrderModal.jsx`, `storage.js`, `20261224_coupon_first_order_only.sql`)**:
+  - [x] **Banco de Dados (`coupons`)**: Adicionada coluna `first_order_only` (`BOOLEAN NOT NULL DEFAULT false`) e criada a RPC `check_customer_first_order(p_tenant_id, p_phone, p_email)` em Produção (`jqwtnzdsaivbjudvjhld`) e Homologação (`zecuwijuiqsaoeafonsv`).
+  - [x] **Painel Admin & Checkout**: Adicionado switch _"Apenas na 1ª compra"_ em [[01 - 🗺️ Roadmap & Backlog|Coupons.jsx]] e validação automática no [[01 - 🗺️ Roadmap & Backlog|OrderModal.jsx]] (exigindo cliente cadastrado via SMS nas lojas reais e liberado na loja `demo`).
 
 - [x] 🚀 **Auto-Cadastro de Lojas ("Crie sua Conta") com Confirmação por E-mail, 7 Dias Grátis & Auto-Checkout Asaas (`AdminLogin.jsx`, `Layout.jsx`, `admin-login/index.ts`, `asaas/index.ts`)**:
   - [x] Adicionado fluxo em 2 passos na tela de login ([[01 - 🗺️ Roadmap & Backlog|AdminLogin.jsx]]) para o empreendedor criar sua própria loja com código/link personalizado, WhatsApp, cidade, e-mail, senha e aceite dos Termos/Privacidade.

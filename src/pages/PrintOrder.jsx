@@ -325,6 +325,9 @@ export default function PrintOrderPage() {
                 : 'DADOS DE ENTREGA')}
         </p>
         <p className="leading-snug"><b>CLIENTE:</b> <span className="font-black">{customerName}</span></p>
+        {order.waiter_name && (
+          <p className="leading-snug"><b>GARÇOM:</b> <span className="font-black uppercase">{order.waiter_name}</span></p>
+        )}
         {!isKitchenOnly && !isShortReceipt && order.cpf && <p><b>CPF/CNPJ:</b> {order.cpf}</p>}
         {!isKitchenOnly && !isShortReceipt && customerPhone && customerPhone !== "-" && (
           <p className="leading-snug"><b>WHATSAPP:</b> <span className="font-black text-[14px]">{customerPhone}</span></p>

@@ -890,6 +890,11 @@ export default function TablesPage() {
 
   // Batch generate default tables
   const handleBatchGenerate = async () => {
+    const safeCount = Math.min(200, Math.max(1, parseInt(batchCount, 10) || 0));
+    if (!safeCount) {
+      toast.error("Informe uma quantidade válida de mesas (mínimo 1).");
+      return;
+    }
     try {
       setIsGeneratingBatch(true);
       const activeTenantId = getActiveTenantId() || "a0000000-0000-0000-0000-000000000001";
@@ -897,12 +902,12 @@ export default function TablesPage() {
       if (isSupabaseConfigured() && supabase) {
         const { error } = await supabase.rpc("generate_default_tables", {
           p_tenant_id: activeTenantId,
-          p_count: Number(batchCount) || 10,
+          p_count: safeCount,
         });
         if (error) throw error;
       } else {
         // Fallback
-        for (let i = 1; i <= batchCount; i++) {
+        for (let i = 1; i <= safeCount; i++) {
           await RestaurantTable.create({
             tenant_id: activeTenantId,
             table_number: String(i),
@@ -913,7 +918,7 @@ export default function TablesPage() {
         }
       }
 
-      toast.success(`${batchCount} mesas geradas com sucesso!`);
+      toast.success(`${safeCount} ${safeCount === 1 ? "mesa gerada" : "mesas geradas"} com sucesso!`);
       setIsAddTableModalOpen(false);
       await loadAllData();
     } catch (err) {
@@ -4544,7 +4549,7 @@ export default function TablesPage() {
                       onClick={() => setBatchCount(cnt)}
                       className={cn(
                         "flex-1 h-9 rounded-xl text-xs font-bold transition-all border cursor-pointer",
-                        batchCount === cnt
+                        Number(batchCount) === cnt
                           ? "bg-[#047857] text-white border-[#047857]"
                           : "bg-gray-50 text-gray-700 border-gray-200 hover:bg-gray-100"
                       )}
@@ -4552,6 +4557,31 @@ export default function TablesPage() {
                       {cnt}
                     </button>
                   ))}
+                </div>
+                <div className="mt-3 flex items-center gap-2.5">
+                  <label htmlFor="batch-table-count" className="text-xs font-semibold text-gray-600 whitespace-nowrap">
+                    Ou digite a quantidade exata:
+                  </label>
+                  <Input
+                    id="batch-table-count"
+                    type="number"
+                    min={1}
+                    max={200}
+                    placeholder="Ex: 12"
+                    value={batchCount}
+                    onChange={(e) => {
+                      const raw = e.target.value;
+                      if (raw === "") {
+                        setBatchCount("");
+                        return;
+                      }
+                      const parsed = parseInt(raw, 10);
+                      if (!Number.isNaN(parsed)) {
+                        setBatchCount(Math.min(200, Math.max(1, parsed)));
+                      }
+                    }}
+                    className="h-9 w-28 rounded-xl text-center font-bold"
+                  />
                 </div>
                 <p className="text-[11px] text-stone-500 mt-2">
                   Mesas que já existem não são duplicadas; apenas as faltantes serão criadas.
@@ -4570,10 +4600,12 @@ export default function TablesPage() {
                 <Button
                   type="button"
                   onClick={handleBatchGenerate}
-                  disabled={isGeneratingBatch}
+                  disabled={isGeneratingBatch || !batchCount || Number(batchCount) < 1}
                   className="h-10 px-5 rounded-xl bg-[#047857] hover:bg-[#036348] text-white font-bold cursor-pointer shadow-sm"
                 >
-                  {isGeneratingBatch ? "Gerando..." : `Gerar ${batchCount} Mesas`}
+                  {isGeneratingBatch
+                    ? "Gerando..."
+                    : `Gerar ${Number(batchCount) || 0} ${Number(batchCount) === 1 ? "Mesa" : "Mesas"}`}
                 </Button>
               </div>
             </div>

@@ -266,6 +266,20 @@ export const AuthProvider = ({ children }) => {
   };
 
   const refreshSession = async () => {
+    if (typeof navigator !== "undefined" && navigator.onLine === false) {
+      const rawUser = localStorage.getItem("admin_user");
+      const adminAuth = localStorage.getItem("admin_auth");
+      if (adminAuth === "authenticated" && rawUser) {
+        try {
+          const parsed = JSON.parse(rawUser);
+          if (parsed && parsed.id) {
+            setUser(parsed);
+            setIsAdminAuthenticated(true);
+            return;
+          }
+        } catch {}
+      }
+    }
     if (isSupabaseConfigured() && supabase) {
       const { data: { session } } = await supabase.auth.getSession();
       if (session?.user) {

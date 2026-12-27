@@ -1,0 +1,549 @@
+@font-face {
+  font-family: Adyen;
+  font-weight: 400 700;
+  src: url('https://assets.21st.dev/42nd/studio/83856fa26054802eeb2217991e892e68ca4c1839c985986aa04a90392c36b0cf/assets/adyen.woff2');
+}
+
+@font-face {
+  font-family: Mono;
+  font-weight: 400 700;
+  src: url('https://assets.21st.dev/42nd/studio/83856fa26054802eeb2217991e892e68ca4c1839c985986aa04a90392c36b0cf/assets/mono.woff2');
+}
+
+@keyframes payments-enter {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.payments-and-financial-root {
+  isolation: isolate;
+  position: relative;
+  background: #010c12;
+}
+
+@scope (.payments-and-financial-root) {
+  :scope {
+    display: block;
+    margin: 0;
+    background: #010c12;
+    color: #fff;
+    font-family: Adyen, Helvetica, Arial, sans-serif;
+  }
+
+  * {
+    box-sizing: border-box;
+  }
+
+  button,
+  a {
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  button {
+    font: inherit;
+  }
+
+  .payments-main {
+    position: relative;
+    overflow: hidden;
+    background: #010c12;
+    padding: 96px 24px 104px;
+  }
+
+  .payments-bg {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .payments-bg img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+
+  .intro {
+    position: relative;
+    z-index: 1;
+    max-width: 1380px;
+    margin: 0 auto 40px;
+  }
+
+  .intro h1 {
+    font-weight: 500;
+    font-size: 36px;
+    line-height: 1.18;
+    max-width: 720px;
+    margin: 0;
+    text-wrap: balance;
+    color: #fff;
+  }
+
+  .intro h1 .intro-accent {
+    color: #00d16a;
+  }
+
+  .intro h1 span:last-child {
+    color: #8b9aa3;
+    font-weight: 400;
+  }
+
+  .products {
+    position: relative;
+    z-index: 1;
+    max-width: 1380px;
+    margin: 0 auto;
+    display: grid;
+    grid-template-columns: repeat(12, 1fr);
+    gap: 24px;
+    align-items: stretch;
+  }
+
+  .visuals {
+    grid-column: 1 / 9;
+    display: flex;
+  }
+
+  .stage-card {
+    position: relative;
+    width: 100%;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 14px;
+    background: rgba(2, 18, 26, 0.72);
+    backdrop-filter: blur(20px);
+    padding: 24px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 18px;
+    min-height: 520px;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+  }
+
+  .stage-header {
+    position: relative;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .stage-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font: 500 11px/1 Mono, monospace;
+    letter-spacing: 0.06em;
+    color: #00d16a;
+    text-transform: uppercase;
+  }
+
+  .stage-badge i {
+    width: 7px;
+    height: 7px;
+    border-radius: 999px;
+    background: #00d16a;
+    box-shadow: 0 0 10px #00d16a;
+  }
+
+  .stage-pill {
+    font: 500 11px/1 Mono, monospace;
+    color: #cbd5dc;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    background: rgba(255, 255, 255, 0.04);
+    border-radius: 999px;
+    padding: 7px 14px;
+  }
+
+  .stage-visual {
+    position: relative;
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 8px 0;
+  }
+
+  .stage-glow {
+    position: absolute;
+    width: 65%;
+    height: 75%;
+    border-radius: 999px;
+    background: radial-gradient(circle, rgba(0, 209, 106, 0.24) 0%, rgba(0, 209, 106, 0.04) 55%, transparent 75%);
+    filter: blur(28px);
+    pointer-events: none;
+  }
+
+  .stage-devices {
+    position: relative;
+    z-index: 1;
+    width: 100%;
+    max-width: 620px;
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+  }
+
+  .stage-laptop {
+    width: 82%;
+    height: auto;
+    object-fit: contain;
+    filter: drop-shadow(0 28px 46px rgba(0, 0, 0, 0.85));
+  }
+
+  .stage-phone {
+    position: absolute;
+    right: 2%;
+    bottom: -6px;
+    width: 24%;
+    height: auto;
+    object-fit: contain;
+    filter: drop-shadow(0 22px 36px rgba(0, 0, 0, 0.92));
+  }
+
+  .stage-finance {
+    width: 100%;
+  }
+
+  .finance-grid {
+    position: relative;
+    z-index: 1;
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+  }
+
+  .finance-kpi {
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 10px;
+    background: rgba(2, 16, 24, 0.78);
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .finance-kpi.primary {
+    border-color: rgba(0, 209, 106, 0.45);
+    background: linear-gradient(135deg, rgba(0, 209, 106, 0.16), rgba(2, 16, 24, 0.9));
+  }
+
+  .finance-kpi small {
+    font: 500 11px/1.2 Mono, monospace;
+    color: #8c9aa4;
+    letter-spacing: 0.05em;
+  }
+
+  .finance-kpi strong {
+    font-size: 26px;
+    font-weight: 500;
+    color: #fff;
+  }
+
+  .finance-kpi.primary strong {
+    color: #00d16a;
+  }
+
+  .finance-kpi span {
+    font-size: 13px;
+    color: #9ba6b0;
+  }
+
+  .stage-cards {
+    position: relative;
+    z-index: 2;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+  }
+
+  .stage-mini {
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 10px;
+    background: rgba(2, 16, 24, 0.78);
+    padding: 13px 14px;
+    transition: border-color 0.25s, background 0.25s, transform 0.25s;
+  }
+
+  .stage-mini.highlighted {
+    border-color: #00d16a;
+    background: rgba(0, 209, 106, 0.14);
+    transform: translateY(-2px);
+  }
+
+  .stage-mini-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+  }
+
+  .stage-mini-icon {
+    width: 28px;
+    height: 28px;
+    border-radius: 7px;
+    background: rgba(0, 209, 106, 0.12);
+    border: 1px solid rgba(0, 209, 106, 0.3);
+    color: #00d16a;
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+    margin-top: 2px;
+  }
+
+  .stage-mini-content {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .stage-mini-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    margin-bottom: 4px;
+  }
+
+  .stage-mini-top span {
+    font-size: 13px;
+    font-weight: 500;
+    color: #fff;
+    white-space: nowrap;
+  }
+
+  .stage-mini-top b {
+    font: 500 10.5px/1 Mono, monospace;
+    color: #00d16a;
+    white-space: nowrap;
+  }
+
+  .stage-mini p {
+    font-size: 11.5px;
+    line-height: 1.38;
+    color: #8c9aa4;
+    margin: 0;
+  }
+
+  aside {
+    grid-column: 9 / 13;
+    display: flex;
+  }
+
+  .panels {
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .panel {
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 12px;
+    overflow: hidden;
+    background: rgba(2, 18, 26, 0.72);
+    backdrop-filter: blur(20px);
+    flex-shrink: 0;
+    transition: background 0.3s, border-color 0.3s;
+  }
+
+  .panel.expanded {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .panel.collapsed-emerald {
+    border-color: rgba(0, 209, 106, 0.45);
+    background: linear-gradient(90deg, rgba(0, 209, 106, 0.22) 0%, rgba(0, 209, 106, 0.08) 100%);
+    box-shadow: 0 8px 28px rgba(0, 209, 106, 0.12);
+  }
+
+  .panel.collapsed-emerald:hover {
+    border-color: #00d16a;
+    background: linear-gradient(90deg, rgba(0, 209, 106, 0.3) 0%, rgba(0, 209, 106, 0.14) 100%);
+  }
+
+  .panel button {
+    border: 0;
+    width: 100%;
+    background: none;
+    color: white;
+    text-align: left;
+    padding: 0 22px;
+    height: 58px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    text-transform: uppercase;
+    font-family: Mono, monospace;
+    font-size: 12px;
+    letter-spacing: 0.04em;
+    cursor: pointer;
+  }
+
+  .panel button:disabled {
+    cursor: default;
+  }
+
+  .panel-title-wrap {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .panel-tab-icon {
+    color: #00d16a;
+  }
+
+  .panel button b {
+    font-family: Adyen, sans-serif;
+    font-size: 24px;
+    font-weight: 300;
+    line-height: 16px;
+  }
+
+  .panel-body {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    flex: 1;
+    padding: 0 22px;
+    min-height: 0;
+    animation: payments-enter 0.4s ease;
+  }
+
+  .copy {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    padding: 8px 0 16px;
+    gap: 12px;
+  }
+
+  h2 {
+    font-size: 27px;
+    font-weight: 500;
+    line-height: 1.18;
+    margin: 0;
+    text-wrap: balance;
+    color: #fff;
+  }
+
+  p {
+    font-size: 14.5px;
+    line-height: 1.45;
+    margin: 0;
+    color: #b7c3cc;
+  }
+
+  a {
+    color: inherit;
+    text-decoration: none;
+  }
+
+  .explore {
+    display: inline-flex;
+    gap: 8px;
+    align-items: center;
+    font-size: 14.5px;
+    font-weight: 500;
+    margin-top: 4px;
+    color: #00d16a;
+    transition: opacity 0.2s;
+  }
+
+  .explore:hover {
+    opacity: 0.85;
+  }
+
+  .cases small {
+    display: block;
+    color: #8c9aa4;
+    text-transform: uppercase;
+    font: 11px Mono, monospace;
+    margin-bottom: 10px;
+  }
+
+  .cases > a {
+    border-top: 1px solid rgba(255, 255, 255, 0.1);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: 50px;
+    font-size: 14.5px;
+    font-weight: 500;
+  }
+
+  .case-label-wrap {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .case-icon {
+    color: #9fb0bc;
+    transition: color 0.2s;
+  }
+
+  .cases > a:hover .case-icon,
+  .cases > a:focus .case-icon {
+    color: #00d16a;
+  }
+
+  .arrow {
+    color: #8c9aa4;
+    transition: color 0.2s, transform 0.3s;
+  }
+
+  .cases > a:hover .arrow,
+  .cases > a:focus .arrow {
+    color: #00d16a;
+    transform: translateX(3px);
+  }
+
+  a:focus-visible,
+  button:focus-visible {
+    outline: 2px solid #00d16a;
+    outline-offset: -3px;
+  }
+
+  @media (max-width: 1023px) {
+    .payments-main {
+      padding: 72px 20px;
+    }
+
+    .intro h1 {
+      font-size: 28px;
+    }
+
+    .products {
+      display: flex;
+      flex-direction: column-reverse;
+      gap: 20px;
+    }
+
+    .stage-card {
+      min-height: 0;
+      padding: 18px;
+    }
+
+    .stage-cards {
+      grid-template-columns: 1fr;
+    }
+
+    .finance-grid {
+      grid-template-columns: 1fr;
+    }
+  }
+}

@@ -144,50 +144,29 @@ export default function Cart({
     }
   };
 
-  // Botão flutuante inferior no menu
+  // Barra fixa inferior mobile no menu
   if (!isVisible && cart.length > 0) {
     return (
-      <motion.div
-        initial={{ y: 80, opacity: 0, scale: 0.95 }}
-        animate={{ y: 0, opacity: 1, scale: 1 }}
-        exit={{ y: 80, opacity: 0, scale: 0.95 }}
-        transition={{ type: "spring", damping: 24, stiffness: 300 }}
-        className="fixed bottom-0 left-0 right-0 z-50 px-4 pb-6 pt-2 pointer-events-none"
-      >
-        <div className="max-w-md mx-auto pointer-events-auto">
-          <motion.button
-            whileHover={{ scale: 1.01 }}
-            whileTap={{ scale: 0.98 }}
+      <div className="fixed bottom-0 inset-x-0 z-40 flex justify-center pointer-events-none">
+        <div className="w-full max-w-md bg-white border-t border-gray-200 p-3 flex items-center justify-between gap-3 pointer-events-auto">
+          <div>
+            <p className="text-[11px] font-semibold text-gray-500">
+              {itemCount} {itemCount === 1 ? "item" : "itens"} • Subtotal R$ {subtotal.toFixed(2).replace(".", ",")}
+            </p>
+            <p className="text-base font-black text-gray-950 tabular-nums">
+              R$ {total.toFixed(2).replace(".", ",")}
+            </p>
+          </div>
+          <button
+            type="button"
             onClick={onToggle}
-            className="w-full bg-[#047857] hover:bg-[#036348] text-white flex items-center justify-between px-4 sm:px-5 py-3.5 sm:py-4 rounded-2xl shadow-xl shadow-[#047857]/20 transition-all duration-200 cursor-pointer border border-[#036348]"
+            className="h-10 px-4 rounded-[4px] bg-[#047857] hover:bg-[#036348] text-white font-bold text-xs cursor-pointer flex items-center gap-1.5 shrink-0"
           >
-            <div className="flex items-center gap-3">
-              <div className="relative bg-white/10 w-10 h-10 rounded-xl flex items-center justify-center">
-                <ShoppingBag className="w-5 h-5 text-white" />
-                <motion.span 
-                  key={itemCount}
-                  initial={{ scale: 0.5 }}
-                  animate={{ scale: 1 }}
-                  className="absolute -top-1.5 -right-1.5 bg-[#D1E9DF] text-[#047857] text-xs font-black rounded-full w-5 h-5 flex items-center justify-center shadow-xs leading-none"
-                >
-                  {itemCount}
-                </motion.span>
-              </div>
-              <div className="text-left">
-                <p className="text-xs font-bold text-emerald-100 leading-none">Ver Pedido</p>
-                <p className="text-sm sm:text-base font-black tracking-tight leading-tight mt-0.5">
-                  R$ {total.toFixed(2).replace('.', ',')}
-                </p>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-1.5 bg-white/10 px-3.5 py-2 rounded-xl text-xs font-bold">
-              <span>Avançar</span>
-              <ArrowRight className="w-4 h-4 text-white" />
-            </div>
-          </motion.button>
+            <ShoppingBag className="w-4 h-4" />
+            <span>Ver Pedido</span>
+          </button>
         </div>
-      </motion.div>
+      </div>
     );
   }
 
@@ -208,7 +187,7 @@ export default function Cart({
         animate={{ y: 0 }}
         exit={{ y: "100%" }}
         transition={{ type: "spring", damping: 28, stiffness: 280 }}
-        className="fixed bottom-0 left-0 right-0 z-50 rounded-t-3xl overflow-hidden max-w-lg mx-auto bg-white text-[#171717] border-t border-[#E5EAE7] shadow-2xl flex flex-col"
+        className="fixed bottom-0 left-0 right-0 z-50 rounded-t-[8px] overflow-hidden max-w-md mx-auto bg-white text-[#171717] border-t border-gray-200 shadow-2xl flex flex-col"
         style={{ maxHeight: '88vh' }}
       >
         <div className="flex justify-center pt-3 pb-1 cursor-grab">

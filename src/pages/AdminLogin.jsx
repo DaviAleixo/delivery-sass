@@ -12,6 +12,18 @@ import { useAuth } from "@/lib/AuthContext";
 import { TERMS_VERSION, PRIVACY_VERSION } from "@/components/legal/LegalPageShell";
 import { formatPhone } from "@/components/admin/settings/settingsConstants";
 import { fetchBrazilianCities } from "@/services/cityNeighborhoods";
+import { saveOfflineCatalog, getOfflineCatalog } from "@/lib/offlineDb";
+
+async function hashOfflineCredential(store, user, pass) {
+  const raw = `${String(store).trim().toLowerCase()}|${String(user).trim().toLowerCase()}|${String(pass)}`;
+  if (typeof window !== "undefined" && window.crypto?.subtle) {
+    const buf = await window.crypto.subtle.digest("SHA-256", new TextEncoder().encode(raw));
+    return Array.from(new Uint8Array(buf))
+      .map((b) => b.toString(16).padStart(2, "0"))
+      .join("");
+  }
+  return btoa(unescape(encodeURIComponent(raw)));
+}
 
 function normalizeStoreSlug(raw = "") {
   return String(raw)
@@ -41,13 +53,97 @@ function maskEmail(email = "") {
 }
 
 export default function AdminLoginPage() {
-  const [storeSlug, setStoreSlug] = useState("");
-  const [username, setUsername] = useState("");
+  const { refreshSession } = useAuth();
+  const [storeSlug, setStoreSlug] = useState(() => {
+    if (typeof window === "undefined") return "";
+    if (localStorage.getItem("pedemuleke_login_remember") === "false") return "";
+    try {
+      const saved = JSON.parse(localStorage.getItem("pedemuleke_remembered_account") || "null");
+      return saved?.storeSlug || "";
+    } catch {
+      return "";
+    }
+  });
+  const [username, setUsername] = useState(() => {
+    if (typeof window === "undefined") return "";
+    if (localStorage.getItem("pedemuleke_login_remember") === "false") return "";
+    try {
+      const saved = JSON.parse(localStorage.getItem("pedemuleke_remembered_account") || "null");
+      return saved?.username || "";
+    } catch {
+      return "";
+    }
+  });
   const [password, setPassword] = useState("");
+  const [rememberMe, setRememberMe] = useState(() => {
+    if (typeof window === "undefined") return true;
+    return localStorage.getItem("pedemuleke_login_remember") !== "false";
+  });
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
   const [successMessage, setSuccessMessage] = useState("");
   const [isLoading, setIsLoading] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    if (isRecoveryIntent()) return;
+    if (new URLSearchParams(window.location.search).get("signup") === "1") return;
+    if (localStorage.getItem("pedemuleke_login_remember") === "false") return;
+
+    const authFlag = localStorage.getItem("admin_auth");
+    const rawUser = localStorage.getItem("admin_user");
+    if (authFlag !== "authenticated" || !rawUser) return;
+
+    let parsed = null;
+    try {
+      parsed = JSON.parse(rawUser);
+    } catch {
+      return;
+    }
+    if (!parsed || (!parsed.id && !parsed.role)) return;
+
+    const redirectAuthenticatedUser = () => {
+      if (parsed?.role === "super_admin") {
+        navigate(createPageUrl("SuperAdmin"), { replace: true });
+        return;
+      }
+      const perms = Array.isArray(parsed?.permissions) ? parsed.permissions : [];
+      const isWaiter = parsed?.role === "garcom" || (perms.length === 1 && perms[0] === "Waiter");
+      const isKdsOnly = perms.length === 1 && perms[0] === "KDS";
+      const page = isWaiter ? "garcom" : isKdsOnly ? "KDS" : "Dashboard";
+      if (parsed?.tenant_slug) {
+        navigate(`/${parsed.tenant_slug}/${page}`, { replace: true });
+      } else if (parsed?.id) {
+        navigate(isWaiter ? "/garcom" : createPageUrl(page), { replace: true });
+      }
+    };
+
+    if (typeof navigator !== "undefined" && navigator.onLine === false) {
+      redirectAuthenticatedUser();
+      return;
+    }
+
+    if (isSupabaseConfigured() && supabase) {
+      let cancelled = false;
+      supabase.auth
+        .getSession()
+        .then(({ data }) => {
+          if (cancelled) return;
+          if (data?.session?.user) {
+            redirectAuthenticatedUser();
+          } else {
+            localStorage.removeItem("admin_auth");
+            localStorage.removeItem("admin_user");
+          }
+        })
+        .catch(() => {});
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    redirectAuthenticatedUser();
+  }, []);
 
   const isRecoveryIntent = () => {
     if (typeof window === "undefined") return false;
@@ -603,6 +699,20 @@ export default function AdminLoginPage() {
             return;
           }
 
+          const persistRememberedAccount = () => {
+            try {
+              localStorage.setItem("pedemuleke_login_remember", rememberMe ? "true" : "false");
+              if (rememberMe) {
+                localStorage.setItem(
+                  "pedemuleke_remembered_account",
+                  JSON.stringify({ storeSlug: cleanStore, username: cleanUser })
+                );
+              } else {
+                localStorage.removeItem("pedemuleke_remembered_account");
+              }
+            } catch {}
+          };
+
           if (cleanStore === "superadmin" || cleanStore === "master" || prof.role === "super_admin") {
             const sessionUser = {
               id: prof.id,
@@ -613,6 +723,17 @@ export default function AdminLoginPage() {
               permissions: ["*"],
             };
 
+            persistRememberedAccount();
+            try {
+              const credHash = await hashOfflineCredential(cleanStore, cleanUser, cleanPassword);
+              const offlineRecord = {
+                hash: credHash,
+                sessionUser,
+                targetUrl: createPageUrl("SuperAdmin"),
+              };
+              localStorage.setItem("pedemuleke_offline_auth_cache", JSON.stringify(offlineRecord));
+              saveOfflineCatalog("global", "offline_auth_cache", [offlineRecord]).catch(() => {});
+            } catch {}
             localStorage.setItem("admin_auth", "authenticated");
             localStorage.setItem("admin_user", JSON.stringify(sessionUser));
             navigate(createPageUrl("SuperAdmin"), { replace: true });
@@ -630,6 +751,29 @@ export default function AdminLoginPage() {
             permissions: Array.isArray(prof.permissions) ? prof.permissions : [],
           };
 
+          const isVisual = prof.tenant_plan === "showcase" || prof.tenant_salon_mode === "showcase";
+          const perms = Array.isArray(prof.permissions) ? prof.permissions : [];
+          const isWaiter = prof.role === "garcom" || (perms.length === 1 && perms[0] === "Waiter");
+          const isKdsOnly = perms.length === 1 && perms[0] === "KDS";
+          const targetPage = isWaiter ? "garcom" : isKdsOnly ? "KDS" : isVisual ? "Products" : "Dashboard";
+          const targetUrl = prof.tenant_slug
+            ? `/${prof.tenant_slug}/${targetPage}`
+            : (isWaiter ? "/garcom" : createPageUrl(targetPage));
+
+          persistRememberedAccount();
+          try {
+            const credHash = await hashOfflineCredential(cleanStore, cleanUser, cleanPassword);
+            const offlineRecord = {
+              hash: credHash,
+              sessionUser,
+              tenant_id: prof.tenant_id || null,
+              tenant_slug: prof.tenant_slug || null,
+              tenant_name: prof.tenant_name || null,
+              targetUrl,
+            };
+            localStorage.setItem("pedemuleke_offline_auth_cache", JSON.stringify(offlineRecord));
+            saveOfflineCatalog("global", "offline_auth_cache", [offlineRecord]).catch(() => {});
+          } catch {}
           localStorage.setItem("admin_auth", "authenticated");
           localStorage.setItem("admin_user", JSON.stringify(sessionUser));
 
@@ -639,12 +783,37 @@ export default function AdminLoginPage() {
             if (prof.tenant_name) localStorage.setItem("current_tenant_name", prof.tenant_name);
           }
 
-          const isVisual = prof.tenant_plan === "showcase" || prof.tenant_salon_mode === "showcase";
-          const targetPage = isVisual ? "Products" : "Dashboard";
-          const targetUrl = prof.tenant_slug ? `/${prof.tenant_slug}/${targetPage}` : createPageUrl(targetPage);
           navigate(targetUrl, { replace: true });
           return;
         } catch (_authEx) {
+          // Fallback para login offline caso esteja sem internet e já tenha logado anteriormente neste dispositivo
+          const isOffline = typeof navigator !== "undefined" && navigator.onLine === false;
+          if (isOffline) {
+            try {
+              const credHash = await hashOfflineCredential(cleanStore, cleanUser, cleanPassword);
+              let cached = null;
+              try {
+                cached = JSON.parse(localStorage.getItem("pedemuleke_offline_auth_cache") || "null");
+              } catch {}
+              if (!cached) {
+                const sqlCached = await getOfflineCatalog("global", "offline_auth_cache");
+                if (Array.isArray(sqlCached) && sqlCached[0]) cached = sqlCached[0];
+              }
+              if (cached && cached.hash === credHash && cached.sessionUser) {
+                localStorage.setItem("admin_auth", "authenticated");
+                localStorage.setItem("admin_user", JSON.stringify(cached.sessionUser));
+                if (cached.tenant_id) localStorage.setItem("current_tenant_id", cached.tenant_id);
+                if (cached.tenant_slug) localStorage.setItem("current_tenant_slug", cached.tenant_slug);
+                if (cached.tenant_name) localStorage.setItem("current_tenant_name", cached.tenant_name);
+                await refreshSession();
+                navigate(cached.targetUrl || createPageUrl("Dashboard"), { replace: true });
+                return;
+              }
+              setError("Sem internet: faça o primeiro login conectado uma vez neste computador ou confira sua senha.");
+              setIsLoading(false);
+              return;
+            } catch {}
+          }
           setError("Erro de comunicação com o servidor de autenticação.");
           setIsLoading(false);
           return;
@@ -660,7 +829,10 @@ export default function AdminLoginPage() {
   };
 
   return (
-    <div className="relative min-h-screen overflow-hidden bg-[#f8faf9] flex flex-col items-center justify-center p-5 sm:p-6 md:p-10">
+    <div
+      className="relative min-h-screen overflow-hidden bg-[#f8faf9] flex flex-col items-center justify-center p-5 sm:p-6 md:p-10"
+      style={{ fontFamily: "'Adyen', Helvetica, Arial, sans-serif" }}
+    >
       {/* Background mobile */}
       <div
         aria-hidden="true"
@@ -1260,7 +1432,9 @@ export default function AdminLoginPage() {
                     </Label>
                     <Input
                       id="username"
+                      name="username"
                       type="text"
+                      autoComplete="username"
                       placeholder="Seu usuário"
                       value={username}
                       onChange={(e) => setUsername(e.target.value)}
@@ -1291,7 +1465,9 @@ export default function AdminLoginPage() {
                     <div className="relative">
                       <Input
                         id="password"
+                        name="password"
                         type={showPassword ? "text" : "password"}
+                        autoComplete="current-password"
                         placeholder="••••••••"
                         value={password}
                         onChange={(e) => setPassword(e.target.value)}
@@ -1308,6 +1484,26 @@ export default function AdminLoginPage() {
                       </button>
                     </div>
                   </div>
+
+                  {/* Lembrar de mim */}
+                  <label className="flex items-center gap-2.5 cursor-pointer select-none pt-0.5">
+                    <input
+                      type="checkbox"
+                      checked={rememberMe}
+                      onChange={(e) => {
+                        const checked = e.target.checked;
+                        setRememberMe(checked);
+                        try {
+                          localStorage.setItem("pedemuleke_login_remember", checked ? "true" : "false");
+                          if (!checked) localStorage.removeItem("pedemuleke_remembered_account");
+                        } catch {}
+                      }}
+                      className="h-4 w-4 rounded border-stone-300 text-[#16a34a] focus:ring-[#16a34a] accent-[#16a34a] cursor-pointer"
+                    />
+                    <span className="text-xs font-medium text-stone-600">
+                      Lembrar minha loja e usuário neste dispositivo
+                    </span>
+                  </label>
 
                   <Button
                     type="submit"

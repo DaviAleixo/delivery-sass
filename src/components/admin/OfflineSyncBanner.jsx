@@ -53,8 +53,10 @@ export default function OfflineSyncBanner({ tenantId }) {
       await refreshOutbox();
       if (res.synced > 0) {
         toast.success(`${res.synced} pedido(s) offline sincronizado(s) com sucesso!`);
+      } else if (res.needsAuth) {
+        toast.warning("Sessão expirada. Entre novamente para sincronizar os itens pendentes.");
       } else if (res.remaining > 0) {
-        toast.warning("Alguns pedidos ainda aguardam sincronização.");
+        toast.warning("Alguns itens ainda aguardam sincronização.");
       }
     } finally {
       setIsSyncingNow(false);
@@ -71,6 +73,14 @@ export default function OfflineSyncBanner({ tenantId }) {
     }
     await refreshOutbox();
     toast.success("Itens com erro removidos da fila.");
+  };
+
+  const handleDiscardAll = async () => {
+    for (const item of outboxItems) {
+      await removeOfflineOutboxItem(item.id);
+    }
+    await refreshOutbox();
+    toast.success("Fila offline limpa.");
   };
 
   if (isOnline && pendingCount === 0) {
@@ -122,7 +132,7 @@ export default function OfflineSyncBanner({ tenantId }) {
             <RefreshCw className={`w-3.5 h-3.5 ${isSyncingNow ? "animate-spin" : ""}`} />
             <span>{isSyncingNow ? "Sincronizando..." : "Sincronizar agora"}</span>
           </button>
-          {hasError && (
+          {hasError ? (
             <button
               type="button"
               onClick={handleClearErrors}
@@ -130,6 +140,15 @@ export default function OfflineSyncBanner({ tenantId }) {
               title={errorItems[0]?.last_error || "Limpar itens com erro da fila"}
             >
               Limpar erros ({errorItems.length})
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={handleDiscardAll}
+              className="inline-flex items-center px-2.5 py-1 rounded-lg bg-white border border-current/20 text-sky-800 font-semibold hover:bg-sky-100/70 transition-colors cursor-pointer"
+              title="Descartar item(ns) preso(s) na fila local deste computador"
+            >
+              Descartar
             </button>
           )}
         </div>

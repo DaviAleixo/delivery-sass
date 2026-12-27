@@ -47,7 +47,8 @@ import {
   Info,
   Ticket,
   Package,
-  Utensils
+  Utensils,
+  BellRing,
 } from "lucide-react";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
@@ -74,6 +75,7 @@ export default function MenuPage() {
   const segments = typeof window !== "undefined" ? window.location.pathname.split("/").filter(Boolean) : [];
   const RESERVED_SEGMENTS = ["menu", "dashboard", "orders", "pdv", "adminlogin", "login", "superadmin"];
   const routeSlug = segments.length > 0 && !RESERVED_SEGMENTS.includes(segments[0].toLowerCase()) ? segments[0].toLowerCase() : null;
+  const isDemoStore = routeSlug === "demo" || String(tenant?.slug || "").toLowerCase() === "demo";
   const isVruumRoute = !routeSlug || routeSlug === "vrumm" || routeSlug === "vruum-burguer";
 
   const resolvedInitialStoreName = tenant?.name
@@ -109,6 +111,32 @@ export default function MenuPage() {
   const [selectedProduct, setSelectedProduct] = useState(null);
   const [selectedPizzaProduct, setSelectedPizzaProduct] = useState(null);
   const [tableOrderConfirmed, setTableOrderConfirmed] = useState(null);
+  const [isCallingWaiter, setIsCallingWaiter] = useState(false);
+  const [waiterCalledRecently, setWaiterCalledRecently] = useState(false);
+
+  const handleCallWaiter = async () => {
+    if (!urlMesa || isCallingWaiter || waiterCalledRecently) return;
+    const activeTid = tenant?.id || tenantId || localStorage.getItem("current_tenant_id");
+    if (!activeTid || !isSupabaseConfigured() || !supabase) return;
+    setIsCallingWaiter(true);
+    try {
+      const { data, error } = await supabase.rpc("request_waiter_call", {
+        p_tenant_id: activeTid,
+        p_table_number: String(urlMesa),
+      });
+      if (error || data?.success === false) {
+        toast.info(data?.error || "Solicite ao garçom ou abra a mesa no balcão.");
+      } else {
+        setWaiterCalledRecently(true);
+        toast.success(`Garçom chamado para a Mesa ${urlMesa}!`);
+        setTimeout(() => setWaiterCalledRecently(false), 30000);
+      }
+    } catch {
+      toast.error("Não foi possível chamar o garçom agora.");
+    } finally {
+      setIsCallingWaiter(false);
+    }
+  };
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [storeIsOpen, setStoreIsOpen] = useState(true);
   const [activeGuestOrder, setActiveGuestOrder] = useState(null);
@@ -184,7 +212,7 @@ export default function MenuPage() {
     window.addEventListener("customer_address_changed", handleAddrChange);
     window.addEventListener("customer_auth_changed", handleAuthChange);
 
-    return () => {
+      return () => {
       window.removeEventListener("customer_address_changed", handleAddrChange);
       window.removeEventListener("customer_auth_changed", handleAuthChange);
     };
@@ -212,7 +240,7 @@ export default function MenuPage() {
     const observer = new ResizeObserver(updateHeaderHeight);
     observer.observe(headerRef.current);
     window.addEventListener("resize", updateHeaderHeight);
-    return () => {
+      return () => {
       observer.disconnect();
       window.removeEventListener("resize", updateHeaderHeight);
     };
@@ -255,7 +283,7 @@ export default function MenuPage() {
     const unsubProducts = Product.subscribe(() => loadData());
     const unsubCategories = Category.subscribe(() => loadData());
 
-    return () => {
+      return () => {
       if (typeof unsubSettings === "function") unsubSettings();
       if (typeof unsubBanners === "function") unsubBanners();
       if (typeof unsubProducts === "function") unsubProducts();
@@ -359,26 +387,95 @@ export default function MenuPage() {
 
   const loadData = async () => {
     try {
-      const activeTenantId = tenantId 
-        || (isVruumRoute ? "a0000000-0000-0000-0000-000000000001" : (routeSlug ? localStorage.getItem(`tenant_id_by_slug_${routeSlug}`) : null));
+      const segments = window.location.pathname.split("/").filter(Boolean);
+      const RESERVED = ["menu", "dashboard", "orders", "pdv", "adminlogin", "login", "superadmin"];
+      const pathSlug = segments.length > 0 && !RESERVED.includes(segments[0].toLowerCase()) ? segments[0].toLowerCase() : null;
+      const bundleSlug = pathSlug || routeSlug || tenant?.slug || (isVruumRoute ? "vruum-burguer" : localStorage.getItem("current_tenant_slug"));
 
-      if (!activeTenantId) {
-        setProducts([]);
-        setCategories([]);
-        return;
+      let productsData = [];
+      let additionalsData = [];
+      let settingsData = [];
+      let bannerData = [];
+      let categoryData = [];
+      let groupsData = [];
+      let itemsData = [];
+      let pcgData = [];
+      let sectorsData = [];
+      let currentTenant = tenant;
+      let loadedFromBundle = false;
+
+      if (isSupabaseConfigured() && supabase && bundleSlug) {
+        try {
+          const { data: bundle, error: bundleError } = await supabase.rpc("get_public_menu_bundle", {
+            p_slug: bundleSlug,
+          });
+          if (!bundleError && bundle && bundle.tenant) {
+            currentTenant = bundle.tenant;
+            productsData = Array.isArray(bundle.products) ? bundle.products : [];
+            additionalsData = Array.isArray(bundle.product_additionals) ? bundle.product_additionals : [];
+            bannerData = Array.isArray(bundle.banner_images) ? bundle.banner_images : [];
+            categoryData = Array.isArray(bundle.categories) ? bundle.categories : [];
+            groupsData = Array.isArray(bundle.complement_groups) ? bundle.complement_groups : [];
+            itemsData = Array.isArray(bundle.complement_items) ? bundle.complement_items : [];
+            pcgData = Array.isArray(bundle.product_complement_groups) ? bundle.product_complement_groups : [];
+            sectorsData = Array.isArray(bundle.production_sectors) ? bundle.production_sectors : [];
+            localStorage.setItem("current_tenant_id", bundle.tenant.id);
+            localStorage.setItem("current_tenant_slug", bundle.tenant.slug);
+            localStorage.setItem("current_tenant_name", bundle.tenant.name);
+            loadedFromBundle = true;
+          }
+        } catch (_bundleErr) {
+          console.warn("Fallback para queries individuais no Menu:", _bundleErr);
+        }
       }
 
-      const [productsData, additionalsData, settingsData, bannerData, categoryData, groupsData, itemsData, pcgData, sectorsData] = await Promise.all([
-        Product.filter({ tenant_id: activeTenantId, available: true }, "-created_date"),
-        ProductAdditional.filter({ tenant_id: activeTenantId }),
-        Settings.list(),
-        BannerImage.filter({ tenant_id: activeTenantId, active: true }, "order_index"),
-        Category.filter({ tenant_id: activeTenantId }, "order_index"),
-        ComplementGroup.filter({ tenant_id: activeTenantId }, "order_index"),
-        ComplementItem.filter({ tenant_id: activeTenantId }, "order_index"),
-        ProductComplementGroup.filter({ tenant_id: activeTenantId }, "-created_date"),
-        ProductionSector.filter({ tenant_id: activeTenantId }, "order_index").catch(() => []),
-      ]);
+      if (!loadedFromBundle) {
+        const activeTenantId = tenantId 
+          || (isVruumRoute ? "a0000000-0000-0000-0000-000000000001" : (routeSlug ? localStorage.getItem(`tenant_id_by_slug_${routeSlug}`) : null));
+
+        if (!activeTenantId) {
+          setProducts([]);
+          setCategories([]);
+          return;
+        }
+
+        [productsData, additionalsData, settingsData, bannerData, categoryData, groupsData, itemsData, pcgData, sectorsData] = await Promise.all([
+          Product.filter({ tenant_id: activeTenantId, available: true }, "-created_date"),
+          ProductAdditional.filter({ tenant_id: activeTenantId }),
+          Settings.list(),
+          BannerImage.filter({ tenant_id: activeTenantId, active: true }, "order_index"),
+          Category.filter({ tenant_id: activeTenantId }, "order_index"),
+          ComplementGroup.filter({ tenant_id: activeTenantId }, "order_index"),
+          ComplementItem.filter({ tenant_id: activeTenantId }, "order_index"),
+          ProductComplementGroup.filter({ tenant_id: activeTenantId }, "-created_date"),
+          ProductionSector.filter({ tenant_id: activeTenantId }, "order_index").catch(() => []),
+        ]);
+
+        if (isSupabaseConfigured() && supabase) {
+          try {
+            let tenantQuery = supabase.from("tenants").select("*");
+            if (pathSlug === "vrumm" || pathSlug === "vruum-burguer") {
+              tenantQuery = tenantQuery.or("slug.eq.vruum-burguer,slug.eq.vrumm,id.eq.a0000000-0000-0000-0000-000000000001");
+            } else if (pathSlug) {
+              tenantQuery = tenantQuery.eq("slug", pathSlug);
+            } else if (activeTenantId) {
+              tenantQuery = tenantQuery.eq("id", activeTenantId);
+            } else {
+              tenantQuery = tenantQuery.eq("id", "a0000000-0000-0000-0000-000000000001");
+            }
+
+            const { data: dbTenant } = await tenantQuery.maybeSingle();
+            if (dbTenant) {
+              currentTenant = dbTenant;
+              localStorage.setItem("current_tenant_id", dbTenant.id);
+              localStorage.setItem("current_tenant_slug", dbTenant.slug);
+              localStorage.setItem("current_tenant_name", dbTenant.name);
+            }
+          } catch (_err) {
+            console.warn("Sync tenant in Menu:", _err);
+          }
+        }
+      }
 
       setProducts(productsData || []);
       setAdditionals(additionalsData || []);
@@ -386,36 +483,6 @@ export default function MenuPage() {
       setComplementItems(itemsData || []);
       setProductComplementGroups(pcgData || []);
       setProductionSectors(Array.isArray(sectorsData) ? sectorsData : []);
-
-      const segments = window.location.pathname.split("/").filter(Boolean);
-      const RESERVED = ["menu", "dashboard", "orders", "pdv", "adminlogin", "login", "superadmin"];
-      const pathSlug = segments.length > 0 && !RESERVED.includes(segments[0].toLowerCase()) ? segments[0].toLowerCase() : null;
-
-      let currentTenant = tenant;
-      if (isSupabaseConfigured() && supabase) {
-        try {
-          let tenantQuery = supabase.from("tenants").select("*");
-          if (pathSlug === "vrumm" || pathSlug === "vruum-burguer") {
-            tenantQuery = tenantQuery.or("slug.eq.vruum-burguer,slug.eq.vrumm,id.eq.a0000000-0000-0000-0000-000000000001");
-          } else if (pathSlug) {
-            tenantQuery = tenantQuery.eq("slug", pathSlug);
-          } else if (activeTenantId) {
-            tenantQuery = tenantQuery.eq("id", activeTenantId);
-          } else {
-            tenantQuery = tenantQuery.eq("id", "a0000000-0000-0000-0000-000000000001");
-          }
-
-          const { data: dbTenant } = await tenantQuery.maybeSingle();
-          if (dbTenant) {
-            currentTenant = dbTenant;
-            localStorage.setItem("current_tenant_id", dbTenant.id);
-            localStorage.setItem("current_tenant_slug", dbTenant.slug);
-            localStorage.setItem("current_tenant_name", dbTenant.name);
-          }
-        } catch (_err) {
-          console.warn("Sync tenant in Menu:", _err);
-        }
-      }
 
       const effectiveSlug = pathSlug || currentTenant?.slug || localStorage.getItem("current_tenant_slug");
       const isVruum = effectiveSlug === "vrumm" || effectiveSlug === "vruum-burguer";
@@ -528,7 +595,7 @@ export default function MenuPage() {
       .sort((a, b) => {
         if (b.popular && !a.popular) return 1;
         if (a.popular && !b.popular) return -1;
-        return (Number(b.price) || 0) - (Number(a.price) || 0);
+          return (Number(b.price) || 0) - (Number(a.price) || 0);
       })
       .slice(0, 7);
   }, [enrichedProducts]);
@@ -793,7 +860,26 @@ export default function MenuPage() {
       const resolvedOrderType = isTableOrder ? "dine_in" : (orderData.order_type || "delivery");
       let createdOrder = null;
 
-      if (isSupabaseConfigured() && supabase) {
+      if (isDemoStore) {
+        const subtotal = stampedItems.reduce(
+          (acc, it) => acc + Number(it.total_price ?? it.price ?? 0) * Number(it.quantity ?? 1),
+          0
+        );
+        const demoDiscount = Number(orderData.discount_amount || 0);
+        createdOrder = {
+          ...orderData,
+          id: deterministicOrderId || `demo-order-${Date.now()}`,
+          order_number: Math.floor(100 + Math.random() * 899),
+          tenant_id: activeTenantId,
+          order_type: resolvedOrderType,
+          table_number: effectiveTableNumber,
+          items: stampedItems,
+          total_amount: Math.max(0, subtotal - demoDiscount),
+          status: "confirmado",
+          payment_status: "pending_delivery",
+          is_demo: true,
+        };
+      } else if (isSupabaseConfigured() && supabase) {
         const { data: rpcOrder, error: rpcOrderErr } = await supabase.rpc("create_public_order", {
           p_tenant_id: activeTenantId,
           p_customer_name: orderData.customer_name || (isTableOrder ? `Mesa ${effectiveTableNumber}` : "Cliente"),
@@ -927,7 +1013,7 @@ export default function MenuPage() {
   }
 
   if (isMenuSuspended) {
-    return (
+      return (
       <div className="min-h-screen bg-[#0d0a09] text-stone-100 flex items-center justify-center p-4">
         <div className="max-w-md w-full bg-[#171210] border border-stone-800 rounded-3xl p-8 text-center shadow-2xl space-y-5">
           {tenant.logo_url ? (
@@ -994,7 +1080,7 @@ export default function MenuPage() {
             
             const totalFormatted = Number(tableOrderConfirmed.total_amount || tableOrderConfirmed.total || 0).toFixed(2).replace('.', ',');
             
-            return (
+              return (
               <div className="w-full mt-4 p-3.5 bg-stone-50 rounded-2xl border border-stone-200/80 text-left max-h-48 overflow-y-auto space-y-2">
                 <div className="text-[11px] font-bold uppercase tracking-wider text-stone-500 flex justify-between">
                   <span>Itens Enviados</span>
@@ -1165,7 +1251,7 @@ export default function MenuPage() {
   const isSingleHighlightCard = (showDeliveryCard && !showCashbackCard) || (!showDeliveryCard && showCashbackCard);
 
   if (CustomMenuTemplate) {
-    return (
+      return (
       <>
         <CustomMenuTemplate
           tenant={tenant}
@@ -1239,10 +1325,60 @@ export default function MenuPage() {
 
   const hasBanners = Boolean(banners && banners.length > 0);
 
-  return (
-    <div className="min-h-screen bg-white text-[#171717] selection:bg-[#047857] selection:text-white">
+    return (
+    <div
+      className="min-h-screen bg-gray-100 flex justify-center text-[#171717] selection:bg-[#047857] selection:text-white"
+      style={{ "--radius": "0.25rem", fontFamily: "'Adyen', Helvetica, Arial, sans-serif" }}
+    >
+      <div className="w-full max-w-md min-h-screen bg-white sm:border-x sm:border-gray-200 flex flex-col overflow-x-hidden">
+      {isDemoStore && (
+        <div className="w-full bg-[#001222] text-white border-b border-emerald-500/30 px-3 py-2 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="inline-flex items-center rounded-full bg-[#00d16a]/15 border border-[#00d16a]/40 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-[#00d16a] shrink-0">
+                Modo Demonstração
+              </span>
+              <span className="truncate text-slate-200">
+                Teste pedidos à vontade — use o cupom <strong className="text-white">DEMO10</strong> para 10% OFF.
+              </span>
+            </div>
+            <Link
+              to="/login?signup=1"
+              className="inline-flex items-center rounded-md bg-[#00d16a] px-3 py-1 text-xs font-semibold text-[#001222] hover:bg-[#00e274] transition-colors shrink-0"
+            >
+              Criar minha loja grátis
+            </Link>
+          </div>
+        </div>
+      )}
       {/* Header Clean Retail com Barra Superior e Navbar com base reta */}
       <header ref={headerRef} className="sticky top-0 z-40 bg-white transition-all">
+        {/* Barra Superior de Mesa quando acessado via QR Code */}
+        {urlMesa && (
+          <div className="w-full py-1.5 px-3 sm:px-4 bg-[#044e3a] text-white">
+            <div className="w-full flex items-center justify-between gap-2 text-xs font-semibold">
+              <span className="flex items-center gap-1.5 font-bold">
+                <Utensils className="w-3.5 h-3.5 text-emerald-300 shrink-0" />
+                <span>Mesa {urlMesa}</span>
+              </span>
+              <button
+                type="button"
+                onClick={handleCallWaiter}
+                disabled={isCallingWaiter || waiterCalledRecently}
+                className="inline-flex items-center gap-1.5 rounded bg-white/15 hover:bg-white/25 px-2.5 py-1 text-[11px] font-bold text-white transition-colors cursor-pointer disabled:opacity-60"
+              >
+                <BellRing className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                <span>
+                  {waiterCalledRecently
+                    ? "Garçom Chamado"
+                    : isCallingWaiter
+                    ? "Chamando..."
+                    : "Chamar Garçom"}
+                </span>
+              </button>
+            </div>
+          </div>
+        )}
         {/* Barra Superior Dinâmica (Verde escuro #044e3a quando Aberto) - Oculta quando acessado via QR Code de Mesa */}
         {!urlMesa && (
           <div className={`w-full py-1.5 px-3 sm:px-4 transition-colors duration-200 ${
@@ -1250,7 +1386,7 @@ export default function MenuPage() {
               ? 'bg-[#044e3a] text-white' 
               : 'bg-[#991b1b] text-white'
           }`}>
-            <div className="container mx-auto max-w-6xl flex items-center justify-center md:justify-between text-[11px] sm:text-xs font-semibold gap-2">
+            <div className="w-full flex items-center justify-center text-[11px] font-semibold gap-2">
               <div className="flex items-center gap-2 overflow-hidden text-ellipsis whitespace-nowrap min-w-0">
                 {storeIsOpen ? (
                   <span className="flex items-center gap-1.5 font-bold shrink-0">
@@ -1277,7 +1413,7 @@ export default function MenuPage() {
         )}
 
         {/* Barra Principal da Loja com base reta */}
-        <div className="container mx-auto px-4 sm:px-6 py-2.5 max-w-6xl">
+        <div className="w-full px-3.5 py-2.5">
             <div className="flex items-center justify-between">
               {/* Avatar Circular e Nome da Loja Centralizado Verticalmente */}
               <div className="flex items-center gap-3">
@@ -1331,7 +1467,8 @@ export default function MenuPage() {
                 {!urlMesa && (
                   <UserProfileSheet 
                     open={isUserProfileOpen} 
-                    onOpenChange={setIsUserProfileOpen} 
+                    onOpenChange={setIsUserProfileOpen}
+                    isDemo={isDemoStore} 
                     tenantId={
                       cart?.[0]?.tenant_id ||
                       products?.[0]?.tenant_id ||
@@ -1348,7 +1485,7 @@ export default function MenuPage() {
 
       {/* Banner de Salão quando loja é mesa-only mas cliente abriu sem QR Code da mesa */}
       {!isVisualOnly && isTableOnly && !urlMesa && (
-        <div className="mt-3 container mx-auto px-4 max-w-6xl">
+        <div className="mt-3 w-full px-3.5">
           <div className="bg-stone-100 border border-stone-200 text-stone-900 rounded-2xl p-3.5 flex items-center justify-between shadow-xs">
             <div className="flex items-center gap-2.5">
               <div className="w-9 h-9 rounded-xl bg-stone-200/80 flex items-center justify-center shrink-0">
@@ -1366,9 +1503,9 @@ export default function MenuPage() {
         </div>
       )}
 
-      {/* Card "Meus Pedidos" Ativo (Inspirado em app moderno / Foto 1) */}
+      {/* Card "Meus Pedidos" Ativo */}
       {!isVisualOnly && !urlMesa && activeGuestOrder && activeGuestOrder.order_type !== 'dine_in' && !activeGuestOrder.table_number && (
-        <div className="my-3 sm:my-3.5 container mx-auto px-4 max-w-6xl">
+        <div className="my-3 w-full px-3.5">
           <Link to={`${createPageUrl("MyOrders")}?id=${activeGuestOrder.id}`} className="block group">
             <motion.div 
               initial={{ opacity: 0, y: -8 }} 
@@ -1410,25 +1547,25 @@ export default function MenuPage() {
         </div>
       )}
 
-      {/* Camada Branca Sobreposta com Cantos Superiores Arredondados */}
+      {/* Camada Branca Sobreposta */}
       <div 
-        className={`w-full bg-white relative z-10 transition-all ${
+        className={`w-full bg-white relative z-10 transition-all flex-1 ${
           hasBanners 
-            ? "-mt-2.5 sm:-mt-3 rounded-t-[24px] sm:rounded-t-[28px]" 
+            ? "-mt-2 rounded-t-[8px]" 
             : ""
         }`}
       >
-        <main className="container mx-auto px-4 sm:px-6 pt-5 pb-36 max-w-6xl space-y-5">
+        <main className="w-full px-3.5 pt-4 pb-28 space-y-4">
           {/* Barra de Categorias em Pílulas */}
           <div 
             id="menu-categories-row" 
-            className="sticky z-20 bg-white/95 backdrop-blur-md py-1.5 -mx-4 px-4 sm:-mx-6 sm:px-6"
+            className="sticky z-20 bg-white/95 backdrop-blur-md py-1.5 -mx-3.5 px-3.5"
             style={{ top: `${headerHeight}px` }}
           >
             <div className="flex items-center gap-2 overflow-x-auto scrollbar-hide py-1">
               {displayCategories.map((category) => {
                 const isActive = effectiveCategory === category.id;
-                return (
+                  return (
                   <button
                     key={category.id}
                     type="button"
@@ -1632,11 +1769,11 @@ export default function MenuPage() {
             </div>
 
             {/* Componente Grande Card Branco Englobando os Produtos */}
-            <div className="bg-white rounded-2xl sm:rounded-3xl border border-[#E5EAE7] shadow-xs overflow-hidden divide-y divide-[#E5EAE7]">
+            <div className="bg-white rounded-[4px] border border-gray-200 overflow-hidden divide-y divide-gray-200">
               <AnimatePresence>
                 {section.products.map((product, idx) => {
                   const matchedCat = findMatchingCategory(product, categories);
-                  return (
+                    return (
                     <ProductCard
                       key={product.id}
                       product={product}
@@ -1678,8 +1815,8 @@ export default function MenuPage() {
     </div>
 
       {/* Rodapé Institucional Clean */}
-      <footer className="bg-white border-t border-[#E5EAE7] py-10 px-4">
-        <div className="container mx-auto max-w-6xl grid grid-cols-1 md:grid-cols-12 gap-8 items-start">
+      <footer className="bg-white border-t border-gray-200 py-8 px-4">
+        <div className="w-full grid grid-cols-1 gap-6 items-start">
           <div className="md:col-span-4 space-y-3">
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 flex-shrink-0 flex items-center justify-center">
@@ -1749,7 +1886,7 @@ export default function MenuPage() {
           </div>
         </div>
 
-        <div className="container mx-auto max-w-6xl pt-8 mt-8 border-t border-stone-200 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-stone-500">
+        <div className="w-full pt-6 mt-6 border-t border-stone-200 flex flex-col items-center justify-between gap-2 text-xs text-stone-500">
           <p>© {new Date().getFullYear()} {settings?.restaurant_name || resolvedInitialStoreName}. Todos os direitos reservados.</p>
           <div className="flex items-center gap-3 text-[11px] text-stone-400">
             <a href="/termos" target="_blank" rel="noopener noreferrer" className="hover:text-stone-700 transition-colors">
@@ -1788,6 +1925,7 @@ export default function MenuPage() {
         onClose={() => setShowOrderModal(false)}
         cart={cart}
         total={getCartTotal()}
+        isDemo={isDemoStore}
         deliveryFee={settings?.delivery_fee ?? tenant?.delivery_fee ?? 0}
         minOrderValue={minOrderValue}
         deliveryTime={tenant?.delivery_time || settings?.delivery_time || "40-50 min"}
@@ -1908,7 +2046,7 @@ export default function MenuPage() {
                  (p.category && typeof p.category === 'string' && p.category.toLowerCase() === matchedPizzaCategory.name?.toLowerCase());
         });
 
-        return (
+          return (
           <PizzaBuilderModal
             isOpen={Boolean(selectedPizzaProduct)}
             onClose={() => setSelectedPizzaProduct(null)}
@@ -1924,6 +2062,7 @@ export default function MenuPage() {
           />
         );
       })()}
+      </div>
     </div>
   );
 }

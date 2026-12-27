@@ -33,9 +33,9 @@ const TABLE_COLUMNS = {
   product_complement_groups: "id,tenant_id,product_id,group_id,order_index",
   banner_images: "id,tenant_id,title,image_url,order_index,active",
   banners: "id,tenant_id,title,image_url,order_index,active",
-  coupons: "id,tenant_id,code,name,description,discount_type,discount_value,apply_to,applicable_products,min_order_value,usage_limit,start_date,end_date,active",
+  coupons: "id,tenant_id,code,name,description,discount_type,discount_value,apply_to,applicable_products,min_order_value,usage_limit,start_date,end_date,active,first_order_only",
   coupon_usages: "id,tenant_id,coupon_id,user_email,order_id,created_date",
-  orders: "id,tenant_id,cash_session_id,order_number,customer_name,customer_phone,customer_email,customer_address,delivery_address,total_amount,total,subtotal,delivery_fee,status,payment_method,payment_status,mp_payment_id,pix_refund_status,pix_refund_id,pix_refund_amount,cashback_discount,cashback_earned,order_type,table_number,table_session_id,notes,coupon_code,discount_amount,discount,user_email,items,sent_at,dispatched_at,delivered_at,created_date,print_status,printed_at,print_count,cancel_reason,card_brand",
+  orders: "id,tenant_id,cash_session_id,order_number,customer_name,customer_phone,customer_email,customer_address,delivery_address,total_amount,total,subtotal,delivery_fee,status,payment_method,payment_status,mp_payment_id,pix_refund_status,pix_refund_id,pix_refund_amount,cashback_discount,cashback_earned,order_type,table_number,table_session_id,waiter_name,notes,coupon_code,discount_amount,discount,user_email,items,sent_at,dispatched_at,delivered_at,created_date,print_status,printed_at,print_count,cancel_reason,card_brand",
   users: "id,full_name,email,phone,role,created_date",
   user_addresses: "id,tenant_id,user_email,user_phone,name,cep,zip_code,street,number,complement,neighborhood,city,state,reference,is_default",
   admin_users: "id,tenant_id,username,role,active,permissions,created_date,updated_date",
@@ -57,6 +57,37 @@ const PERSISTENT_CACHE_TABLES = new Set([
   "banner_images",
   "banners"
 ]);
+
+const QUEUEABLE_OFFLINE_TABLES = new Set([
+  "orders",
+  "shift_closings",
+  "coupons",
+  "customers",
+  "products",
+  "categories",
+]);
+
+async function mergePendingOutboxItems(collectionKey, items, tenantId) {
+  if (!QUEUEABLE_OFFLINE_TABLES.has(collectionKey)) return items;
+  try {
+    const outbox = await getOfflineOutboxItems(tenantId || getActiveTenantId());
+    const queued = outbox
+      .filter(
+        (entry) =>
+          (!entry.kind || entry.kind === "order_insert") &&
+          (entry.tableName || "orders") === collectionKey &&
+          entry.payload
+      )
+      .map((entry) => ({ ...entry.payload, _offlineQueued: true }));
+    if (queued.length === 0) return items;
+    const base = Array.isArray(items) ? items : [];
+    const seenIds = new Set(base.map((it) => String(it.id)));
+    const missing = queued.filter((q) => !seenIds.has(String(q.id)));
+    return missing.length > 0 ? [...missing, ...base] : base;
+  } catch {
+    return items;
+  }
+}
 
 // Tabelas elegíveis para espelhamento completo no IndexedDB (suporte offline)
 const OFFLINE_INDEXEDDB_TABLES = new Set([
@@ -601,6 +632,9 @@ export function createEntityModel(collectionKey, defaultData = []) {
                   if (!isVruum) data = [];
                 }
               }
+              if (QUEUEABLE_OFFLINE_TABLES.has(collectionKey)) {
+                data = await mergePendingOutboxItems(collectionKey, data, activeTenantId);
+              }
               memoryCache.set(cacheKey, { timestamp: Date.now(), data });
               setStoredLocalCache(collectionKey, data);
               setCollection(collectionKey, data);
@@ -621,19 +655,7 @@ export function createEntityModel(collectionKey, defaultData = []) {
         if (!Array.isArray(items) || items.length === 0) {
           items = getCollection(collectionKey, defaultData);
         }
-        if (collectionKey === "orders") {
-          const outbox = await getOfflineOutboxItems(getActiveTenantId());
-          const queuedOrders = outbox
-            .filter((entry) => (!entry.kind || entry.kind === "order_insert") && (!entry.tableName || entry.tableName === "orders") && entry.payload)
-            .map((entry) => ({ ...entry.payload, _offlineQueued: true }));
-          if (queuedOrders.length > 0) {
-            const seenIds = new Set(items.map((it) => String(it.id)));
-            const missing = queuedOrders.filter((qo) => !seenIds.has(String(qo.id)));
-            if (missing.length > 0) {
-              items = [...missing, ...items];
-            }
-          }
-        }
+        items = await mergePendingOutboxItems(collectionKey, items, getActiveTenantId());
         if (sort) items = sortItems(items, sort);
         if (limit && limit > 0) items = items.slice(0, limit);
         memoryCache.set(cacheKey, { timestamp: Date.now(), data: items });
@@ -734,18 +756,22 @@ export function createEntityModel(collectionKey, defaultData = []) {
 
             if (!error && data !== null && data !== undefined) {
               if (MULTI_TENANT_COLLECTIONS.has(collectionKey) && Array.isArray(data)) {
-                if (activeTenantId) {
-                  const isVruum = activeTenantId === "a0000000-0000-0000-0000-000000000001";
+                const targetTenantId = filterQuery.tenant_id || activeTenantId;
+                if (targetTenantId) {
+                  const isVruum = targetTenantId === "a0000000-0000-0000-0000-000000000001";
                   data = data.filter(item => {
                     if (!item) return false;
-                    if (isVruum) return !item.tenant_id || item.tenant_id === activeTenantId;
-                    return item.tenant_id === activeTenantId;
+                    if (isVruum) return !item.tenant_id || item.tenant_id === targetTenantId;
+                    return item.tenant_id === targetTenantId;
                   });
                 } else {
                   const routeSlug = getRouteTenantSlug();
                   const isVruum = routeSlug === "vrumm" || routeSlug === "vruum-burguer";
                   if (!isVruum) data = [];
                 }
+              }
+              if (QUEUEABLE_OFFLINE_TABLES.has(collectionKey)) {
+                data = await mergePendingOutboxItems(collectionKey, data, filterQuery.tenant_id || activeTenantId);
               }
               memoryCache.set(cacheKey, { timestamp: Date.now(), data });
               return data;
@@ -762,19 +788,7 @@ export function createEntityModel(collectionKey, defaultData = []) {
         if (!Array.isArray(items) || items.length === 0) {
           items = getCollection(collectionKey, defaultData);
         }
-        if (collectionKey === "orders") {
-          const outbox = await getOfflineOutboxItems(getActiveTenantId());
-          const queuedOrders = outbox
-            .filter((entry) => (!entry.kind || entry.kind === "order_insert") && (!entry.tableName || entry.tableName === "orders") && entry.payload)
-            .map((entry) => ({ ...entry.payload, _offlineQueued: true }));
-          if (queuedOrders.length > 0) {
-            const seenIds = new Set(items.map((it) => String(it.id)));
-            const missing = queuedOrders.filter((qo) => !seenIds.has(String(qo.id)));
-            if (missing.length > 0) {
-              items = [...missing, ...items];
-            }
-          }
-        }
+        items = await mergePendingOutboxItems(collectionKey, items, getActiveTenantId());
         items = items.filter((item) => matchQuery(item, query));
         if (sort) items = sortItems(items, sort);
         if (limit && limit > 0) items = items.slice(0, limit);
@@ -851,7 +865,7 @@ export function createEntityModel(collectionKey, defaultData = []) {
 
       let queuedOffline = false;
       const isOfflineNow = typeof navigator !== "undefined" && navigator.onLine === false;
-      const isQueueableTable = collectionKey === "orders" || collectionKey === "shift_closings";
+      const isQueueableTable = QUEUEABLE_OFFLINE_TABLES.has(collectionKey);
 
       if (isQueueableTable && isOfflineNow) {
         await enqueueOfflineOrder(newItem, {

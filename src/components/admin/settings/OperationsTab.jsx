@@ -294,6 +294,38 @@ export default function OperationsTab({
                 />
               </div>
             </div>
+
+            {/* 6. App do Garçom (Integração com KDS) */}
+            <div className="p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
+              <div className="space-y-1 max-w-xl">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="text-xs font-bold text-stone-900">
+                    Usar App do Garçom no Salão (Integração com KDS)
+                  </span>
+                  <Badge
+                    variant="outline"
+                    className={`text-[10px] font-semibold ${
+                      settings.waiter_app_enabled !== false
+                        ? "bg-emerald-50 text-emerald-800 border-emerald-200"
+                        : "bg-stone-100 text-stone-600 border-stone-200"
+                    }`}
+                  >
+                    {settings.waiter_app_enabled !== false ? "App do Garçom Ativo" : "Desativado (Baixa Direta no KDS)"}
+                  </Badge>
+                </div>
+                <p className="text-[11px] text-stone-500 leading-relaxed">
+                  Quando ativado, pedidos de mesa prontos no KDS ficam aguardando confirmação de retirada no App do Garçom. Quando desativado, o KDS exibe o botão direto de Finalizar Entrega nas mesas.
+                </p>
+              </div>
+
+              <div className="shrink-0 flex items-center">
+                <Switch
+                  checked={settings.waiter_app_enabled !== false}
+                  onCheckedChange={(val) => onToggle("waiter_app_enabled", val)}
+                  className="data-[state=checked]:bg-emerald-700 cursor-pointer"
+                />
+              </div>
+            </div>
           </div>
         </div>
       )}
