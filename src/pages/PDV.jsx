@@ -129,7 +129,7 @@ export default function PDVPage() {
         Category.list("order_index"),
         ProductionSector.list("order_index").catch(() => []),
       ]);
-      setProducts(prods || []);
+      setProducts((prods || []).filter((p) => !p.is_ingredient));
       setCategories(cats || []);
       setProductionSectors(Array.isArray(secs) ? secs : []);
     } catch (_error) {

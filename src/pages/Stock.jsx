@@ -28,18 +28,22 @@ import {
   DollarSign,
   FileCode2,
   Layers,
+  FlaskConical,
+  Trash2,
 } from "lucide-react";
 import { toast } from "sonner";
 import { useTenant } from "@/lib/TenantContext";
 import { useAuth } from "@/lib/AuthContext";
 import NfeXmlImportModal from "@/components/admin/NfeXmlImportModal";
 import ProductRecipeModal from "@/components/admin/ProductRecipeModal";
+import IngredientFormModal from "@/components/admin/IngredientFormModal";
 import {
   fetchStockDashboardData,
   fetchProductRecipes,
   registerStockEntry,
   registerStockAdjustment,
   toggleProductStockTracking,
+  deleteIngredientProduct,
 } from "@/services/stockService";
 
 function formatMoney(val) {
@@ -107,6 +111,7 @@ export default function Stock() {
   // Modal de Ficha Tecnica (Composicao)
   const [recipes, setRecipes] = useState([]);
   const [recipeModalProduct, setRecipeModalProduct] = useState(null);
+  const [ingredientModalOpen, setIngredientModalOpen] = useState(false);
 
   // Modal de Entrada
   const [entryModalOpen, setEntryModalOpen] = useState(false);
@@ -174,9 +179,19 @@ export default function Stock() {
     return map;
   }, [recipes]);
 
+  const sellingProducts = useMemo(
+    () => products.filter((p) => !p.is_ingredient),
+    [products]
+  );
+
+  const ingredientProducts = useMemo(
+    () => products.filter((p) => p.is_ingredient),
+    [products]
+  );
+
   const filteredProducts = useMemo(() => {
     const term = searchTerm.trim().toLowerCase();
-    return products.filter((p) => {
+    return sellingProducts.filter((p) => {
       if (filterMode === "tracked" && !p.track_stock) return false;
       if (filterMode === "untracked" && p.track_stock) return false;
       if (filterMode === "alert") {
@@ -191,7 +206,29 @@ export default function Stock() {
         (p.ncm || "").toLowerCase().includes(term)
       );
     });
-  }, [products, searchTerm, filterMode]);
+  }, [sellingProducts, searchTerm, filterMode]);
+
+  const filteredIngredients = useMemo(() => {
+    const term = searchTerm.trim().toLowerCase();
+    return ingredientProducts.filter((p) => {
+      if (!term) return true;
+      return (
+        (p.name || "").toLowerCase().includes(term) ||
+        (p.unit || "").toLowerCase().includes(term)
+      );
+    });
+  }, [ingredientProducts, searchTerm]);
+
+  const handleDeleteIngredient = async (ing) => {
+    if (!activeTenantId || !ing) return;
+    try {
+      await deleteIngredientProduct(activeTenantId, ing.id);
+      toast.success(`Insumo "${ing.name}" removido.`);
+      await loadData();
+    } catch (err) {
+      toast.error(err.message || "Não foi possível remover este insumo (pode estar em uso em alguma ficha).");
+    }
+  };
 
   const openEntryModal = (product = null) => {
     const defaultProd = product || products.find((p) => p.track_stock) || products[0] || null;
@@ -404,7 +441,11 @@ export default function Stock() {
         <TabsList>
           <TabsTrigger value="balances" className="gap-2">
             <Boxes className="w-4 h-4" />
-            Saldos por Produto
+            Produtos do Cardápio ({sellingProducts.length})
+          </TabsTrigger>
+          <TabsTrigger value="ingredients" className="gap-2">
+            <FlaskConical className="w-4 h-4" />
+            Insumos / Matéria-Prima ({ingredientProducts.length})
           </TabsTrigger>
           <TabsTrigger value="movements" className="gap-2">
             <History className="w-4 h-4" />
@@ -583,6 +624,147 @@ export default function Stock() {
                                 {(recipesByProduct.get(String(product.id))?.length || 0) > 0
                                   ? `Ficha (${recipesByProduct.get(String(product.id)).length})`
                                   : "Ficha"}
+                              </Button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        <TabsContent value="ingredients" className="space-y-4">
+          <div className="flex flex-col md:flex-row gap-3 justify-between items-start md:items-center">
+            <div className="relative flex-1 max-w-md w-full">
+              <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <Input
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                placeholder="Buscar insumo (ex: Cachaça, Limão, Açúcar)..."
+                className="pl-9"
+              />
+            </div>
+            <Button
+              onClick={() => setIngredientModalOpen(true)}
+              className="gap-2 bg-emerald-700 hover:bg-emerald-800 text-white"
+            >
+              <Plus className="w-4 h-4" />
+              Novo Insumo
+            </Button>
+          </div>
+
+          <Card>
+            <CardContent className="p-0 overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead className="bg-gray-50 border-b text-gray-600 text-xs uppercase">
+                  <tr>
+                    <th className="text-left px-4 py-3 font-semibold">Insumo / Matéria-Prima</th>
+                    <th className="text-center px-3 py-3 font-semibold">Controlar</th>
+                    <th className="text-right px-3 py-3 font-semibold">Saldo Atual</th>
+                    <th className="text-right px-3 py-3 font-semibold">Mínimo</th>
+                    <th className="text-right px-3 py-3 font-semibold">Custo Unit.</th>
+                    <th className="text-right px-3 py-3 font-semibold">Total em Estoque</th>
+                    <th className="text-right px-4 py-3 font-semibold">Ações</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y">
+                  {filteredIngredients.length === 0 ? (
+                    <tr>
+                      <td colSpan={7} className="text-center py-10 text-gray-500">
+                        {loading
+                          ? "Carregando insumos..."
+                          : "Nenhum insumo cadastrado ainda. Clique em \"Novo Insumo\" para cadastrar Cachaça, Limão, Açúcar, Gelo, etc."}
+                      </td>
+                    </tr>
+                  ) : (
+                    filteredIngredients.map((ing) => {
+                      const isZero = ing.track_stock && ing.stock_qty <= 0;
+                      const isLow =
+                        ing.track_stock &&
+                        !isZero &&
+                        ing.min_stock_qty > 0 &&
+                        ing.stock_qty <= ing.min_stock_qty;
+                      const stockValue = Math.max(0, ing.stock_qty) * Math.max(0, ing.cost_price);
+
+                      return (
+                        <tr key={ing.id} className="hover:bg-gray-50/70">
+                          <td className="px-4 py-3">
+                            <div className="font-medium text-gray-900 flex items-center gap-2">
+                              <span>{ing.name}</span>
+                              <Badge variant="outline" className="text-[10px] border-emerald-200 bg-emerald-50 text-emerald-800">
+                                {ing.unit}
+                              </Badge>
+                            </div>
+                            <div className="text-xs text-gray-500 mt-0.5">
+                              Uso interno (não aparece no cardápio)
+                            </div>
+                          </td>
+                          <td className="px-3 py-3 text-center">
+                            <Switch
+                              checked={ing.track_stock}
+                              onCheckedChange={() => handleToggleTracking(ing)}
+                            />
+                          </td>
+                          <td className="px-3 py-3 text-right font-semibold">
+                            {ing.track_stock ? (
+                              <span
+                                className={
+                                  isZero
+                                    ? "text-red-600"
+                                    : isLow
+                                    ? "text-amber-600"
+                                    : "text-gray-900"
+                                }
+                              >
+                                {ing.stock_qty.toLocaleString("pt-BR")} {ing.unit}
+                              </span>
+                            ) : (
+                              <span className="text-gray-400 font-normal">Desativado</span>
+                            )}
+                          </td>
+                          <td className="px-3 py-3 text-right text-gray-600">
+                            {ing.min_stock_qty > 0 ? `${ing.min_stock_qty} ${ing.unit}` : "-"}
+                          </td>
+                          <td className="px-3 py-3 text-right text-gray-700">
+                            {ing.cost_price > 0
+                              ? `R$ ${Number(ing.cost_price).toFixed(4).replace(".", ",")}/${ing.unit}`
+                              : "-"}
+                          </td>
+                          <td className="px-3 py-3 text-right font-medium text-gray-900">
+                            {ing.track_stock ? formatMoney(stockValue) : "-"}
+                          </td>
+                          <td className="px-4 py-3 text-right">
+                            <div className="flex justify-end gap-1.5">
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                className="h-8 text-xs gap-1"
+                                onClick={() => openEntryModal(ing)}
+                              >
+                                <ArrowUpCircle className="w-3.5 h-3.5 text-emerald-600" />
+                                Entrada
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                className="h-8 text-xs gap-1"
+                                onClick={() => openAdjustModal(ing, "loss")}
+                              >
+                                <SlidersHorizontal className="w-3.5 h-3.5 text-amber-600" />
+                                Ajuste
+                              </Button>
+                              <Button
+                                size="icon"
+                                variant="ghost"
+                                className="h-8 w-8 text-rose-500 hover:text-rose-700 hover:bg-rose-50"
+                                onClick={() => handleDeleteIngredient(ing)}
+                                title="Remover insumo"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
                               </Button>
                             </div>
                           </td>
@@ -921,6 +1103,13 @@ export default function Stock() {
           recipeModalProduct ? recipesByProduct.get(String(recipeModalProduct.id)) || [] : []
         }
         onSuccess={loadData}
+      />
+
+      <IngredientFormModal
+        open={ingredientModalOpen}
+        onOpenChange={setIngredientModalOpen}
+        tenantId={activeTenantId}
+        onCreated={loadData}
       />
     </div>
   );

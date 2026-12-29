@@ -477,7 +477,7 @@ export default function MenuPage() {
         }
       }
 
-      setProducts(productsData || []);
+      setProducts((productsData || []).filter((p) => !p.is_ingredient));
       setAdditionals(additionalsData || []);
       setComplementGroups(groupsData || []);
       setComplementItems(itemsData || []);

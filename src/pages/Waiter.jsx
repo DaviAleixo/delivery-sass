@@ -388,7 +388,7 @@ export default function WaiterPage() {
       setSessions(safeSessions);
       setOrders(safeOrders);
       setCategories(Array.isArray(cats) ? cats : []);
-      setProducts(Array.isArray(prods) ? prods : []);
+      setProducts(Array.isArray(prods) ? prods.filter((p) => !p.is_ingredient) : []);
       setComplementGroups(Array.isArray(groups) ? groups : []);
       setComplementItems(Array.isArray(cItems) ? cItems : []);
       setProductComplementGroups(Array.isArray(pcg) ? pcg : []);

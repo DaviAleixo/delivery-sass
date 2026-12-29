@@ -20,7 +20,7 @@ export async function fetchStockDashboardData(tenantId, { movementsLimit = 60 } 
     supabase
       .from("products")
       .select(
-        "id, name, category_id, price, cost_price, stock_qty, min_stock_qty, unit, track_stock, ncm, cest, cfop, csosn, origin, barcode, updated_date"
+        "id, name, category_id, price, cost_price, stock_qty, min_stock_qty, unit, track_stock, is_ingredient, ncm, cest, cfop, csosn, origin, barcode, updated_date"
       )
       .eq("tenant_id", tenantId)
       .order("name", { ascending: true }),
@@ -47,6 +47,7 @@ export async function fetchStockDashboardData(tenantId, { movementsLimit = 60 } 
     min_stock_qty: toNumber(item.min_stock_qty, 0),
     unit: item.unit || "UN",
     track_stock: Boolean(item.track_stock),
+    is_ingredient: Boolean(item.is_ingredient),
   }));
 
   const movements = (movementsRes.data || []).map((mov) => ({
@@ -492,4 +493,93 @@ export async function saveProductRecipe(tenantId, parentProductId, ingredients =
   }
 
   return data || [];
+}
+
+/**
+ * Cria um novo Insumo / Matéria-Prima (nao aparece no cardapio de vendas).
+ */
+export async function createIngredientProduct(tenantId, payload) {
+  if (!tenantId) throw new Error("tenantId obrigatorio.");
+  const cleanName = String(payload?.name || "").trim();
+  if (!cleanName) throw new Error("Informe o nome do insumo.");
+
+  const unit = String(payload?.unit || "ml").trim() || "ml";
+  const initialQty = Math.max(0, toNumber(payload?.initialQty, 0));
+  const minQty = Math.max(0, toNumber(payload?.minStockQty, 0));
+  const unitCost = Math.max(0, toNumber(payload?.unitCost, 0));
+
+  const newId =
+    typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+      ? crypto.randomUUID()
+      : `ing_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+
+  const nowIso = new Date().toISOString();
+
+  const { data, error } = await supabase
+    .from("products")
+    .insert({
+      id: newId,
+      tenant_id: tenantId,
+      name: cleanName,
+      description: "Insumo / Matéria-Prima (Uso interno)",
+      price: 0,
+      cost_price: unitCost,
+      stock_qty: initialQty,
+      min_stock_qty: minQty,
+      unit,
+      track_stock: true,
+      available: false,
+      is_ingredient: true,
+      created_date: nowIso,
+      updated_date: nowIso,
+    })
+    .select()
+    .single();
+
+  if (error) {
+    throw new Error(error.message || "Erro ao cadastrar insumo.");
+  }
+
+  if (initialQty > 0) {
+    await supabase.from("stock_movements").insert({
+      tenant_id: tenantId,
+      product_id: newId,
+      movement_type: "manual_entry",
+      quantity: initialQty,
+      unit_cost: unitCost,
+      total_cost: Number((initialQty * unitCost).toFixed(4)),
+      reference_type: "initial_ingredient",
+      notes: "Saldo inicial do insumo",
+    });
+  }
+
+  invalidateCache("products");
+  return {
+    ...data,
+    price: 0,
+    cost_price: toNumber(data?.cost_price, 0),
+    stock_qty: toNumber(data?.stock_qty, 0),
+    min_stock_qty: toNumber(data?.min_stock_qty, 0),
+    unit: data?.unit || unit,
+    track_stock: true,
+    is_ingredient: true,
+  };
+}
+
+/**
+ * Remove um insumo cadastrado (caso nao esteja em uso).
+ */
+export async function deleteIngredientProduct(tenantId, productId) {
+  if (!tenantId || !productId) throw new Error("Parametros invalidos.");
+  const { error } = await supabase
+    .from("products")
+    .delete()
+    .eq("tenant_id", tenantId)
+    .eq("id", String(productId))
+    .eq("is_ingredient", true);
+
+  if (error) {
+    throw new Error(error.message || "Erro ao remover insumo.");
+  }
+  invalidateCache("products");
 }

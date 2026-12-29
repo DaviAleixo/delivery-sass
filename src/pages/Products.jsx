@@ -277,7 +277,7 @@ export default function ProductsPage() {
         ProductionSector.list("order_index").catch(() => []),
         ComplementItem.list("order_index").catch(() => []),
       ]);
-      setProducts(productsData || []);
+      setProducts((productsData || []).filter((p) => !p.is_ingredient));
       setAllAdditionals(additionalsData || []);
       setCategories(categoriesData || []);
       setComplementGroups(groupsData || []);
