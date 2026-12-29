@@ -2304,52 +2304,22 @@ export default function WaiterPage() {
 
             </div>
 
-            {/* Comandas na Mesa */}
-            <div className="p-3.5 border-b border-gray-200 space-y-2 bg-white">
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-extrabold uppercase tracking-wider text-gray-500 flex items-center gap-1">
-                  <Users className="w-3.5 h-3.5" />
-                  Comandas ({selectedTable.comandasList.length})
-                </span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setNewComandaName("");
-                    setIsAddComandaOpen(true);
-                  }}
-                  className="text-xs font-bold text-[#047857] flex items-center gap-1 cursor-pointer"
-                >
-                  <Plus className="w-3.5 h-3.5" /> Nova Comanda
-                </button>
-              </div>
-              <div className="flex flex-wrap gap-1.5">
-                {selectedTable.comandasList.map((cName) => {
-                  const isSelected = selectedComandaName === cName;
-                  const personInfo = selectedTable.byPerson.find(
-                    (p) => p.name.toLowerCase() === cName.toLowerCase()
-                  );
-                  return (
-                    <button
-                      key={cName}
-                      type="button"
-                      onClick={() => setSelectedComandaName(cName)}
-                      className={cn(
-                        "px-2.5 py-1.5 rounded-[4px] text-xs font-bold border cursor-pointer flex items-center gap-1.5",
-                        isSelected
-                          ? "bg-[#047857] text-white border-[#047857]"
-                          : "bg-gray-50 text-gray-700 border-gray-300"
-                      )}
-                    >
-                      <span>{cName}</span>
-                      {personInfo && (
-                        <span className={cn("tabular-nums", isSelected ? "text-emerald-100" : "text-gray-500")}>
-                          • R$ {formatMoney(personInfo.total)}
-                        </span>
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
+            {/* Barra rápida de Nova Comanda */}
+            <div className="px-3.5 py-2.5 border-b border-gray-200 flex items-center justify-between bg-white">
+              <span className="text-[11px] font-extrabold uppercase tracking-wider text-gray-500 flex items-center gap-1">
+                <Users className="w-3.5 h-3.5" />
+                Comandas ({selectedTable.comandasList.length})
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  setNewComandaName("");
+                  setIsAddComandaOpen(true);
+                }}
+                className="text-xs font-bold text-[#047857] flex items-center gap-1 cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" /> Nova Comanda
+              </button>
             </div>
 
             {/* Abas: Por Pessoa | Itens | Rodadas */}
