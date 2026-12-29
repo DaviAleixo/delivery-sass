@@ -232,21 +232,16 @@ export function analyzeOrderPrintJobs(
         ? "production_only"
         : (sector.content_mode || "production_only");
 
-    const isSectorFullTicket =
-      sector.content_mode === "full_ticket" || sector.content_mode === "short_receipt";
+    const effectiveIsFullTicket =
+      effectiveContentMode === "full_ticket" || effectiveContentMode === "short_receipt";
 
-    const fallbackSectorId =
-      channel === "dine_in" && sector.content_mode === "full_ticket" ? sector.id : null;
+    const isDefaultFallbackSector =
+      sector.content_mode === "full_ticket" || activePrintSectors.length === 1;
+    const fallbackSectorId = isDefaultFallbackSector ? sector.id : null;
 
-    let targetItems = isSectorFullTicket
+    let targetItems = effectiveIsFullTicket
       ? allItems
       : filterOrderItemsForSector(order, sector, { ...lookup, fallbackSectorId });
-
-    // Se houver apenas 1 setor de impressão ativo e nenhum item estiver vinculado manualmente
-    // a ele, imprime tudo automaticamente para nunca perder pedidos em lojas de 1 impressora.
-    if ((!targetItems || targetItems.length === 0) && activePrintSectors.length === 1) {
-      targetItems = allItems;
-    }
 
     if (!targetItems || targetItems.length === 0) {
       continue;
