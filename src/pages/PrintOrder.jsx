@@ -236,12 +236,19 @@ export default function PrintOrderPage() {
             const price = Number(item.product_price || item.price || 0);
             const itemTotal = Number(item.subtotal || price * qty);
             const additionals = Array.isArray(item.additionals) ? item.additionals : [];
+            const pizzaFlavors = Array.isArray(item.pizza_flavors) ? item.pizza_flavors : [];
+            const isHalfAndHalf = pizzaFlavors.length > 1;
+            const rawItemName = item.product_name || item.name || "Item";
+            const displayItemName =
+              isHalfAndHalf && rawItemName.includes("1/2")
+                ? (rawItemName.split(/[:\-–]/)[0] || "Pizza Meia a Meia").trim()
+                : rawItemName;
 
             return (
               <div key={idx} className="space-y-1">
                 <div className="flex justify-between items-start font-black text-[14px] text-black">
                   <span className="flex-1 pr-2 leading-tight">
-                    [{qty}x] {item.product_name || item.name}
+                    [{qty}x] {displayItemName}
                   </span>
                   {!isKitchenOnly && (
                     <span className="whitespace-nowrap font-black">
@@ -250,17 +257,36 @@ export default function PrintOrderPage() {
                   )}
                 </div>
 
-                {/* Sabores Fracionados de Pizza */}
-                {Array.isArray(item.pizza_flavors) && item.pizza_flavors.length > 0 && (
+                {/* Pizza 1 sabor: não repete nome, mostra só adicionais/obs do sabor se houver */}
+                {pizzaFlavors.length === 1 && (
+                  (Array.isArray(pizzaFlavors[0].additionals) && pizzaFlavors[0].additionals.length > 0) ||
+                  pizzaFlavors[0].notes
+                ) && (
+                  <div className="pl-3 space-y-0.5 my-0.5">
+                    {Array.isArray(pizzaFlavors[0].additionals) && pizzaFlavors[0].additionals.map((fAd, fAdIdx) => (
+                      <span key={fAdIdx} className="block text-[11px] font-bold text-black">
+                        + {fAd.name} {Number(fAd.price) > 0 && !isKitchenOnly ? `(+R$ ${Number(fAd.price).toFixed(2).replace('.', ',')})` : ''}
+                      </span>
+                    ))}
+                    {pizzaFlavors[0].notes && (
+                      <span className="block text-[11px] font-bold text-black">
+                        • Obs: {pizzaFlavors[0].notes}
+                      </span>
+                    )}
+                  </div>
+                )}
+
+                {/* Pizza Meia-a-Meia: lista simples */}
+                {isHalfAndHalf && (
                   <div className="pl-3 space-y-0.5 my-1">
-                    {item.pizza_flavors.map((f, fIdx) => (
+                    {pizzaFlavors.map((f, fIdx) => (
                       <div key={fIdx} className="text-[12px] font-black text-black">
-                        <span>[{f.fraction}] {f.name}</span>
+                        <span>{f.fraction || `1/${pizzaFlavors.length}`} {f.name}</span>
                         {Array.isArray(f.additionals) && f.additionals.length > 0 && (
                           <div className="pl-2 space-y-0.5">
                             {f.additionals.map((fAd, fAdIdx) => (
                               <span key={fAdIdx} className="block text-[11px] font-bold text-black">
-                                + {fAd.name} {Number(fAd.price) > 0 ? `(+R$ ${Number(fAd.price).toFixed(2).replace('.', ',')})` : ''}
+                                + {fAd.name} {Number(fAd.price) > 0 && !isKitchenOnly ? `(+R$ ${Number(fAd.price).toFixed(2).replace('.', ',')})` : ''}
                               </span>
                             ))}
                           </div>
