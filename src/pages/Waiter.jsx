@@ -527,9 +527,7 @@ export default function WaiterPage() {
 
   const isServiceFeeEnabled = settings?.table_service_fee_enabled === true;
   const serviceFeeRate = Number(settings?.table_service_fee_rate ?? 10);
-  const defaultFeeIncluded =
-    settings?.table_service_fee_default_included === true ||
-    settings?.payment_methods?.table_service_fee_default_included === true;
+  const defaultFeeIncluded = isServiceFeeEnabled;
 
   const hasMercadoPago = useMemo(() => {
     const pm =
@@ -1038,6 +1036,9 @@ export default function WaiterPage() {
           : {}),
         service_fee_included: nextVal,
       };
+      setSessions((prev) =>
+        prev.map((s) => (s.id === sess.id ? { ...s, payment_details: updatedDetails } : s))
+      );
       await TableSession.update(sess.id, { payment_details: updatedDetails });
       invalidateCache("table_sessions");
       window.dispatchEvent(new CustomEvent("db_event_table_sessions", { detail: { type: "update" } }));
@@ -2257,26 +2258,6 @@ export default function WaiterPage() {
                 </div>
               )}
 
-              {isServiceFeeEnabled && (
-                <div className="flex items-center justify-between px-2.5 py-2 rounded-[4px] bg-white border border-gray-200">
-                  <div className="flex items-center gap-2 text-xs font-bold text-gray-700">
-                    <Percent className="w-3.5 h-3.5 text-[#047857]" />
-                    <span>Taxa {serviceFeeRate}% do Garçom</span>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={handleToggleServiceFee}
-                    className={cn(
-                      "px-2.5 py-1 rounded-[3px] text-[11px] font-bold cursor-pointer",
-                      selectedTable.includeServiceFee
-                        ? "bg-[#047857] text-white"
-                        : "bg-gray-100 border border-gray-300 text-gray-600"
-                    )}
-                  >
-                    {selectedTable.includeServiceFee ? "Ativo" : "Dispensado"}
-                  </button>
-                </div>
-              )}
             </div>
 
             {/* Comandas na Mesa */}
@@ -3462,10 +3443,25 @@ export default function WaiterPage() {
                         <span>Consumo</span>
                         <span className="font-semibold tabular-nums">R$ {formatMoney(selectedTable.subtotal)}</span>
                       </div>
-                      {selectedTable.includeServiceFee && (
-                        <div className="flex justify-between text-gray-600">
-                          <span>Taxa ({serviceFeeRate}%)</span>
-                          <span className="font-semibold tabular-nums">R$ {formatMoney(selectedTable.serviceFeeAmount)}</span>
+                      {isServiceFeeEnabled && (
+                        <div className="flex items-center justify-between pt-1 border-t border-gray-200">
+                          <label className="flex items-center gap-2 cursor-pointer text-gray-700 select-none">
+                            <input
+                              type="checkbox"
+                              checked={Boolean(selectedTable.includeServiceFee)}
+                              onChange={handleToggleServiceFee}
+                              className="rounded border-gray-300 text-[#047857] focus:ring-[#047857]"
+                            />
+                            <span className="font-medium">Taxa de serviço ({serviceFeeRate}%)</span>
+                          </label>
+                          <span
+                            className={cn(
+                              "font-semibold tabular-nums",
+                              selectedTable.includeServiceFee ? "text-gray-900" : "text-gray-400 line-through"
+                            )}
+                          >
+                            R$ {formatMoney(selectedTable.subtotal * (serviceFeeRate / 100))}
+                          </span>
                         </div>
                       )}
                       {selectedTable.priorPaidTotal > 0 && (

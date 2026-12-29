@@ -206,9 +206,7 @@ export default function TablesPage() {
 
   // Configuração da taxa de serviço da mesa
   const isServiceFeeEnabled = settings?.table_service_fee_enabled === true;
-  const isServiceFeeDefaultIncluded =
-    settings?.table_service_fee_default_included === true ||
-    settings?.payment_methods?.table_service_fee_default_included === true;
+  const isServiceFeeDefaultIncluded = isServiceFeeEnabled;
   const serviceFeeRate = Number(settings?.table_service_fee_rate ?? 10);
   const serviceFeeMultiplier = serviceFeeRate / 100;
 
@@ -591,9 +589,7 @@ export default function TablesPage() {
 
       const sFeeMultiplierCalc = Number(settings?.table_service_fee_rate ?? 10) / 100;
       const sFeeEnabledCalc = settings?.table_service_fee_enabled === true;
-      const sFeeDefaultIncluded =
-        settings?.table_service_fee_default_included === true ||
-        settings?.payment_methods?.table_service_fee_default_included === true;
+      const sFeeDefaultIncluded = sFeeEnabledCalc;
       const tableSessionKey = resolvedSession?.id || table.id;
       const sessionFeePref =
         resolvedSession?.payment_details &&
