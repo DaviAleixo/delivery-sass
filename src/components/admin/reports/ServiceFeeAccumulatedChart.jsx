@@ -18,6 +18,7 @@ export default function ServiceFeeAccumulatedChart({
   data = [],
   totalServiceFee = 0,
   totalSessionsCount = 0,
+  waivedSessionsCount = 0,
   avgServiceFee = 0,
   serviceFeeRate = 10,
   isEnabled = true,
@@ -135,7 +136,11 @@ export default function ServiceFeeAccumulatedChart({
               <p className="text-lg font-black text-stone-900 mt-0.5">
                 {totalSessionsCount} {totalSessionsCount === 1 ? "mesa" : "mesas"}
               </p>
-              <p className="text-[10px] text-stone-400">Atendimentos liquidados</p>
+              <p className="text-[10px] text-stone-400">
+                {waivedSessionsCount > 0
+                  ? `${waivedSessionsCount} ${waivedSessionsCount === 1 ? "dispensou" : "dispensaram"} os ${serviceFeeRate}%`
+                  : "Atendimentos liquidados"}
+              </p>
             </div>
             <div className="p-2 rounded-xl bg-blue-50 text-blue-600">
               <Receipt className="w-5 h-5" />

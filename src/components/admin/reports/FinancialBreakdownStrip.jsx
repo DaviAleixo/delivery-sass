@@ -11,6 +11,7 @@ export default function FinancialBreakdownStrip({ data = null }) {
     discounts = 0,
     cashbacks = 0,
     netRevenue = 0,
+    totalWithServiceFees = netRevenue + serviceFees,
     canceledRevenue = 0,
   } = data || {};
 
@@ -41,10 +42,15 @@ export default function FinancialBreakdownStrip({ data = null }) {
         </div>
 
         <div className="flex items-center gap-3">
-          <div className="flex items-center gap-2 text-xs font-mono font-semibold">
+          <div className="flex items-center gap-2 text-xs font-mono font-semibold flex-wrap">
             <span className="text-stone-500">Bruto: {formatMoney(grossProducts)}</span>
             <ArrowRight className="w-3 h-3 text-stone-400" />
-            <span className="text-emerald-700 font-bold">Líquido: {formatMoney(netRevenue)}</span>
+            <span className="text-emerald-700 font-bold">Loja: {formatMoney(netRevenue)}</span>
+            {serviceFees > 0 && (
+              <span className="text-amber-700 font-bold bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-md">
+                + 10% Garçom: {formatMoney(serviceFees)}
+              </span>
+            )}
           </div>
           <button
             type="button"
@@ -113,15 +119,19 @@ export default function FinancialBreakdownStrip({ data = null }) {
               <span className="text-[10px] text-orange-700/80">Créditos resgatados</span>
             </div>
 
-            {/* 6. Faturamento Líquido Final */}
+            {/* 6. Faturamento Líquido da Loja (sem 10%) */}
             <div className="p-3 rounded-xl border border-emerald-300 bg-emerald-50/70 shadow-2xs">
               <span className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-900 flex items-center gap-1">
-                <Equal className="w-2.5 h-2.5 text-emerald-700" /> Líquido Apurado
+                <Equal className="w-2.5 h-2.5 text-emerald-700" /> Líquido da Loja
               </span>
               <span className="text-sm sm:text-base font-extrabold font-mono text-emerald-900 block mt-1">
                 {formatMoney(netRevenue)}
               </span>
-              <span className="text-[10px] text-emerald-800 font-medium">Entrada real no caixa</span>
+              <span className="text-[10px] text-emerald-800 font-medium">
+                {serviceFees > 0
+                  ? `Total c/ 10%: ${formatMoney(totalWithServiceFees)}`
+                  : "Entrada real da loja"}
+              </span>
             </div>
           </div>
 
