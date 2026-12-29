@@ -152,7 +152,6 @@ export default function TablesPage() {
 
   // Add Table Form State
   const [newTableNumber, setNewTableNumber] = useState("");
-  const [newTableLabel, setNewTableLabel] = useState("Salão Principal");
   const [newTableCapacity, setNewTableCapacity] = useState(4);
   const [isAddingTable, setIsAddingTable] = useState(false);
 
@@ -875,7 +874,7 @@ export default function TablesPage() {
       await RestaurantTable.create({
         tenant_id: activeTenantId,
         table_number: num,
-        label: newTableLabel.trim() || "Salão",
+        label: "",
         capacity: Number(newTableCapacity) || 4,
         status: "available",
       });
@@ -915,7 +914,7 @@ export default function TablesPage() {
           await RestaurantTable.create({
             tenant_id: activeTenantId,
             table_number: String(i),
-            label: "Salão Principal",
+            label: "",
             capacity: 4,
             status: "available",
           }).catch(() => {});
@@ -2442,7 +2441,9 @@ export default function TablesPage() {
                         <UtensilsCrossed className="w-3.5 h-3.5 text-emerald-600" />
                         <span>Mesa Livre</span>
                       </p>
-                      <p className="text-[11px] text-gray-400 truncate">{table.label || "Salão Principal"}</p>
+                      <p className="text-[11px] text-gray-400">
+                        {table.capacity ? `Capacidade: ${table.capacity} pessoas` : "Pronta para atendimento"}
+                      </p>
                     </div>
                   ) : (
                     <div className="space-y-2 py-1">
@@ -4496,22 +4497,10 @@ export default function TablesPage() {
                 <Input
                   value={newTableNumber}
                   onChange={(e) => setNewTableNumber(e.target.value)}
-                  placeholder="Ex: 11, 12, Varanda 1..."
+                  placeholder="Ex: 11, 12, 13..."
                   className="h-10 rounded-xl text-sm"
                   required
                   autoFocus
-                />
-              </div>
-
-              <div>
-                <label className="text-xs font-bold text-gray-700 block mb-1">
-                  Setor / Ambiente
-                </label>
-                <Input
-                  value={newTableLabel}
-                  onChange={(e) => setNewTableLabel(e.target.value)}
-                  placeholder="Ex: Salão Principal, Deck, Área Externa"
-                  className="h-10 rounded-xl text-sm"
                 />
               </div>
 
