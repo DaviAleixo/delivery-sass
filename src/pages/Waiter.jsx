@@ -25,6 +25,9 @@ import { useFifoPrintQueue } from "@/hooks/useFifoPrintQueue";
 import ProductDetailModal from "@/components/menu/ProductDetailModal";
 import PizzaBuilderModal from "@/components/menu/PizzaBuilderModal";
 import TableCustomerLinkField from "@/components/tables/TableCustomerLinkField";
+import TablePartialComandasSelector, {
+  computePartialComandaBreakdown,
+} from "@/components/tables/TablePartialComandasSelector";
 import {
   buildCategoryVariationComplementGroup,
   findMatchingCategory,
@@ -1072,16 +1075,7 @@ export default function WaiterPage() {
       }))
       .filter((p) => p.rem > 0.01);
 
-    const allocations = [];
-    openComandas.forEach((c) => {
-      const sel = selections?.[c.name];
-      if (!sel?.selected) return;
-      const rawAmt = sel.mode === "custom" ? Number(sel.amount || 0) : c.rem;
-      const payAmt = Math.min(c.rem, Math.max(0, Math.round(rawAmt * 100) / 100));
-      allocations.push({ name: c.name, rem: c.rem, payAmt, mode: sel.mode || "full" });
-    });
-
-    const totalGross = Math.round(allocations.reduce((s, a) => s + a.payAmt, 0) * 100) / 100;
+    const { allocations, totalGross } = computePartialComandaBreakdown(openComandas, selections);
     return { openComandas, allocations, totalGross };
   };
 
@@ -3615,125 +3609,14 @@ export default function WaiterPage() {
                           return (
                             <div className="space-y-2.5 bg-gray-50/80 border border-gray-200 rounded-[4px] p-3">
                               {openComandas.length > 0 ? (
-                                <>
-                                  <p className="text-[11px] font-bold text-gray-600">
-                                    Marque a(s) comanda(s) que estão sendo pagas agora:
-                                  </p>
-                                  <div className="divide-y divide-gray-200 border border-gray-200 rounded-[4px] bg-white overflow-hidden">
-                                    {openComandas.map((p) => {
-                                      const sel = partialComandaSelections[p.name];
-                                      const isSelected = Boolean(sel?.selected);
-                                      const mode = sel?.mode || "full";
-                                      const customAmt = Number(sel?.amount || 0);
-                                      const effectivePay = !isSelected ? 0 : mode === "custom" ? Math.min(p.rem, customAmt) : p.rem;
-                                      const afterRem = Math.max(0, p.rem - effectivePay);
-
-                                      return (
-                                        <div
-                                          key={p.name}
-                                          className={cn(
-                                            "px-3 py-2.5 space-y-2 transition-colors",
-                                            isSelected ? "bg-emerald-50/50" : "bg-white"
-                                          )}
-                                        >
-                                          <div className="flex items-center justify-between gap-2">
-                                            <label className="flex items-center gap-2 cursor-pointer min-w-0 flex-1">
-                                              <input
-                                                type="checkbox"
-                                                checked={isSelected}
-                                                onChange={(e) => {
-                                                  const checked = e.target.checked;
-                                                  setPartialComandaSelections((prev) => ({
-                                                    ...prev,
-                                                    [p.name]: checked
-                                                      ? { selected: true, mode: "full", amount: p.rem }
-                                                      : { selected: false, mode: "full", amount: p.rem },
-                                                  }));
-                                                }}
-                                                className="rounded border-gray-300 text-[#047857] focus:ring-[#047857]"
-                                              />
-                                              <span className="text-xs font-bold text-gray-900 truncate">{p.name}</span>
-                                              <span className="text-[11px] font-mono text-gray-500 shrink-0">
-                                                (R$ {formatMoney(p.rem)})
-                                              </span>
-                                            </label>
-
-                                            {isSelected && (
-                                              <div className="inline-flex p-0.5 rounded-[4px] bg-gray-200/80 border border-gray-200 shrink-0">
-                                                <button
-                                                  type="button"
-                                                  onClick={() =>
-                                                    setPartialComandaSelections((prev) => ({
-                                                      ...prev,
-                                                      [p.name]: { selected: true, mode: "full", amount: p.rem },
-                                                    }))
-                                                  }
-                                                  className={cn(
-                                                    "px-2 py-0.5 rounded-[3px] text-[10px] font-bold cursor-pointer",
-                                                    mode === "full"
-                                                      ? "bg-white text-gray-950 shadow-2xs"
-                                                      : "text-gray-600"
-                                                  )}
-                                                >
-                                                  Total
-                                                </button>
-                                                <button
-                                                  type="button"
-                                                  onClick={() =>
-                                                    setPartialComandaSelections((prev) => ({
-                                                      ...prev,
-                                                      [p.name]: { selected: true, mode: "custom", amount: 0 },
-                                                    }))
-                                                  }
-                                                  className={cn(
-                                                    "px-2 py-0.5 rounded-[3px] text-[10px] font-bold cursor-pointer",
-                                                    mode === "custom"
-                                                      ? "bg-white text-gray-950 shadow-2xs"
-                                                      : "text-gray-600"
-                                                  )}
-                                                >
-                                                  Parte
-                                                </button>
-                                              </div>
-                                            )}
-                                          </div>
-
-                                          {isSelected && mode === "custom" && (
-                                            <div className="pl-6 space-y-1">
-                                              <CurrencyInput
-                                                value={customAmt}
-                                                onValueChange={(num) => {
-                                                  const clamped = Math.min(p.rem, Math.max(0, num));
-                                                  setPartialComandaSelections((prev) => ({
-                                                    ...prev,
-                                                    [p.name]: { selected: true, mode: "custom", amount: clamped },
-                                                  }));
-                                                }}
-                                                placeholder="R$ 0,00"
-                                                autoFocus
-                                                className="h-9 !rounded-[4px] text-xs font-bold bg-white"
-                                              />
-                                              <p className="text-[10px] font-semibold text-gray-500">
-                                                {afterRem <= 0.01
-                                                  ? `Quita 100% de ${p.name}`
-                                                  : `Restará R$ ${formatMoney(afterRem)} em ${p.name}`}
-                                              </p>
-                                            </div>
-                                          )}
-                                        </div>
-                                      );
-                                    })}
-                                  </div>
-
-                                  {partialAmountNum > 0 && (
-                                    <div className="flex items-center justify-between bg-emerald-50 border border-emerald-200 rounded-[4px] px-3 py-2 text-xs">
-                                      <span className="font-bold text-emerald-950">Total deste pagamento:</span>
-                                      <span className="font-black text-[#047857] tabular-nums">
-                                        R$ {formatMoney(Math.max(0, partialAmountNum - appliedCbDiscount))}
-                                      </span>
-                                    </div>
-                                  )}
-                                </>
+                                <TablePartialComandasSelector
+                                  openComandas={openComandas}
+                                  selections={partialComandaSelections}
+                                  onChangeSelections={setPartialComandaSelections}
+                                  appliedCashbackDiscount={appliedCbDiscount}
+                                  compact
+                                  formatMoney={formatMoney}
+                                />
                               ) : (
                                 <div>
                                   <label className="text-xs font-bold text-gray-700 block mb-1">

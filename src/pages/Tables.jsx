@@ -48,6 +48,9 @@ import { cn } from "@/lib/utils";
 import { useCashSession } from "@/hooks/useCashSession";
 import { useFifoPrintQueue } from "@/hooks/useFifoPrintQueue";
 import TableCustomerLinkField from "@/components/tables/TableCustomerLinkField";
+import TablePartialComandasSelector, {
+  computePartialComandaBreakdown,
+} from "@/components/tables/TablePartialComandasSelector";
 import CashSessionBanner from "@/components/admin/cash/CashSessionBanner";
 import OpenCashModal from "@/components/admin/cash/OpenCashModal";
 
@@ -199,6 +202,7 @@ export default function TablesPage() {
   const [settlementTab, setSettlementTab] = useState("individual");
   const [splitParts, setSplitParts] = useState(2);
   const [sharedAllocations, setSharedAllocations] = useState({});
+  const [partialComandaSelections, setPartialComandaSelections] = useState({});
 
   // Configuração da taxa de serviço da mesa
   const isServiceFeeEnabled = settings?.table_service_fee_enabled === true;
@@ -1486,6 +1490,7 @@ export default function TablesPage() {
     setSettleCustomerName(current.activeSession?.customer_name || "");
     setSettleCustomerData(null);
     setUseCashbackOnSettle(false);
+    setPartialComandaSelections({});
     setIsSettlementModalOpen(true);
   };
 
@@ -1536,6 +1541,7 @@ export default function TablesPage() {
     setSettleCustomerName(person.name || "");
     setSettleCustomerData(null);
     setUseCashbackOnSettle(false);
+    setPartialComandaSelections({});
     setIsSettlementModalOpen(true);
   };
 
@@ -1736,20 +1742,73 @@ export default function TablesPage() {
       const cashGivenNum = paymentMethod === "dinheiro" && cashGiven ? Number(cashGiven) : null;
       const changeVal = (cashGivenNum && cashGivenNum > netPartialPaid) ? (cashGivenNum - netPartialPaid) : 0;
 
-      const newPayment = {
-        id: paymentId,
-        amount: netPartialPaid,
-        cashback_discount: appliedPartialCb,
-        cashback_earned: earnedPartialCb,
-        customer_phone: cleanPartialPhone.length >= 10 ? cleanPartialPhone : null,
-        method: paymentMethod,
-        method_label: getPaymentMethodLabel(paymentMethod),
-        customer_name: partialPayerName.trim() || settleCustomerName.trim() || null,
-        notes: partialNotes.trim() || null,
-        cash_given: cashGivenNum,
-        change_amount: changeVal,
-        created_at: new Date().toISOString(),
-      };
+      const selectedComandaAllocs =
+        !settlingComanda && settlementTab === "shared"
+          ? computePartialComandaBreakdown(
+              (tbl.ordersByCustomer || [])
+                .map((p) => ({
+                  id: p.id || null,
+                  name: p.name,
+                  rem: Number(p.remainingAmount || 0),
+                }))
+                .filter((p) => p.rem > 0.01),
+              partialComandaSelections
+            ).allocations.filter((a) => a.payAmt > 0.009)
+          : [];
+
+      const newPaymentsList = [];
+      if (selectedComandaAllocs.length > 0) {
+        let remCbDiscount = appliedPartialCb;
+        let remCbEarned = earnedPartialCb;
+        let remNet = netPartialPaid;
+        selectedComandaAllocs.forEach((alloc, idx) => {
+          const isLast = idx === selectedComandaAllocs.length - 1;
+          const ratio = enteredAmount > 0 ? alloc.payAmt / enteredAmount : 0;
+          const allocCbDiscount = isLast
+            ? Math.round(remCbDiscount * 100) / 100
+            : Math.round(appliedPartialCb * ratio * 100) / 100;
+          const allocCbEarned = isLast
+            ? Math.round(remCbEarned * 100) / 100
+            : Math.round(earnedPartialCb * ratio * 100) / 100;
+          const allocNet = isLast
+            ? Math.max(0, Math.round(remNet * 100) / 100)
+            : Math.max(0, Math.round((alloc.payAmt - allocCbDiscount) * 100) / 100);
+          remCbDiscount -= allocCbDiscount;
+          remCbEarned -= allocCbEarned;
+          remNet -= allocNet;
+
+          newPaymentsList.push({
+            id: selectedComandaAllocs.length === 1 ? paymentId : `${paymentId}_${idx + 1}`,
+            amount: allocNet,
+            cashback_discount: allocCbDiscount,
+            cashback_earned: allocCbEarned,
+            customer_phone: cleanPartialPhone.length >= 10 ? cleanPartialPhone : null,
+            method: paymentMethod,
+            method_label: getPaymentMethodLabel(paymentMethod),
+            customer_name: alloc.name,
+            notes: partialNotes.trim() || null,
+            cash_given: isLast ? cashGivenNum : null,
+            change_amount: isLast ? changeVal : 0,
+            created_at: new Date().toISOString(),
+          });
+        });
+      } else {
+        newPaymentsList.push({
+          id: paymentId,
+          amount: netPartialPaid,
+          cashback_discount: appliedPartialCb,
+          cashback_earned: earnedPartialCb,
+          customer_phone: cleanPartialPhone.length >= 10 ? cleanPartialPhone : null,
+          method: paymentMethod,
+          method_label: getPaymentMethodLabel(paymentMethod),
+          customer_name: partialPayerName.trim() || settleCustomerName.trim() || null,
+          notes: partialNotes.trim() || null,
+          cash_given: cashGivenNum,
+          change_amount: changeVal,
+          created_at: new Date().toISOString(),
+        });
+      }
+      const newPayment = newPaymentsList[0];
 
       let authoritativeSessionObj = null;
 
@@ -1797,19 +1856,21 @@ export default function TablesPage() {
         }
 
         // Continua com add_table_session_partial_payment para sincronizar payment_details atomicamente
-        const { data: rpcPayRes, error: rpcPayErr } = await supabase.rpc("add_table_session_partial_payment", {
-          p_session_id: targetSessionId,
-          p_payment: newPayment,
-          p_service_fee_included: includeServiceFee,
-          p_discount: discountVal,
-        });
+        for (const payItem of newPaymentsList) {
+          const { data: rpcPayRes, error: rpcPayErr } = await supabase.rpc("add_table_session_partial_payment", {
+            p_session_id: targetSessionId,
+            p_payment: payItem,
+            p_service_fee_included: includeServiceFee,
+            p_discount: discountVal,
+          });
 
-        if (rpcPayErr || !rpcPayRes?.success) {
-          throw new Error(rpcPayErr?.message || rpcPayRes?.error || "Erro ao registrar pagamento parcial no servidor.");
+          if (rpcPayErr || !rpcPayRes?.success) {
+            throw new Error(rpcPayErr?.message || rpcPayRes?.error || "Erro ao registrar pagamento parcial no servidor.");
+          }
+          authoritativeSessionObj = rpcPayRes.session;
         }
-        authoritativeSessionObj = rpcPayRes.session;
       } else {
-        const updatedPayments = [...existingPayments, newPayment];
+        const updatedPayments = [...existingPayments, ...newPaymentsList];
         const updatedPaymentDetails = {
           ...(typeof targetSession?.payment_details === "object" && !Array.isArray(targetSession.payment_details) ? targetSession.payment_details : {}),
           payments: updatedPayments,
@@ -1866,7 +1927,8 @@ export default function TablesPage() {
       setPartialNotes("");
       setCashGiven(0);
       setUseCashbackOnSettle(false);
-      setCloseCustomerData(null);
+      setSettleCustomerData(null);
+      setPartialComandaSelections({});
 
       invalidateCache("table_sessions");
       if (typeof window !== "undefined") {
@@ -3767,13 +3829,16 @@ export default function TablesPage() {
                       type="button"
                       onClick={() => {
                         setSettlementTab("shared");
-                        // Pré-preenche alocações proporcionais caso vazio
-                        if (Object.keys(sharedAllocations).length === 0) {
-                          const initialAllocs = {};
-                          modalTable.ordersByCustomer.forEach(p => {
-                            if (p.id) initialAllocs[p.id] = (p.remainingAmount || 0);
-                          });
-                          setSharedAllocations(initialAllocs);
+                        const openList = (modalTable.ordersByCustomer || [])
+                          .map((p) => ({ id: p.id || null, name: p.name, rem: Number(p.remainingAmount || 0) }))
+                          .filter((p) => p.rem > 0.01);
+                        const hasAny = openList.some((c) => partialComandaSelections[c.name]?.selected);
+                        if (!hasAny && openList.length > 0) {
+                          const first = openList[0];
+                          const nextSel = { [first.name]: { selected: true, mode: "full", amount: first.rem } };
+                          setPartialComandaSelections(nextSel);
+                          setPartialPaymentAmount(first.rem);
+                          if (first.id) setSharedAllocations({ [first.id]: first.rem });
                         }
                       }}
                       className={cn(
@@ -3782,7 +3847,7 @@ export default function TablesPage() {
                       )}
                     >
                       <Layers className="w-3.5 h-3.5" />
-                      <span>Compartilhado</span>
+                      <span>Por Comanda</span>
                     </button>
                     <button
                       type="button"
@@ -4007,52 +4072,35 @@ export default function TablesPage() {
                 {/* 3. Formulário de Novo Recebimento (se ainda houver saldo a pagar) */}
                 {remainingToPay > 0 ? (
                   <div className="space-y-3 pt-1">
-                    {/* CONTEÚDO DA ABA COMPARTILHADA */}
-                    {!isSingleComanda && settlementTab === "shared" && (
-                      <div className="p-3 bg-stone-50 rounded-xl border border-stone-200 space-y-2.5">
-                        <div className="flex items-center justify-between">
-                          <p className="text-xs font-bold text-stone-800 flex items-center gap-1.5">
-                            <Layers className="w-3.5 h-3.5 text-stone-600" />
-                            Distribuição Compartilhada do Valor
-                          </p>
-                          <span className="text-[11px] font-mono text-stone-500">
-                            Total a Distribuir: <strong>R$ {Object.values(sharedAllocations).reduce((s, v) => s + (Number(v) || 0), 0).toFixed(2).replace(".", ",")}</strong>
-                          </span>
+                    {/* CONTEÚDO DA ABA POR COMANDA (MESMO FLUXO DO APP GARÇOM) */}
+                    {!isSingleComanda && settlementTab === "shared" && (() => {
+                      const openComandasList = (modalTable.ordersByCustomer || [])
+                        .map((p) => ({
+                          id: p.id || null,
+                          name: p.name,
+                          rem: Number(p.remainingAmount || 0),
+                        }))
+                        .filter((p) => p.rem > 0.01);
+                      return (
+                        <div className="p-3 bg-stone-50 rounded-xl border border-stone-200">
+                          <TablePartialComandasSelector
+                            openComandas={openComandasList}
+                            selections={partialComandaSelections}
+                            onChangeSelections={(nextSel) => {
+                              setPartialComandaSelections(nextSel);
+                              const { allocations, totalGross } = computePartialComandaBreakdown(openComandasList, nextSel);
+                              setPartialPaymentAmount(totalGross);
+                              const nextAllocs = {};
+                              allocations.forEach((a) => {
+                                if (a.id && a.payAmt > 0) nextAllocs[a.id] = a.payAmt;
+                              });
+                              setSharedAllocations(nextAllocs);
+                            }}
+                            appliedCashbackDiscount={appliedCbDiscount}
+                          />
                         </div>
-                        <p className="text-[11px] text-stone-500">
-                          Defina quanto deste recebimento será creditado para cada comanda (ex: João paga a sua conta e mais R$ 10 da conta do Pedro).
-                        </p>
-                        <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
-                          {modalTable.ordersByCustomer?.map(p => {
-                            const cAlloc = Number(sharedAllocations[p.id] ?? 0);
-                            const pRem = Number(p.remainingAmount || 0);
-                            return (
-                              <div key={p.id || p.name} className="flex items-center justify-between bg-white p-2 rounded-lg border border-stone-200 text-xs">
-                                <div>
-                                  <p className="font-bold text-stone-900">{p.name}</p>
-                                  <p className="text-[10px] text-stone-400">Saldo devedor: R$ {pRem.toFixed(2).replace(".", ",")}</p>
-                                </div>
-                                <div className="flex items-center gap-2">
-                                  <span className="text-stone-400 font-mono text-xs">R$</span>
-                                  <CurrencyInput
-                                    value={cAlloc}
-                                    onValueChange={(val) => {
-                                      const newAllocs = { ...sharedAllocations, [p.id]: val };
-                                      setSharedAllocations(newAllocs);
-                                      const sumAllocs = Object.values(newAllocs).reduce((s, v) => s + (Number(v) || 0), 0);
-                                      setPartialPaymentAmount(sumAllocs);
-                                    }}
-                                    withPrefix={false}
-                                    placeholder="0,00"
-                                    className="w-24 h-7 text-xs text-right font-mono rounded-lg bg-stone-50 border-stone-200"
-                                  />
-                                </div>
-                              </div>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    )}
+                      );
+                    })()}
 
                     {/* CONTEÚDO DA ABA DIVISÃO DE CONTA */}
                     {!isSingleComanda && settlementTab === "split" && (
