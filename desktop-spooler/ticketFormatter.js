@@ -133,7 +133,7 @@ export function formatOrderToThermalText(order, options = {}) {
   const isProductionOnly =
     options.contentMode === "production_only" || (isDineInOrder && !isShortReceipt);
   const sectorName = options.sectorName ? cleanText(options.sectorName).toUpperCase() : "";
-  const rawStoreName = options.storeName || order.restaurant_name || "PEDEMULEKE DELIVERY";
+  const rawStoreName = options.storeName || order.restaurant_name || "PEDEMULEKE";
   const storeName = cleanText(rawStoreName);
   const orderId = String(order.order_number || order.id || "").slice(-6).toUpperCase();
 
@@ -287,16 +287,37 @@ export function formatOrderToThermalText(order, options = {}) {
     const itemTotal = (item.total_price || item.subtotal || ((item.price || item.product_price || 0) * qty));
     const priceStr = isProductionOnly ? "" : `R$ ${formatMoney(itemTotal)}`;
 
-    const formattedLines = formatItemLines(qty, name, priceStr, width);
+    const pizzaFlavors = Array.isArray(item.pizza_flavors) ? item.pizza_flavors : [];
+    const isHalfAndHalf = pizzaFlavors.length > 1;
+    // Evita repetir sabores no título quando for meia-meia (mostra título curto + 1/2 Sabor abaixo)
+    const displayName =
+      isHalfAndHalf && name.includes("1/2")
+        ? cleanText(name.split(/[:\-–]/)[0] || "Pizza Meia a Meia").trim()
+        : name;
+
+    const formattedLines = formatItemLines(qty, displayName, priceStr, width);
     formattedLines.forEach((l) => lines.push(l));
 
-    // Sabores Fracionados da Pizza (ex: [1/2] Calabresa, [1/2] 4 Queijos)
-    const pizzaFlavors = item.pizza_flavors || [];
-    if (Array.isArray(pizzaFlavors) && pizzaFlavors.length > 0) {
+    if (pizzaFlavors.length === 1) {
+      // Pizza de 1 sabor: não repete o nome do sabor abaixo, só adicionais/obs do sabor se houver
+      const f = pizzaFlavors[0];
+      if (Array.isArray(f.additionals) && f.additionals.length > 0) {
+        f.additionals.forEach((fAdd) => {
+          const addName = cleanText(fAdd.name || "");
+          const addPrice = Number(fAdd.price || 0);
+          const addPriceStr = !isProductionOnly && addPrice > 0 ? ` (+R$ ${formatMoney(addPrice)})` : "";
+          lines.push(`  + ${addName}${addPriceStr}`);
+        });
+      }
+      if (f.notes) {
+        lines.push(`  Obs: ${cleanText(f.notes)}`);
+      }
+    } else if (isHalfAndHalf) {
+      // Pizza meia-a-meia / fracionada: lista simples e clara
       pizzaFlavors.forEach((f) => {
-        const frac = f.fraction || "1/2";
+        const frac = f.fraction || `1/${pizzaFlavors.length}`;
         const fName = cleanText(f.name || "");
-        lines.push(`  [${frac}] ${fName}`);
+        lines.push(`  ${frac} ${fName}`);
         if (Array.isArray(f.additionals) && f.additionals.length > 0) {
           f.additionals.forEach((fAdd) => {
             const addName = cleanText(fAdd.name || "");
@@ -343,9 +364,6 @@ export function formatOrderToThermalText(order, options = {}) {
   }
 
   if (isProductionOnly) {
-    lines.push("");
-    lines.push(centerText(`FIM COMANDA - #${orderId}`, width));
-    lines.push("");
     lines.push("");
     lines.push("");
     lines.push("");
