@@ -7,6 +7,7 @@ import { supabase, isSupabaseConfigured } from "@/lib/supabase";
 import { isRealtimeChannelActive } from "@/lib/realtimeHub";
 import { useAuth } from "@/lib/AuthContext";
 import { getStoreStatusInfo } from "@/utils/storeStatus";
+import { getBrasiliaParts, getBrasiliaTodayKey } from "@/utils/dateTime";
 import { createSelfAsaasSubscription } from "@/services/asaasService";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -613,6 +614,48 @@ export default function Layout({ children, currentPageName }) {
     return () => window.removeEventListener("settings_updated", handleSettingsUpdated);
   }, []);
 
+  React.useEffect(() => {
+    const checkCutoffAutoClose = async () => {
+      if (!settings?.id || !getStoreStatusInfo(settings).isOpen) return;
+      const cutoffStr = String(settings.business_day_cutoff_time || "04:00").trim();
+      const [hStr, mStr] = cutoffStr.split(":");
+      const cutoffH = Number.parseInt(hStr, 10);
+      const cutoffM = Number.parseInt(mStr, 10);
+      if (!Number.isFinite(cutoffH) || !Number.isFinite(cutoffM)) return;
+
+      const now = new Date();
+      const br = getBrasiliaParts(now);
+      const todayKey = getBrasiliaTodayKey();
+      // Brasília é UTC-3 (sem horário de verão)
+      const todayCutoffMs = Date.UTC(br.year, br.month - 1, br.day, cutoffH + 3, cutoffM, 0);
+      if (now.getTime() < todayCutoffMs) return;
+
+      const closedFlagKey = `pedemuleke_cutoff_closed_${settings.id}_${todayKey}`;
+      if (localStorage.getItem(closedFlagKey)) return;
+
+      const storedOpenedAt = Number(localStorage.getItem(`pedemuleke_store_opened_at_${settings.id}`) || 0);
+      const fallbackUpdatedAt = settings.updated_at ? new Date(settings.updated_at).getTime() : 0;
+      const lastOpenedMs = storedOpenedAt || fallbackUpdatedAt;
+      if (lastOpenedMs >= todayCutoffMs) return;
+
+      localStorage.setItem(closedFlagKey, "1");
+      try {
+        await SettingsEntity.update(settings.id, { manual_store_open: false });
+        const nextSettings = { ...settings, manual_store_open: false };
+        setSettings(nextSettings);
+        window.dispatchEvent(new CustomEvent("settings_updated", { detail: nextSettings }));
+        sonnerToast.info(`🌙 Loja fechada automaticamente no corte da madrugada (${cutoffStr}).`);
+      } catch (err) {
+        localStorage.removeItem(closedFlagKey);
+        console.warn("[Layout] Erro ao fechar loja no corte da madrugada:", err);
+      }
+    };
+
+    checkCutoffAutoClose();
+    const timer = setInterval(checkCutoffAutoClose, 30000);
+    return () => clearInterval(timer);
+  }, [settings?.id, settings?.manual_store_open, settings?.business_day_cutoff_time]);
+
   const handleToggleStoreStatus = async () => {
     const currentStatus = getStoreStatusInfo(settings);
     const targetTenantId = settings?.id || localStorage.getItem("current_tenant_id") || "a0000000-0000-0000-0000-000000000001";
@@ -625,6 +668,10 @@ export default function Layout({ children, currentPageName }) {
       };
 
       await SettingsEntity.update(targetTenantId, updatedData);
+
+      if (newStatus) {
+        localStorage.setItem(`pedemuleke_store_opened_at_${targetTenantId}`, String(Date.now()));
+      }
 
       const newSettings = { ...settings, ...updatedData, id: targetTenantId };
       setSettings(newSettings);
@@ -1116,22 +1163,6 @@ export default function Layout({ children, currentPageName }) {
                     >
                       <span className={`w-2.5 h-2.5 rounded-full ${storeStatus.isOpen ? "bg-rose-500" : "bg-emerald-500 animate-pulse"}`} />
                       <span>{storeStatus.isOpen ? "Fechar Loja" : "Abrir Loja"}</span>
-                    </DropdownMenuItem>
-
-                    
-
-                    <DropdownMenuSeparator className="my-1 bg-gray-100" />
-
-                    {/* Link para Configurações */}
-                    <DropdownMenuItem
-                      onClick={() => navigate(`/${activeSlug}/Settings`)}
-                      className="cursor-pointer text-gray-600 hover:text-gray-900 hover:bg-gray-50 focus:bg-gray-50 rounded-xl text-xs p-2 flex items-center justify-between"
-                    >
-                      <span className="flex items-center gap-2">
-                        <Settings className="w-3.5 h-3.5 text-gray-400" />
-                        Gerenciar Horários
-                      </span>
-                      <ChevronRight className="w-3.5 h-3.5 text-gray-400" />
                     </DropdownMenuItem>
                   </DropdownMenuContent>
                 </DropdownMenu>
