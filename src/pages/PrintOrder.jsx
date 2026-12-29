@@ -177,15 +177,7 @@ export default function PrintOrderPage() {
           </p>
           <p className="text-[11px] font-bold uppercase opacity-90">{restaurantName}</p>
         </div>
-      ) : (
-        selectedSector && (
-          <div className="border-2 border-black bg-black text-white text-center py-1 px-2 mb-2">
-            <p className="font-black text-sm tracking-widest uppercase">
-              SETOR: {selectedSector.name}
-            </p>
-          </div>
-        )
-      )}
+      ) : null}
 
       {/* Topo / Header */}
       <div className="text-center space-y-0.5 pb-1">
@@ -196,9 +188,8 @@ export default function PrintOrderPage() {
             </p>
           </div>
         )}
-        <p className="font-black text-base tracking-wider uppercase text-black">{orderTypeTitle}</p>
-        <p className="text-[12px] font-bold text-black">{orderDateFormatted}</p>
         {!isShortReceipt && <p className="text-[12px] font-black text-black uppercase">{restaurantName}</p>}
+        <p className="text-[11px] font-bold text-black">{orderDateFormatted}</p>
       </div>
 
       {!isSectorProductionOnly && !isShortReceipt && order.driver_name && (
@@ -217,9 +208,15 @@ export default function PrintOrderPage() {
         </div>
       )}
 
-      <div className="border-t-2 border-b-2 border-dashed border-black py-2 my-2 text-center">
-        <h1 className="text-2xl font-black tracking-wide text-black uppercase">
-          PEDIDO #{orderNumber}
+      <div className="border-t-2 border-b-2 border-dashed border-black py-1.5 my-1.5 text-center">
+        <h1 className="text-xl font-black tracking-wide text-black uppercase">
+          {order.order_type === 'dine_in' || order.table_number
+            ? (String(order.table_number || "").toLowerCase().includes("mesa")
+                ? String(order.table_number)
+                : `MESA ${order.table_number || "SALÃO"}`)
+            : order.order_type === 'pickup' || order.order_type === 'takeaway' || order.order_type === 'balcao'
+            ? `BALCÃO #${orderNumber}`
+            : `DELIVERY #${orderNumber}`}
         </h1>
       </div>
 
@@ -315,19 +312,12 @@ export default function PrintOrderPage() {
         </div>
       )}
 
-      {/* Seção Cliente (omite endereço e dados pessoais extras em comanda pura de cozinha) */}
+      {/* Seção Cliente / Garçom enxuta */}
       <div className="border-t-2 border-dashed border-black pt-2 my-2 space-y-1 text-black text-[13px]">
-        <p className="font-black text-[14px] uppercase border-b border-black pb-0.5 mb-1">
-          {order.order_type === 'dine_in' || (order.table_number && String(order.table_number).toLowerCase().includes('mesa'))
-            ? `DADOS DA MESA (${order.table_number || 'Salão'})`
-            : (order.order_type === 'pickup' || order.order_type === 'takeaway' || order.order_type === 'balcao'
-                ? 'DADOS DO BALCÃO'
-                : 'DADOS DE ENTREGA')}
-        </p>
-        <p className="leading-snug"><b>CLIENTE:</b> <span className="font-black">{customerName}</span></p>
         {order.waiter_name && (
           <p className="leading-snug"><b>GARÇOM:</b> <span className="font-black uppercase">{order.waiter_name}</span></p>
         )}
+        <p className="leading-snug"><b>CLIENTE:</b> <span className="font-black">{customerName}</span></p>
         {!isKitchenOnly && !isShortReceipt && order.cpf && <p><b>CPF/CNPJ:</b> {order.cpf}</p>}
         {!isKitchenOnly && !isShortReceipt && customerPhone && customerPhone !== "-" && (
           <p className="leading-snug"><b>WHATSAPP:</b> <span className="font-black text-[14px]">{customerPhone}</span></p>
@@ -410,14 +400,12 @@ export default function PrintOrderPage() {
         </>
       )}
 
-      {/* Rodapé */}
-      <div className="text-center pt-2 mt-2 border-t border-dashed border-black text-[11px] space-y-0.5 text-black font-bold">
-        {isDriverCopy ? (
+      {/* Rodapé enxuto */}
+      {isDriverCopy && (
+        <div className="text-center pt-2 mt-2 border-t border-dashed border-black text-[11px] text-black font-bold">
           <p className="font-black text-xs uppercase">🏍️ BOA ENTREGA! DIRIJA COM CUIDADO</p>
-        ) : (
-          <p>{isShortReceipt ? "Aguarde chamar sua senha!" : `${restaurantName} - Delivery & Cardápio`}</p>
-        )}
-      </div>
+        </div>
+      )}
     </div>
   );
 
