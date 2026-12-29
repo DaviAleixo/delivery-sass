@@ -34,7 +34,8 @@ import {
   ExternalLink,
   Copy,
   Check,
-  Clock
+  Clock,
+  Gift
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -189,6 +190,10 @@ export default function TablesPage() {
   const [suggestedComandaName, setSuggestedComandaName] = useState("Comanda 1");
   const [settlingComanda, setSettlingComanda] = useState(null); // Objeto da comanda que está sendo quitada individualmente
   const [preBillFilterPerson, setPreBillFilterPerson] = useState(null); // Nome da comanda para pré-conta individual (ou null para a mesa toda)
+  const [settleCustomerPhone, setSettleCustomerPhone] = useState("");
+  const [settleCustomerName, setSettleCustomerName] = useState("");
+  const [settleCustomerData, setSettleCustomerData] = useState(null);
+  const [useCashbackOnSettle, setUseCashbackOnSettle] = useState(false);
 
   // Abas do Modal de Pagamento: individual | shared | split
   const [settlementTab, setSettlementTab] = useState("individual");
@@ -1477,6 +1482,10 @@ export default function TablesPage() {
     setPartialNotes("");
     setCashGiven("");
     setPaymentMethod("dinheiro");
+    setSettleCustomerPhone(current.activeSession?.customer_phone || "");
+    setSettleCustomerName(current.activeSession?.customer_name || "");
+    setSettleCustomerData(null);
+    setUseCashbackOnSettle(false);
     setIsSettlementModalOpen(true);
   };
 
@@ -1897,12 +1906,23 @@ export default function TablesPage() {
       const feeMultiplier = serviceFeeRate / 100;
       const serviceFeeValue = (includeServiceFee && isServiceFeeEnabled) ? (subtotal * feeMultiplier) : 0;
       const discountVal = Number(discountAmount) || 0;
-      const totalAmount = Math.max(0, subtotal + serviceFeeValue - discountVal);
+      const baseTotal = Math.max(0, subtotal + serviceFeeValue - discountVal);
 
       // Pagamentos parciais já registrados
       const priorPayments = getSessionPaymentsList(targetSession);
       const priorPaidTotal = priorPayments.reduce((s, p) => s + (Number(p.amount) || 0), 0);
-      const remainingToSettle = Math.max(0, totalAmount - priorPaidTotal);
+      const remainingBeforeCashback = Math.max(0, baseTotal - priorPaidTotal);
+
+      const cbEnabled = Boolean(settings?.cashback_enabled);
+      const cbMaxPctRaw = Number(settings?.cashback_max_discount_percentage ?? 50);
+      const effectiveCbMaxPct = cbMaxPctRaw <= 0 || cbMaxPctRaw >= 100 ? 100 : cbMaxPctRaw;
+      const availCb = Number(settleCustomerData?.cashback_balance || 0);
+      const maxCb = cbEnabled && availCb > 0 && remainingBeforeCashback > 0
+        ? Math.min(availCb, Math.round(remainingBeforeCashback * (effectiveCbMaxPct / 100) * 100) / 100)
+        : 0;
+      const appliedCashback = useCashbackOnSettle ? maxCb : 0;
+      const totalAmount = Math.max(0, baseTotal - appliedCashback);
+      const remainingToSettle = Math.max(0, remainingBeforeCashback - appliedCashback);
 
       // Se ainda resta saldo e o operador está finalizando a mesa, registra a última parcela
       const allFinalPayments = [...priorPayments];
@@ -1940,6 +1960,7 @@ export default function TablesPage() {
         payments: allFinalPayments,
       };
 
+      let closeResultData = null;
       // 1. Persistência Atômica no Supabase / RPC ANTES de confirmar sucesso na UI
       if (isSupabaseConfigured() && supabase) {
         if (isRealSession) {
@@ -1970,6 +1991,7 @@ export default function TablesPage() {
           }
 
           // Fecha sessão, pedidos, comandas e libera a mesa física atomicamente
+          const cleanSettlePhone = String(settleCustomerPhone || "").replace(/\D/g, "");
           const { data: closeRes, error: closeErr, offlineQueued } = await runRpcWithOfflineQueue(
             "close_table_session",
             {
@@ -1979,9 +2001,14 @@ export default function TablesPage() {
               p_payment_details: finalPaymentDetails,
               p_service_fee: serviceFeeValue,
               p_discount: discountVal,
+              p_customer_phone: cleanSettlePhone.length >= 10 ? cleanSettlePhone : null,
+              p_customer_name: settleCustomerName.trim() || targetSession?.customer_name || null,
+              p_use_cashback: Boolean(useCashbackOnSettle && appliedCashback > 0),
+              p_cashback_amount: appliedCashback,
             },
             { tenant_id: activeTenantId }
           );
+          closeResultData = closeRes;
 
           if (offlineQueued) {
             await RestaurantTable.update(tbl.id, { status: "available", current_session_id: null }).catch(() => {});
@@ -2073,6 +2100,9 @@ export default function TablesPage() {
       } : o));
 
       toast.success(`Mesa ${tbl.table_number} liquidada e liberada com sucesso!`);
+      if (Number(closeResultData?.cashback_earned || 0) > 0) {
+        toast.info(`🎁 +R$ ${Number(closeResultData.cashback_earned).toFixed(2).replace(".", ",")} de cashback creditado ao cliente!`);
+      }
 
       if (typeof window !== "undefined") {
         window.dispatchEvent(new CustomEvent("db_event_restaurant_tables", { detail: { type: "update" } }));
@@ -3609,14 +3639,30 @@ export default function TablesPage() {
             const feeMultiplier = serviceFeeRate / 100;
             const serviceFeeValue = (includeServiceFee && isServiceFeeEnabled) ? (subtotal * feeMultiplier) : 0;
             const discountVal = Number(discountAmount) || 0;
-            const totalAccount = Math.max(0, subtotal + serviceFeeValue - discountVal);
+            const totalBeforeCashback = Math.max(0, subtotal + serviceFeeValue - discountVal);
 
             const allSessionPayments = getSessionPaymentsList(modalTable.activeSession);
             const sessionPayments = isSingleComanda 
               ? allSessionPayments.filter(p => (p.customer_name || "").trim().toLowerCase() === (settlingComanda.name || "").trim().toLowerCase())
               : allSessionPayments;
             const totalPaidSoFar = sessionPayments.reduce((acc, p) => acc + (Number(p.amount) || 0), 0);
-            const remainingToPay = Math.max(0, totalAccount - totalPaidSoFar);
+            const remainingBeforeCashback = Math.max(0, totalBeforeCashback - totalPaidSoFar);
+
+            const cbEnabled = !isSingleComanda && Boolean(settings?.cashback_enabled);
+            const cbRate = Number(settings?.cashback_rate || 0);
+            const cbMaxPctRaw = Number(settings?.cashback_max_discount_percentage ?? 50);
+            const effectiveCbMaxPct = cbMaxPctRaw <= 0 || cbMaxPctRaw >= 100 ? 100 : cbMaxPctRaw;
+            const availCb = Number(settleCustomerData?.cashback_balance || 0);
+            const maxCbDiscount = cbEnabled && availCb > 0 && remainingBeforeCashback > 0
+              ? Math.min(availCb, Math.round(remainingBeforeCashback * (effectiveCbMaxPct / 100) * 100) / 100)
+              : 0;
+            const appliedCbDiscount = useCashbackOnSettle ? maxCbDiscount : 0;
+            const totalAccount = Math.max(0, totalBeforeCashback - appliedCbDiscount);
+            const remainingToPay = Math.max(0, remainingBeforeCashback - appliedCbDiscount);
+            const cleanSettleDigits = String(settleCustomerPhone || "").replace(/\D/g, "");
+            const estimatedCbEarned = cbEnabled && cbRate > 0 && cleanSettleDigits.length >= 10 && remainingToPay > 0
+              ? Math.round(remainingToPay * (cbRate / 100) * 100) / 100
+              : 0;
             const isAccountFullyPaid = totalPaidSoFar >= (totalAccount - 0.01) && totalAccount > 0;
 
             const enteredAmount = Number(partialPaymentAmount) || 0;
@@ -3734,6 +3780,13 @@ export default function TablesPage() {
                     )}
                   </div>
 
+                  {appliedCbDiscount > 0 && (
+                    <div className="flex items-center justify-between pt-1 text-emerald-700 font-semibold">
+                      <span>Cashback Utilizado:</span>
+                      <span className="font-mono">- R$ {appliedCbDiscount.toFixed(2).replace(".", ",")}</span>
+                    </div>
+                  )}
+
                   <div className="pt-2 border-t border-stone-300 flex items-center justify-between font-bold text-stone-900">
                     <span>{isSingleComanda ? `Total da Comanda (${settlingComanda.name}):` : "Total da Comanda:"}</span>
                     <span className="font-mono text-sm">
@@ -3765,6 +3818,54 @@ export default function TablesPage() {
                     </>
                   )}
                 </div>
+
+                {/* 1.5 Cliente (WhatsApp / CRM & Cashback) */}
+                {!isSingleComanda && (
+                  <div className="bg-white rounded-xl border border-stone-200 p-3.5 space-y-2.5">
+                    <TableCustomerLinkField
+                      tenantId={getActiveTenantId()}
+                      customerName={settleCustomerName}
+                      onChangeName={setSettleCustomerName}
+                      customerPhone={settleCustomerPhone}
+                      onChangePhone={setSettleCustomerPhone}
+                      onCustomerResolved={(c) => {
+                        setSettleCustomerData(c);
+                        if (!c) setUseCashbackOnSettle(false);
+                      }}
+                      allowNameInput
+                      autoLookupKey={isSettlementModalOpen ? (modalTable.activeSession?.id || modalTable.id) : null}
+                    />
+
+                    {cbEnabled && maxCbDiscount > 0 && (
+                      <label className="flex items-center justify-between gap-2 bg-emerald-50 border border-emerald-200 rounded-xl px-3 py-2 cursor-pointer">
+                        <span className="flex items-center gap-2 text-xs font-bold text-emerald-950">
+                          <input
+                            type="checkbox"
+                            checked={useCashbackOnSettle}
+                            onChange={(e) => {
+                              const nextChecked = e.target.checked;
+                              setUseCashbackOnSettle(nextChecked);
+                              const nextRem = Math.max(0, remainingBeforeCashback - (nextChecked ? maxCbDiscount : 0));
+                              setPartialPaymentAmount(nextRem);
+                            }}
+                            className="rounded border-emerald-400 text-[#047857] focus:ring-[#047857]"
+                          />
+                          <span>Usar saldo de cashback (R$ {availCb.toFixed(2).replace(".", ",")})</span>
+                        </span>
+                        <span className="text-xs font-black text-[#047857] shrink-0">
+                          - R$ {maxCbDiscount.toFixed(2).replace(".", ",")}
+                        </span>
+                      </label>
+                    )}
+
+                    {estimatedCbEarned > 0 && (
+                      <p className="text-[11px] font-bold text-[#047857] flex items-center gap-1.5">
+                        <Gift className="w-3.5 h-3.5 shrink-0" />
+                        <span>Esta conta vai gerar + R$ {estimatedCbEarned.toFixed(2).replace(".", ",")} de cashback para o cliente</span>
+                      </p>
+                    )}
+                  </div>
+                )}
 
                 {/* 2. Histórico Auditável de Recebimentos da Mesa */}
                 {sessionPayments.length > 0 && (
