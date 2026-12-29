@@ -8,6 +8,24 @@ const defaultFormatMoney = (val) =>
     .replace(".", ",");
 
 /**
+ * Garante nome único de comanda na mesma mesa, auto-numerando homônimos
+ * (ex.: "João" -> "João (2)" -> "João (3)").
+ */
+export function resolveUniqueComandaName(desiredName, existingNames = []) {
+  const base = String(desiredName || "").trim();
+  if (!base) return "";
+  const normalizedSet = new Set(
+    (existingNames || []).map((n) => String(n || "").trim().toLowerCase()).filter(Boolean)
+  );
+  if (!normalizedSet.has(base.toLowerCase())) return base;
+  let suffix = 2;
+  while (normalizedSet.has(`${base} (${suffix})`.toLowerCase())) {
+    suffix += 1;
+  }
+  return `${base} (${suffix})`;
+}
+
+/**
  * Calcula alocações e total bruto a partir das comandas marcadas.
  */
 export function computePartialComandaBreakdown(openComandas = [], selections = {}) {

@@ -50,6 +50,7 @@ import { useFifoPrintQueue } from "@/hooks/useFifoPrintQueue";
 import TableCustomerLinkField from "@/components/tables/TableCustomerLinkField";
 import TablePartialComandasSelector, {
   computePartialComandaBreakdown,
+  resolveUniqueComandaName,
 } from "@/components/tables/TablePartialComandasSelector";
 import CashSessionBanner from "@/components/admin/cash/CashSessionBanner";
 import OpenCashModal from "@/components/admin/cash/OpenCashModal";
@@ -1587,8 +1588,15 @@ export default function TablesPage() {
     e?.preventDefault();
     const effectiveTable = currentTable || selectedTable;
     if (!effectiveTable) return;
-    const existing = (effectiveTable.ordersByCustomer || []).map(p => p.name);
-    const finalName = newComandaName.trim() || suggestedComandaName || getNextComandaName(existing);
+    const savedComandas = Array.isArray(effectiveTable.activeSession?.payment_details?.comandas)
+      ? effectiveTable.activeSession.payment_details.comandas
+      : [];
+    const existing = [
+      ...(effectiveTable.ordersByCustomer || []).map(p => p.name),
+      ...savedComandas,
+    ];
+    const rawName = newComandaName.trim() || suggestedComandaName || getNextComandaName(existing);
+    const finalName = resolveUniqueComandaName(rawName, existing);
 
     try {
       const targetSession = effectiveTable.activeSession;

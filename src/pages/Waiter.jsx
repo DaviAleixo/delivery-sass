@@ -27,6 +27,7 @@ import PizzaBuilderModal from "@/components/menu/PizzaBuilderModal";
 import TableCustomerLinkField from "@/components/tables/TableCustomerLinkField";
 import TablePartialComandasSelector, {
   computePartialComandaBreakdown,
+  resolveUniqueComandaName,
 } from "@/components/tables/TablePartialComandasSelector";
 import {
   buildCategoryVariationComplementGroup,
@@ -1008,8 +1009,13 @@ export default function WaiterPage() {
   const handleAddComanda = async (e) => {
     e?.preventDefault();
     if (!selectedTable) return;
+    const existingNames = [
+      ...(selectedTable.comandasList || []),
+      ...(selectedTable.ordersByCustomer || []).map((p) => p.name),
+    ];
     const nextIdx = (selectedTable.comandasList?.length || 0) + 1;
-    const finalName = newComandaName.trim() || `Comanda ${String(nextIdx).padStart(2, "0")}`;
+    const rawName = newComandaName.trim() || `Comanda ${String(nextIdx).padStart(2, "0")}`;
+    const finalName = resolveUniqueComandaName(rawName, existingNames);
     try {
       const sess = selectedTable.activeSession;
       if (sess?.id && !String(sess.id).startsWith("virtual_")) {
