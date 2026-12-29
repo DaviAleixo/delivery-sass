@@ -267,15 +267,6 @@ export default function WaiterPage() {
   const [useCashbackOnClose, setUseCashbackOnClose] = useState(false);
   const [splitPeople, setSplitPeople] = useState(1);
 
-  useEffect(() => {
-    if (isCloseTableOpen && selectedTable) {
-      setCloseCustomerPhone(selectedTable.activeSession?.customer_phone || "");
-      setCloseCustomerName(selectedTable.activeSession?.customer_name || "");
-      setCloseCustomerData(null);
-      setUseCashbackOnClose(false);
-    }
-  }, [isCloseTableOpen, selectedTable?.id]);
-
   // PIX dinâmico no fechamento
   const [waiterPixData, setWaiterPixData] = useState(null);
   const [isGeneratingPix, setIsGeneratingPix] = useState(false);
@@ -839,6 +830,16 @@ export default function WaiterPage() {
     () => enrichedTables.find((t) => t.id === selectedTableId) || null,
     [enrichedTables, selectedTableId]
   );
+
+  useEffect(() => {
+    if (isCloseTableOpen && selectedTable) {
+      setCloseCustomerPhone(selectedTable.activeSession?.customer_phone || "");
+      setCloseCustomerName(selectedTable.activeSession?.customer_name || "");
+      setCloseCustomerData(null);
+      setUseCashbackOnClose(false);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isCloseTableOpen, selectedTable?.id]);
 
   const filteredTables = useMemo(() => {
     return enrichedTables.filter((t) => {
