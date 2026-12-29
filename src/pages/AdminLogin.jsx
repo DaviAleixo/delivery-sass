@@ -108,7 +108,7 @@ export default function AdminLoginPage() {
         return;
       }
       const perms = Array.isArray(parsed?.permissions) ? parsed.permissions : [];
-      const isWaiter = parsed?.role === "garcom" || (perms.length === 1 && perms[0] === "Waiter");
+      const isWaiter = parsed?.role === "garcom" || parsed?.role === "garcom_chefe" || (perms.includes("Waiter") && perms.length <= 3 && !perms.includes("*"));
       const isKdsOnly = perms.length === 1 && perms[0] === "KDS";
       const page = isWaiter ? "garcom" : isKdsOnly ? "KDS" : "Dashboard";
       if (parsed?.tenant_slug) {
@@ -753,7 +753,7 @@ export default function AdminLoginPage() {
 
           const isVisual = prof.tenant_plan === "showcase" || prof.tenant_salon_mode === "showcase";
           const perms = Array.isArray(prof.permissions) ? prof.permissions : [];
-          const isWaiter = prof.role === "garcom" || (perms.length === 1 && perms[0] === "Waiter");
+          const isWaiter = prof.role === "garcom" || prof.role === "garcom_chefe" || (perms.includes("Waiter") && perms.length <= 3 && !perms.includes("*"));
           const isKdsOnly = perms.length === 1 && perms[0] === "KDS";
           const targetPage = isWaiter ? "garcom" : isKdsOnly ? "KDS" : isVisual ? "Products" : "Dashboard";
           const targetUrl = prof.tenant_slug

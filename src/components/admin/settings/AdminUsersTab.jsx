@@ -164,10 +164,20 @@ export default function AdminUsersTab({
                               className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold ${
                                 user.role === "admin"
                                   ? "bg-purple-100 text-purple-800 border border-purple-200"
+                                  : user.role === "garcom_chefe"
+                                  ? "bg-amber-100 text-amber-900 border border-amber-200"
+                                  : user.role === "garcom"
+                                  ? "bg-emerald-100 text-emerald-800 border border-emerald-200"
                                   : "bg-blue-100 text-blue-800 border border-blue-200"
                               }`}
                             >
-                              {user.role === "admin" ? "Administrador" : "Funcionário"}
+                              {user.role === "admin"
+                                ? "Administrador"
+                                : user.role === "garcom_chefe"
+                                ? "Garçom Chefe"
+                                : user.role === "garcom"
+                                ? "Garçom"
+                                : "Funcionário"}
                             </span>
                           </td>
 
@@ -342,6 +352,13 @@ export default function AdminUsersTab({
                         access_type: "custom",
                         permissions: ["Waiter"],
                       });
+                    } else if (nextRole === "garcom_chefe") {
+                      setUserFormData({
+                        ...userFormData,
+                        role: nextRole,
+                        access_type: "custom",
+                        permissions: ["Waiter", "WaiterManageTables", "WaiterTeamReports"],
+                      });
                     } else if (nextRole === "admin") {
                       setUserFormData({
                         ...userFormData,
@@ -354,7 +371,9 @@ export default function AdminUsersTab({
                         ...userFormData,
                         role: nextRole,
                         permissions:
-                          userFormData.role === "garcom" ? [] : userFormData.permissions,
+                          userFormData.role === "garcom" || userFormData.role === "garcom_chefe"
+                            ? []
+                            : userFormData.permissions,
                       });
                     }
                   }}
@@ -362,6 +381,7 @@ export default function AdminUsersTab({
                 >
                   <option value="admin">Administrador (Adm)</option>
                   <option value="garcom">Garçom (App Mobile)</option>
+                  <option value="garcom_chefe">Garçom Chefe (Líder de Salão)</option>
                   <option value="funcionario">Funcionário</option>
                 </select>
               </div>
@@ -376,6 +396,53 @@ export default function AdminUsersTab({
                   <p className="text-[11px] text-emerald-800 leading-relaxed">
                     Este usuário terá acesso somente ao aplicativo mobile do garçom (abrir mesas e lançar pedidos), sem acesso ao painel administrativo ou financeiro.
                   </p>
+                </div>
+              ) : userFormData.role === "garcom_chefe" ? (
+                <div className="p-3.5 rounded-2xl bg-amber-50/80 border border-amber-200 space-y-2.5">
+                  <div className="flex items-center gap-2 text-xs font-bold text-amber-950">
+                    <ShieldCheck className="w-4 h-4 text-amber-600 shrink-0" />
+                    <span>App do Garçom Chefe (/:slug/garcom)</span>
+                  </div>
+                  <p className="text-[11px] text-amber-900 leading-relaxed">
+                    Além das funções de garçom, escolha o que este Garçom Chefe pode acessar no aplicativo:
+                  </p>
+                  <div className="space-y-2 pt-1">
+                    {[
+                      {
+                        key: "WaiterManageTables",
+                        label: "Gerenciar Mesas",
+                        desc: "Criar novas mesas e remover mesas livres direto pelo app.",
+                      },
+                      {
+                        key: "WaiterTeamReports",
+                        label: "Relatório ao Vivo da Equipe",
+                        desc: "Ver vendas, mesas atendidas e 10% de outros garçons no turno.",
+                      },
+                    ].map((perm) => {
+                      const isChecked = (userFormData.permissions || []).includes(perm.key);
+                      return (
+                        <label
+                          key={perm.key}
+                          className={`flex items-start gap-2.5 p-2.5 rounded-xl border cursor-pointer transition-colors ${
+                            isChecked
+                              ? "bg-white border-amber-300 shadow-2xs"
+                              : "bg-amber-50/40 border-amber-200/70 opacity-80"
+                          }`}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={isChecked}
+                            onChange={() => toggleScreenPermission(perm.key)}
+                            className="mt-0.5 rounded border-amber-400 text-amber-600 focus:ring-amber-500"
+                          />
+                          <div className="min-w-0">
+                            <p className="text-xs font-bold text-stone-900">{perm.label}</p>
+                            <p className="text-[11px] text-stone-600 leading-snug">{perm.desc}</p>
+                          </div>
+                        </label>
+                      );
+                    })}
+                  </div>
                 </div>
               ) : (
               <div className="pt-2 border-t border-stone-200">

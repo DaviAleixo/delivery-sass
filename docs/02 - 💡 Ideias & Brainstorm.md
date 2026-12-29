@@ -1509,6 +1509,46 @@
   2. **Grade de Mesas compacta (2–3 colunas)**: status visual (Livre / Ocupada / Aguardando conta), troca de mesa e comandas por pessoa.
   3. **Lançamento em poucos toques**: busca rápida, categorias no topo, modal de complementos/observações e envio imediato para [[KDS]] + impressão térmica por setor.
 
+### 📥 26. Importador Rápido de Cardápio (iFood / Aiqfome / Planilha)
+* **Objetivo**: Eliminar o trabalho manual de cadastrar 50–150 produtos na mão ao trazer um restaurante novo para o [[PedeMuleke]].
+* **Separação Prática**:
+  1. **Importação de Cardápio (Dá para fazer HOJE, sem CNPJ/homologação)**:
+     - Botão **"Importar Cardápio"** em [[Products]] / [[SuperAdmin]] aceitando: (a) link público ou JSON/HTML copiado da loja no iFood/Aiqfome (para contornar eventuais bloqueios Cloudflare) e (b) planilha CSV/Excel.
+     - Cria automaticamente categorias, produtos, descrições, preços, fotos (opcionalmente subindo para o R2) e grupos de complementos.
+  2. **Recebimento de Pedidos ao Vivo (Fase pós-CNPJ)**:
+     - Integração oficial via API do **iFood Developer** e API de parceiros do **Aiqfome** (exigem CNPJ e homologação).
+
+### 💳 27. Pagamento no App do Garçom (PIX na Tela + Tap to Pay / Maquininha Smart)
+* **PIX na Tela (Qualquer celular, 100% Web/PWA)**:
+  - Gerar QR Code PIX dinâmico direto na tela de fechamento do [[Waiter]] via Mercado Pago (já existente) / Pagar.me, com baixa automática via webhook e liberação imediata da mesa.
+* **Cartão por Aproximação sem Maquininha (Tap to Pay / SoftPOS)**:
+  - Navegador/PWA não tem acesso ao chip NFC PCI por bloqueio de segurança do Android/iOS.
+  - Solução possível no futuro: app wrapper Android ou integração via Deep Link com apps certificados (**Mercado Pago Point Tap**, **InfinitePay**, **Stone**) — ou rodar o app do garçom direto em **maquininhas Smart Android** (Stone/PagBank/Mercado Pago).
+
+### 🍽️ 28. Evoluções do App do Garçom & Preparação para Maquininha Smart
+* **Catálogo & Lançamento**:
+  - Suporte completo a **complementos, adicionais, tamanhos e pizza meio-a-meio** no app do garçom.
+  - **Chips rápidos de observação** em 1 toque (`Sem cebola`, `Bem passado`, `Gelo e limão`, `Para viagem`).
+  - **Estorno/Cancelamento de item** (com trava/PIN de gerente caso já tenha ido para produção).
+* **Operação de Salão**:
+  - **Juntar mesas** (ex.: Mesa 4 + Mesa 5) e **transferir item/comanda individual** entre mesas.
+  - **Alerta sonoro/vibração** no celular do garçom quando o [[KDS]] marcar o pedido dele como `Pronto` ou quando o cliente chamar pelo QR Code.
+* **Integração com Maquininha Smart (Stone P2 / Point Smart / PagBank Smart)**:
+  - **Impressão na bobina 58mm embutida** da própria maquininha (pré-conta e recibo sem depender do caixa).
+  - **Checkout integrado via SDK/Deep Link** da adquirente (passa cartão/PIX na maquininha e já quita a mesa no [[Waiter]]).
+
+### 👑 29. Garçom Chefe (Maître / Líder de Salão) vs Garçom Normal
+* **Conceito**: Criar dois níveis no App do Garçom ([[Waiter]]) usando um novo cargo `garcom_chefe` em **Configurações > Usuários**, mantendo o mesmo aplicativo e destravando controles de liderança/gestão de salão apenas para o Garçom Chefe (e Admin).
+* **Central do Garçom Chefe (antes / acima das Mesas)**:
+  - **Gerenciar Mesas na hora**: Criar novas mesas (ou mesas extras/temporárias para grupos grandes) e remover/inativar mesas vazias sem depender do PC do caixa.
+  - **Relatório ao vivo da Equipe**: Ver faturamento do turno por garçom, nº de mesas atendidas, ticket médio e 10% acumulado de todos os garçons (enquanto o garçom normal vê apenas os próprios números).
+  - **Radar do Salão**: Alertas rápidos de mesas paradas há muito tempo sem pedir, chamados de QR Code pendentes e pratos prontos no [[KDS]] aguardando retirada.
+* **Alçada Extra dentro das Mesas (Anti-Fraude & Operação)**:
+  - **Cancelar / Estornar item enviado** (com motivo obrigatório e registro de quem cancelou) — garçom normal não cancela pedido após envio para cozinha/bar.
+  - **Transferir mesa / comanda de outro garçom** (troca de turno ou cobertura).
+  - **Receber / Fechar Mesa e Desconto / Isenção de 10%** (opcional: lojas podem deixar o garçom normal apenas lançando pedidos e pedir pré-conta, enquanto o Garçom Chefe fecha e recebe).
+  - **Juntar Mesas / Fila de Espera** (fase futura).
+
 ---
 
 ## 🔗 Links Relacionados

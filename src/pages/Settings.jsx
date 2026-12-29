@@ -858,13 +858,26 @@ export default function SettingsPage() {
     }
 
     const normalizedRole =
-      userFormData.role === "admin" || userFormData.role === "garcom"
+      userFormData.role === "admin" ||
+      userFormData.role === "garcom" ||
+      userFormData.role === "garcom_chefe"
         ? userFormData.role
         : "staff";
 
     const finalPermissions =
       normalizedRole === "garcom"
         ? ["Waiter"]
+        : normalizedRole === "garcom_chefe"
+        ? Array.from(
+            new Set([
+              "Waiter",
+              ...(Array.isArray(userFormData.permissions)
+                ? userFormData.permissions.filter((p) =>
+                    ["WaiterManageTables", "WaiterTeamReports"].includes(p)
+                  )
+                : []),
+            ])
+          )
         : userFormData.access_type === "all"
         ? ["*"]
         : (userFormData.permissions.length > 0 ? userFormData.permissions : ["Dashboard"]);
