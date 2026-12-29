@@ -3551,13 +3551,13 @@ export default function WaiterPage() {
                           const afterThisPayRem = Math.max(0, targetComandaRem - partialAmountNum);
 
                           return (
-                            <div className="space-y-2.5 bg-gray-50 border border-gray-200 rounded-[4px] p-2.5">
+                            <div className="space-y-3 bg-gray-50/80 border border-gray-200 rounded-[4px] p-3">
                               {openComandas.length > 0 && (
-                                <div className="space-y-1">
-                                  <p className="text-[10px] font-bold uppercase tracking-wider text-gray-500">
-                                    Selecione a comanda
+                                <div className="space-y-1.5">
+                                  <p className="text-[11px] font-bold text-gray-600">
+                                    Quem está pagando?
                                   </p>
-                                  <div className="flex flex-wrap gap-1.5">
+                                  <div className="divide-y divide-gray-200 border border-gray-200 rounded-[4px] bg-white overflow-hidden">
                                     {openComandas.map((p) => {
                                       const isSelectedPayer =
                                         (activeComanda?.name || "").toLowerCase() === p.name.toLowerCase();
@@ -3572,13 +3572,28 @@ export default function WaiterPage() {
                                             }
                                           }}
                                           className={cn(
-                                            "px-2.5 py-1.5 rounded-[4px] border text-[11px] font-bold cursor-pointer transition-colors",
+                                            "w-full px-3 py-2 flex items-center justify-between text-xs cursor-pointer transition-colors",
                                             isSelectedPayer
-                                              ? "bg-[#047857] text-white border-[#047857]"
-                                              : "bg-white text-gray-800 border-gray-300 hover:bg-gray-100"
+                                              ? "bg-emerald-50/70 text-gray-950 font-bold"
+                                              : "bg-white text-gray-700 hover:bg-gray-50 font-medium"
                                           )}
                                         >
-                                          {p.name} • Deve R$ {formatMoney(p.rem)}
+                                          <span className="flex items-center gap-2">
+                                            <span
+                                              className={cn(
+                                                "w-3.5 h-3.5 rounded-full border flex items-center justify-center shrink-0",
+                                                isSelectedPayer
+                                                  ? "border-[#047857] bg-[#047857]"
+                                                  : "border-gray-300 bg-white"
+                                              )}
+                                            >
+                                              {isSelectedPayer && <span className="w-1.5 h-1.5 rounded-full bg-white" />}
+                                            </span>
+                                            <span className="truncate">{p.name}</span>
+                                          </span>
+                                          <span className="font-mono font-bold tabular-nums text-gray-900">
+                                            R$ {formatMoney(p.rem)}
+                                          </span>
                                         </button>
                                       );
                                     })}
@@ -3586,61 +3601,68 @@ export default function WaiterPage() {
                                 </div>
                               )}
 
-                              <div className="grid grid-cols-2 gap-1.5">
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    if (activeComanda) setPartialPayerName(activeComanda.name);
-                                    setPartialPayScope("full_comanda");
-                                    setPartialAmountInput(targetComandaRem.toFixed(2).replace(".", ","));
-                                  }}
-                                  className={cn(
-                                    "h-9 px-2 rounded-[4px] text-[11px] font-bold border cursor-pointer transition-colors",
-                                    partialPayScope === "full_comanda"
-                                      ? "bg-gray-900 text-white border-gray-900"
-                                      : "bg-white text-gray-700 border-gray-300 hover:bg-gray-100"
-                                  )}
-                                >
-                                  Pagar Toda (R$ {formatMoney(targetComandaRem)})
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    if (activeComanda) setPartialPayerName(activeComanda.name);
-                                    setPartialPayScope("custom");
-                                    setPartialAmountInput("");
-                                  }}
-                                  className={cn(
-                                    "h-9 px-2 rounded-[4px] text-[11px] font-bold border cursor-pointer transition-colors",
-                                    partialPayScope === "custom"
-                                      ? "bg-gray-900 text-white border-gray-900"
-                                      : "bg-white text-gray-700 border-gray-300 hover:bg-gray-100"
-                                  )}
-                                >
-                                  Pagar uma Parte
-                                </button>
-                              </div>
-
-                              <div>
-                                <label className="text-xs font-bold text-gray-700 block mb-1">
-                                  Valor a Pagar {activeComanda ? `(${activeComanda.name})` : ""}
-                                </label>
-                                <CurrencyInput
-                                  value={partialAmountNum}
-                                  onValueChange={(num) => {
-                                    setPartialAmountInput(num > 0 ? num.toFixed(2).replace(".", ",") : "");
-                                    if (Math.abs(num - targetComandaRem) > 0.01) {
+                              <div className="space-y-2">
+                                <div className="grid grid-cols-2 p-0.5 rounded-[4px] bg-gray-200/70 border border-gray-200">
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      if (activeComanda) setPartialPayerName(activeComanda.name);
+                                      setPartialPayScope("full_comanda");
+                                      setPartialAmountInput(targetComandaRem.toFixed(2).replace(".", ","));
+                                    }}
+                                    className={cn(
+                                      "h-8 rounded-[3px] text-[11px] font-bold cursor-pointer transition-all",
+                                      partialPayScope === "full_comanda"
+                                        ? "bg-white text-gray-950 shadow-2xs"
+                                        : "text-gray-600 hover:text-gray-900"
+                                    )}
+                                  >
+                                    Total (R$ {formatMoney(targetComandaRem)})
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      if (activeComanda) setPartialPayerName(activeComanda.name);
                                       setPartialPayScope("custom");
-                                    }
-                                  }}
-                                  placeholder="R$ 0,00"
-                                  className="h-10 !rounded-[4px] text-sm font-bold bg-white"
-                                />
-                                {partialAmountNum > 0 && (
-                                  <p className="text-[11px] font-semibold text-gray-600 mt-1">
-                                    {afterThisPayRem <= 0.01
-                                      ? `Quita 100% ${activeComanda ? `a comanda de ${activeComanda.name}` : "o saldo"}`
-                                      : `Ficará devendo R$ ${formatMoney(afterThisPayRem)} ${activeComanda ? `em ${activeComanda.name}` : "na mesa"}`}
+                                      setPartialAmountInput("");
+                                    }}
+                                    className={cn(
+                                      "h-8 rounded-[3px] text-[11px] font-bold cursor-pointer transition-all",
+                                      partialPayScope === "custom"
+                                        ? "bg-white text-gray-950 shadow-2xs"
+                                        : "text-gray-600 hover:text-gray-900"
+                                    )}
+                                  >
+                                    Outro valor
+                                  </button>
+                                </div>
+
+                                {partialPayScope === "custom" ? (
+                                  <div>
+                                    <CurrencyInput
+                                      value={partialAmountNum}
+                                      onValueChange={(num) => {
+                                        setPartialAmountInput(num > 0 ? num.toFixed(2).replace(".", ",") : "");
+                                        if (Math.abs(num - targetComandaRem) > 0.01) {
+                                          setPartialPayScope("custom");
+                                        }
+                                      }}
+                                      placeholder="R$ 0,00"
+                                      autoFocus
+                                      className="h-10 !rounded-[4px] text-sm font-bold bg-white"
+                                    />
+                                    {partialAmountNum > 0 && (
+                                      <p className="text-[11px] font-semibold text-gray-600 mt-1.5">
+                                        {afterThisPayRem <= 0.01
+                                          ? `Quita 100% ${activeComanda ? `a comanda de ${activeComanda.name}` : "o saldo"}`
+                                          : `Restará R$ ${formatMoney(afterThisPayRem)} ${activeComanda ? `em ${activeComanda.name}` : "na mesa"}`}
+                                      </p>
+                                    )}
+                                  </div>
+                                ) : (
+                                  <p className="text-[11px] font-semibold text-[#047857] flex items-center justify-between bg-emerald-50 border border-emerald-200 rounded-[4px] px-2.5 py-1.5">
+                                    <span>Quitando {activeComanda ? activeComanda.name : "comanda"}:</span>
+                                    <span className="font-bold tabular-nums">R$ {formatMoney(targetComandaRem)}</span>
                                   </p>
                                 )}
                               </div>
