@@ -681,7 +681,7 @@ export default function ReportsPage() {
                       type="button"
                       variant="outline"
                       size="sm"
-                      onClick={() => setAnalyticsSubTab("operations")}
+                      onClick={() => setAnalyticsSubTab("channels")}
                       className="h-8 rounded-lg bg-white border-amber-300 text-amber-900 text-xs font-bold cursor-pointer"
                     >
                       Ver Gráfico
