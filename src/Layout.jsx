@@ -929,7 +929,7 @@ export default function Layout({ children, currentPageName }) {
     const isKioskMode = searchParams.get("kiosk") === "true" || searchParams.get("mode") === "kiosk";
     const isKitchenOnlyUser = userPermissions.length === 1 && userPermissions[0] === "KDS";
     const isKioskKDS = currentPageName === "KDS" && (isKioskMode || isKitchenOnlyUser);
-    const isWaiterUser = user?.role === "garcom" || (userPermissions.length === 1 && userPermissions[0] === "Waiter");
+    const isWaiterUser = user?.role === "garcom" || user?.role === "garcom_chefe" || (userPermissions.includes("Waiter") && !userPermissions.includes("*") && userPermissions.length <= 3);
 
     if (isWaiterUser && currentPageName !== "Waiter") {
       const targetSlug = user?.tenant_slug || localStorage.getItem("current_tenant_slug");
