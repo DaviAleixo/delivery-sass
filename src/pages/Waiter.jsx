@@ -1594,8 +1594,8 @@ export default function WaiterPage() {
         products,
         categories,
       });
-      const jobs = Array.isArray(analysis?.immediateJobs) && analysis.immediateJobs.length > 0
-        ? analysis.immediateJobs
+      const jobs = Array.isArray(analysis?.jobs) && analysis.jobs.length > 0
+        ? analysis.jobs
         : [
             {
               sector_id: null,
