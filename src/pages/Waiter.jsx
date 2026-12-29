@@ -1954,10 +1954,7 @@ export default function WaiterPage() {
                     <div className="p-2.5 flex-1 flex flex-col justify-between">
                       <div className="flex items-start justify-between gap-1">
                         <div>
-                          <span className="text-[10px] uppercase font-bold text-gray-400 block leading-none">
-                            {tbl.label || "Salão"}
-                          </span>
-                          <span className="text-base font-black text-gray-950 leading-tight mt-0.5 block">
+                          <span className="text-base font-black text-gray-950 leading-tight block">
                             Mesa {tbl.table_number}
                           </span>
                         </div>
