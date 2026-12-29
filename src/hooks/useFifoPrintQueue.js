@@ -7,6 +7,7 @@ import { ProductionSector } from "@/entities/ProductionSector";
 import { Product } from "@/entities/Product";
 import { Category } from "@/entities/Category";
 import { analyzeOrderPrintJobs, filterOrderItemsForSector } from "@/utils/sectorUtils";
+import { invalidateCache } from "@/entities/storage";
 import { cacheDetectedPrinters } from "@/utils/printerUtils";
 import { useOrdersRealtime } from "@/hooks/useOrdersRealtime";
 import { toast } from "sonner";
@@ -390,6 +391,9 @@ function useFifoPrintQueueInternal({
    */
   const printOrderTicket = useCallback(async (order, printMeta = {}) => {
     const activeTenantId = order.tenant_id || getActiveTenantId();
+    invalidateCache("production_sectors");
+    invalidateCache("categories");
+    invalidateCache("products");
     const [sectors, products, categories] = await Promise.all([
       ProductionSector.list("order_index").catch(() => []),
       Product.list().catch(() => []),
