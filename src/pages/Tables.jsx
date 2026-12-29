@@ -579,7 +579,7 @@ export default function TablesPage() {
       const ordersByCustomer = Array.from(customerMap.values()).map(person => {
         const norm = (person.name || "").trim().toLowerCase();
         const pPayments = sessionPayments.filter(p => (p.customer_name || "").trim().toLowerCase() === norm);
-        const pPaid = pPayments.reduce((s, p) => s + (Number(p.amount) || 0), 0);
+        const pPaid = pPayments.reduce((s, p) => s + (Number(p.amount) || 0) + (Number(p.cashback_discount) || 0), 0);
         const pFee = tableFeeActive ? (person.totalAmount * sFeeMultiplierCalc) : 0;
         const pTotalWithFee = person.totalAmount + pFee;
         const pRemaining = Math.max(0, pTotalWithFee - pPaid);
@@ -674,7 +674,7 @@ export default function TablesPage() {
         }
       }
 
-      const paidAmount = sessionPayments.reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
+      const paidAmount = sessionPayments.reduce((sum, p) => sum + (Number(p.amount) || 0) + (Number(p.cashback_discount) || 0), 0);
       const sFeeMultiplier = Number(settings?.table_service_fee_rate ?? 10) / 100;
       const serviceFeeVal = tableFeeActive ? (totalConsumed * sFeeMultiplier) : 0;
       const totalWithService = totalConsumed + serviceFeeVal;
@@ -1046,7 +1046,7 @@ export default function TablesPage() {
       const allPayments = getSessionPaymentsList(session);
       const personPayments = allPayments.filter(p => (p.customer_name || "").trim().toLowerCase() === filterPerson.trim().toLowerCase());
       if (personPayments.length > 0) {
-        const pPaid = personPayments.reduce((acc, p) => acc + (Number(p.amount) || 0), 0);
+        const pPaid = personPayments.reduce((acc, p) => acc + (Number(p.amount) || 0) + (Number(p.cashback_discount) || 0), 0);
         const pRem = Math.max(0, pTotal - pPaid);
         lines.push("-".repeat(width));
         lines.push(center("PAGAMENTOS RECEBIDOS"));
@@ -1113,7 +1113,7 @@ export default function TablesPage() {
       // PAGAMENTOS RECEBIDOS (SE HOUVER)
       const sessionPayments = getSessionPaymentsList(session);
       if (sessionPayments.length > 0) {
-        const totalPaid = sessionPayments.reduce((acc, p) => acc + (Number(p.amount) || 0), 0);
+        const totalPaid = sessionPayments.reduce((acc, p) => acc + (Number(p.amount) || 0) + (Number(p.cashback_discount) || 0), 0);
         const remaining = Math.max(0, totalWithService - totalPaid);
 
         lines.push("-".repeat(width));
@@ -1243,7 +1243,7 @@ export default function TablesPage() {
       const allPayments = getSessionPaymentsList(tbl.activeSession);
       const personPayments = allPayments.filter(p => (p.customer_name || "").trim().toLowerCase() === personFilter.trim().toLowerCase());
       if (personPayments.length > 0) {
-        const pPaid = personPayments.reduce((acc, p) => acc + (Number(p.amount) || 0), 0);
+        const pPaid = personPayments.reduce((acc, p) => acc + (Number(p.amount) || 0) + (Number(p.cashback_discount) || 0), 0);
         const pRem = Math.max(0, pTotal - pPaid);
         text += `\n*PAGAMENTOS EFETUADOS:*\n`;
         personPayments.forEach(p => {
@@ -1288,7 +1288,7 @@ export default function TablesPage() {
 
       const sessionPayments = getSessionPaymentsList(tbl.activeSession);
       if (sessionPayments.length > 0) {
-        const totalPaid = sessionPayments.reduce((acc, p) => acc + (Number(p.amount) || 0), 0);
+        const totalPaid = sessionPayments.reduce((acc, p) => acc + (Number(p.amount) || 0) + (Number(p.cashback_discount) || 0), 0);
         const remaining = Math.max(0, totalWithService - totalPaid);
         text += `\n*PAGAMENTOS RECEBIDOS:*\n`;
         sessionPayments.forEach(p => {
@@ -1474,7 +1474,7 @@ export default function TablesPage() {
     const feeVal = shouldIncludeFee ? (subtotal * feeMultiplier) : 0;
     const tot = subtotal + feeVal;
     const sessionPayments = getSessionPaymentsList(current.activeSession);
-    const paid = sessionPayments.reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
+    const paid = sessionPayments.reduce((sum, p) => sum + (Number(p.amount) || 0) + (Number(p.cashback_discount) || 0), 0);
     const rem = Math.max(0, tot - paid);
 
     setPartialPaymentAmount(rem > 0 ? rem : 0);
@@ -1532,6 +1532,10 @@ export default function TablesPage() {
     setPartialNotes(`Quitação da Comanda ${person.name}`);
     setCashGiven("");
     setPaymentMethod("dinheiro");
+    setSettleCustomerPhone("");
+    setSettleCustomerName(person.name || "");
+    setSettleCustomerData(null);
+    setUseCashbackOnSettle(false);
     setIsSettlementModalOpen(true);
   };
 
@@ -1677,7 +1681,7 @@ export default function TablesPage() {
     }
 
     const existingPayments = getSessionPaymentsList(targetSession);
-    const priorPaidTotal = existingPayments.reduce((s, p) => s + (Number(p.amount) || 0), 0);
+    const priorPaidTotal = existingPayments.reduce((s, p) => s + (Number(p.amount) || 0) + (Number(p.cashback_discount) || 0), 0);
     const remainingToPay = Math.max(0, totalAmount - priorPaidTotal);
 
     if (enteredAmount > (remainingToPay + 0.01)) {
@@ -1688,15 +1692,59 @@ export default function TablesPage() {
     try {
       setIsRegisteringPartial(true);
 
+      const paymentId = `pay_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+      const cleanPartialPhone = String(settleCustomerPhone || "").replace(/\D/g, "");
+      const payerNameResolved =
+        partialPayerName.trim() ||
+        settleCustomerName.trim() ||
+        settlingComanda?.name ||
+        targetSession?.customer_name ||
+        "Cliente Mesa";
+
+      const cbEnabled = Boolean(settings?.cashback_enabled);
+      const cbMaxPctRaw = Number(settings?.cashback_max_discount_percentage ?? 50);
+      const effectiveCbMaxPct = cbMaxPctRaw <= 0 || cbMaxPctRaw >= 100 ? 100 : cbMaxPctRaw;
+      const availCb = Number(settleCustomerData?.cashback_balance || 0);
+      const maxPartialCb = cbEnabled && availCb > 0 && enteredAmount > 0
+        ? Math.min(availCb, Math.round(enteredAmount * (effectiveCbMaxPct / 100) * 100) / 100)
+        : 0;
+      const requestedPartialCb = useCashbackOnSettle ? maxPartialCb : 0;
+
+      let appliedPartialCb = 0;
+      let earnedPartialCb = 0;
+      let netPartialPaid = enteredAmount;
+
+      if (cbEnabled && cleanPartialPhone.length >= 10 && isSupabaseConfigured() && supabase) {
+        const { data: cbRes, error: cbErr } = await supabase.rpc("process_table_partial_cashback", {
+          p_tenant_id: activeTenantId,
+          p_session_id: targetSessionId,
+          p_table_number: String(tbl.table_number || ""),
+          p_payment_id: paymentId,
+          p_customer_phone: cleanPartialPhone,
+          p_customer_name: payerNameResolved,
+          p_gross_amount: enteredAmount,
+          p_use_cashback: Boolean(useCashbackOnSettle && requestedPartialCb > 0),
+          p_cashback_amount: requestedPartialCb,
+        });
+        if (!cbErr && cbRes?.success) {
+          appliedPartialCb = Number(cbRes.cashback_discount || 0);
+          earnedPartialCb = Number(cbRes.cashback_earned || 0);
+          netPartialPaid = Number(cbRes.net_paid ?? Math.max(0, enteredAmount - appliedPartialCb));
+        }
+      }
+
       const cashGivenNum = paymentMethod === "dinheiro" && cashGiven ? Number(cashGiven) : null;
-      const changeVal = (cashGivenNum && cashGivenNum > enteredAmount) ? (cashGivenNum - enteredAmount) : 0;
+      const changeVal = (cashGivenNum && cashGivenNum > netPartialPaid) ? (cashGivenNum - netPartialPaid) : 0;
 
       const newPayment = {
-        id: `pay_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
-        amount: enteredAmount,
+        id: paymentId,
+        amount: netPartialPaid,
+        cashback_discount: appliedPartialCb,
+        cashback_earned: earnedPartialCb,
+        customer_phone: cleanPartialPhone.length >= 10 ? cleanPartialPhone : null,
         method: paymentMethod,
         method_label: getPaymentMethodLabel(paymentMethod),
-        customer_name: partialPayerName.trim() || null,
+        customer_name: partialPayerName.trim() || settleCustomerName.trim() || null,
         notes: partialNotes.trim() || null,
         cash_given: cashGivenNum,
         change_amount: changeVal,
@@ -1782,7 +1830,7 @@ export default function TablesPage() {
       }
 
       const authPayments = getSessionPaymentsList(authoritativeSessionObj);
-      const authPaidTotal = authPayments.reduce((s, p) => s + (Number(p.amount) || 0), 0);
+      const authPaidTotal = authPayments.reduce((s, p) => s + (Number(p.amount) || 0) + (Number(p.cashback_discount) || 0), 0);
       const newRemaining = Math.max(0, totalAmount - authPaidTotal);
 
       setSessions(prev => {
@@ -1808,11 +1856,17 @@ export default function TablesPage() {
         toast.success(`Pagamento de R$ ${enteredAmount.toFixed(2).replace(".", ",")} recebido! Resta a pagar: R$ ${newRemaining.toFixed(2).replace(".", ",")}.`);
       }
 
+      if (newPayment.cashback_earned > 0) {
+        toast.info(`🎁 +R$ ${Number(newPayment.cashback_earned).toFixed(2).replace(".", ",")} de cashback creditado na parcela!`);
+      }
+
       setIsSettlementModalOpen(false);
       setPartialPaymentAmount(newRemaining > 0 ? newRemaining : 0);
       setPartialPayerName("");
       setPartialNotes("");
       setCashGiven(0);
+      setUseCashbackOnSettle(false);
+      setCloseCustomerData(null);
 
       invalidateCache("table_sessions");
       if (typeof window !== "undefined") {
@@ -1839,6 +1893,8 @@ export default function TablesPage() {
 
     try {
       let authoritativeSessionObj = null;
+      const existingPaymentsBefore = getSessionPaymentsList(targetSession);
+      const removedPaymentObj = existingPaymentsBefore.find(p => p.id === paymentId);
 
       if (isSupabaseConfigured() && supabase && !String(targetSessionId).startsWith("virtual_")) {
         const { data: rpcRemRes, error: rpcRemErr } = await supabase.rpc("remove_table_session_partial_payment", {
@@ -1867,6 +1923,24 @@ export default function TablesPage() {
           payment_details: updatedPaymentDetails,
         };
         await TableSession.update(targetSessionId, { payment_details: updatedPaymentDetails }).catch(() => {});
+      }
+
+      if (
+        removedPaymentObj?.customer_phone &&
+        (Number(removedPaymentObj.cashback_discount || 0) > 0 || Number(removedPaymentObj.cashback_earned || 0) > 0) &&
+        isSupabaseConfigured() &&
+        supabase
+      ) {
+        await supabase
+          .rpc("revert_table_partial_cashback", {
+            p_tenant_id: getActiveTenantId(),
+            p_customer_phone: removedPaymentObj.customer_phone,
+            p_cashback_discount: Number(removedPaymentObj.cashback_discount || 0),
+            p_cashback_earned: Number(removedPaymentObj.cashback_earned || 0),
+            p_table_number: String(tbl.table_number || ""),
+            p_payment_id: String(paymentId),
+          })
+          .catch((e) => console.warn("revert_table_partial_cashback:", e));
       }
 
       setSessions(prev => prev.map(s => (s.id === targetSessionId || (tbl.id && s.table_id === tbl.id) || cleanNum(s.table_number) === thisNum) ? {
@@ -1910,7 +1984,7 @@ export default function TablesPage() {
 
       // Pagamentos parciais já registrados
       const priorPayments = getSessionPaymentsList(targetSession);
-      const priorPaidTotal = priorPayments.reduce((s, p) => s + (Number(p.amount) || 0), 0);
+      const priorPaidTotal = priorPayments.reduce((s, p) => s + (Number(p.amount) || 0) + (Number(p.cashback_discount) || 0), 0);
       const remainingBeforeCashback = Math.max(0, baseTotal - priorPaidTotal);
 
       const cbEnabled = Boolean(settings?.cashback_enabled);
@@ -2005,6 +2079,7 @@ export default function TablesPage() {
               p_customer_name: settleCustomerName.trim() || targetSession?.customer_name || null,
               p_use_cashback: Boolean(useCashbackOnSettle && appliedCashback > 0),
               p_cashback_amount: appliedCashback,
+              p_cashback_base_amount: remainingBeforeCashback,
             },
             { tenant_id: activeTenantId }
           );
@@ -3645,23 +3720,27 @@ export default function TablesPage() {
             const sessionPayments = isSingleComanda 
               ? allSessionPayments.filter(p => (p.customer_name || "").trim().toLowerCase() === (settlingComanda.name || "").trim().toLowerCase())
               : allSessionPayments;
-            const totalPaidSoFar = sessionPayments.reduce((acc, p) => acc + (Number(p.amount) || 0), 0);
+            const totalPaidSoFar = sessionPayments.reduce((acc, p) => acc + (Number(p.amount) || 0) + (Number(p.cashback_discount) || 0), 0);
             const remainingBeforeCashback = Math.max(0, totalBeforeCashback - totalPaidSoFar);
+            const enteredAmtForCb = Number(partialPaymentAmount) || 0;
+            const isPartialPreview = isSingleComanda || (enteredAmtForCb > 0 && enteredAmtForCb < (remainingBeforeCashback - 0.01));
+            const cashbackBaseAmt = isPartialPreview ? enteredAmtForCb : remainingBeforeCashback;
 
-            const cbEnabled = !isSingleComanda && Boolean(settings?.cashback_enabled);
+            const cbEnabled = Boolean(settings?.cashback_enabled);
             const cbRate = Number(settings?.cashback_rate || 0);
             const cbMaxPctRaw = Number(settings?.cashback_max_discount_percentage ?? 50);
             const effectiveCbMaxPct = cbMaxPctRaw <= 0 || cbMaxPctRaw >= 100 ? 100 : cbMaxPctRaw;
             const availCb = Number(settleCustomerData?.cashback_balance || 0);
-            const maxCbDiscount = cbEnabled && availCb > 0 && remainingBeforeCashback > 0
-              ? Math.min(availCb, Math.round(remainingBeforeCashback * (effectiveCbMaxPct / 100) * 100) / 100)
+            const maxCbDiscount = cbEnabled && availCb > 0 && cashbackBaseAmt > 0
+              ? Math.min(availCb, Math.round(cashbackBaseAmt * (effectiveCbMaxPct / 100) * 100) / 100)
               : 0;
             const appliedCbDiscount = useCashbackOnSettle ? maxCbDiscount : 0;
-            const totalAccount = Math.max(0, totalBeforeCashback - appliedCbDiscount);
-            const remainingToPay = Math.max(0, remainingBeforeCashback - appliedCbDiscount);
+            const totalAccount = Math.max(0, totalBeforeCashback - (isPartialPreview ? 0 : appliedCbDiscount));
+            const remainingToPay = Math.max(0, remainingBeforeCashback - (isPartialPreview ? 0 : appliedCbDiscount));
+            const netCbBase = Math.max(0, cashbackBaseAmt - appliedCbDiscount);
             const cleanSettleDigits = String(settleCustomerPhone || "").replace(/\D/g, "");
-            const estimatedCbEarned = cbEnabled && cbRate > 0 && cleanSettleDigits.length >= 10 && remainingToPay > 0
-              ? Math.round(remainingToPay * (cbRate / 100) * 100) / 100
+            const estimatedCbEarned = cbEnabled && cbRate > 0 && cleanSettleDigits.length >= 10 && netCbBase > 0
+              ? Math.round(netCbBase * (cbRate / 100) * 100) / 100
               : 0;
             const isAccountFullyPaid = totalPaidSoFar >= (totalAccount - 0.01) && totalAccount > 0;
 
@@ -3820,52 +3899,56 @@ export default function TablesPage() {
                 </div>
 
                 {/* 1.5 Cliente (WhatsApp / CRM & Cashback) */}
-                {!isSingleComanda && (
-                  <div className="bg-white rounded-xl border border-stone-200 p-3.5 space-y-2.5">
-                    <TableCustomerLinkField
-                      tenantId={getActiveTenantId()}
-                      customerName={settleCustomerName}
-                      onChangeName={setSettleCustomerName}
-                      customerPhone={settleCustomerPhone}
-                      onChangePhone={setSettleCustomerPhone}
-                      onCustomerResolved={(c) => {
-                        setSettleCustomerData(c);
-                        if (!c) setUseCashbackOnSettle(false);
-                      }}
-                      allowNameInput
-                      autoLookupKey={isSettlementModalOpen ? (modalTable.activeSession?.id || modalTable.id) : null}
-                    />
+                <div className="bg-white rounded-xl border border-stone-200 p-3.5 space-y-2.5">
+                  <TableCustomerLinkField
+                    tenantId={getActiveTenantId()}
+                    customerName={settleCustomerName}
+                    onChangeName={setSettleCustomerName}
+                    customerPhone={settleCustomerPhone}
+                    onChangePhone={setSettleCustomerPhone}
+                    onCustomerResolved={(c) => {
+                      setSettleCustomerData(c);
+                      if (!c) setUseCashbackOnSettle(false);
+                    }}
+                    allowNameInput
+                    autoLookupKey={isSettlementModalOpen ? `${modalTable.activeSession?.id || modalTable.id}_${settlingComanda?.name || "all"}` : null}
+                  />
 
-                    {cbEnabled && maxCbDiscount > 0 && (
-                      <label className="flex items-center justify-between gap-2 bg-emerald-50 border border-emerald-200 rounded-xl px-3 py-2 cursor-pointer">
-                        <span className="flex items-center gap-2 text-xs font-bold text-emerald-950">
-                          <input
-                            type="checkbox"
-                            checked={useCashbackOnSettle}
-                            onChange={(e) => {
-                              const nextChecked = e.target.checked;
-                              setUseCashbackOnSettle(nextChecked);
+                  {cbEnabled && maxCbDiscount > 0 && (
+                    <label className="flex items-center justify-between gap-2 bg-emerald-50 border border-emerald-200 rounded-xl px-3 py-2 cursor-pointer">
+                      <span className="flex items-center gap-2 text-xs font-bold text-emerald-950">
+                        <input
+                          type="checkbox"
+                          checked={useCashbackOnSettle}
+                          onChange={(e) => {
+                            const nextChecked = e.target.checked;
+                            setUseCashbackOnSettle(nextChecked);
+                            if (!isPartialPreview) {
                               const nextRem = Math.max(0, remainingBeforeCashback - (nextChecked ? maxCbDiscount : 0));
                               setPartialPaymentAmount(nextRem);
-                            }}
-                            className="rounded border-emerald-400 text-[#047857] focus:ring-[#047857]"
-                          />
-                          <span>Usar saldo de cashback (R$ {availCb.toFixed(2).replace(".", ",")})</span>
-                        </span>
-                        <span className="text-xs font-black text-[#047857] shrink-0">
-                          - R$ {maxCbDiscount.toFixed(2).replace(".", ",")}
-                        </span>
-                      </label>
-                    )}
+                            }
+                          }}
+                          className="rounded border-emerald-400 text-[#047857] focus:ring-[#047857]"
+                        />
+                        <span>Usar saldo de cashback (R$ {availCb.toFixed(2).replace(".", ",")})</span>
+                      </span>
+                      <span className="text-xs font-black text-[#047857] shrink-0">
+                        - R$ {maxCbDiscount.toFixed(2).replace(".", ",")}
+                      </span>
+                    </label>
+                  )}
 
-                    {estimatedCbEarned > 0 && (
-                      <p className="text-[11px] font-bold text-[#047857] flex items-center gap-1.5">
-                        <Gift className="w-3.5 h-3.5 shrink-0" />
-                        <span>Esta conta vai gerar + R$ {estimatedCbEarned.toFixed(2).replace(".", ",")} de cashback para o cliente</span>
-                      </p>
-                    )}
-                  </div>
-                )}
+                  {estimatedCbEarned > 0 && (
+                    <p className="text-[11px] font-bold text-[#047857] flex items-center gap-1.5">
+                      <Gift className="w-3.5 h-3.5 shrink-0" />
+                      <span>
+                        {isPartialPreview
+                          ? `Esta parcela vai gerar + R$ ${estimatedCbEarned.toFixed(2).replace(".", ",")} de cashback`
+                          : `Esta conta vai gerar + R$ ${estimatedCbEarned.toFixed(2).replace(".", ",")} de cashback para o cliente`}
+                      </span>
+                    </p>
+                  )}
+                </div>
 
                 {/* 2. Histórico Auditável de Recebimentos da Mesa */}
                 {sessionPayments.length > 0 && (

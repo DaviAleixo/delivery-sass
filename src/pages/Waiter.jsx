@@ -715,7 +715,10 @@ export default function WaiterPage() {
         const hasWaiterCall = Boolean(waiterCalledAt);
 
         const priorPayments = getSessionPaymentsList(activeSession);
-        const priorPaidTotal = priorPayments.reduce((s, p) => s + (Number(p.amount) || 0), 0);
+        const priorPaidTotal = priorPayments.reduce(
+          (s, p) => s + (Number(p.amount) || 0) + (Number(p.cashback_discount) || 0),
+          0
+        );
         const remainingBalance = Math.max(0, totalWithFee - priorPaidTotal);
 
         const chronologicalOrders = [...tableOrders].sort(
@@ -1074,17 +1077,61 @@ export default function WaiterPage() {
     setIsClosingTable(true);
     try {
       const targetSession = selectedTable.activeSession;
+      const paymentId = `pay_${Date.now()}_waiter`;
+      const cleanPartialPhone = String(closeCustomerPhone || "").replace(/\D/g, "");
+      const payerNameResolved =
+        partialPayerName ||
+        selectedComandaName ||
+        closeCustomerName.trim() ||
+        targetSession.customer_name ||
+        "Cliente Mesa";
+
+      const cbEnabled = Boolean(tenant?.cashback_enabled);
+      const cbMaxPctRaw = Number(tenant?.cashback_max_discount_percentage ?? 50);
+      const effectiveCbMaxPct = cbMaxPctRaw <= 0 || cbMaxPctRaw >= 100 ? 100 : cbMaxPctRaw;
+      const availCb = Number(closeCustomerData?.cashback_balance || 0);
+      const maxPartialCb = cbEnabled && availCb > 0 && amt > 0
+        ? Math.min(availCb, Math.round(amt * (effectiveCbMaxPct / 100) * 100) / 100)
+        : 0;
+      const requestedPartialCb = useCashbackOnClose ? maxPartialCb : 0;
+
+      let appliedPartialCb = 0;
+      let earnedPartialCb = 0;
+      let netPartialPaid = amt;
+
+      if (cbEnabled && cleanPartialPhone.length >= 10 && isSupabaseConfigured() && supabase) {
+        const { data: cbRes, error: cbErr } = await supabase.rpc("process_table_partial_cashback", {
+          p_tenant_id: activeTenantId,
+          p_session_id: targetSession.id,
+          p_table_number: String(selectedTable.table_number || ""),
+          p_payment_id: paymentId,
+          p_customer_phone: cleanPartialPhone,
+          p_customer_name: payerNameResolved,
+          p_gross_amount: amt,
+          p_use_cashback: Boolean(useCashbackOnClose && requestedPartialCb > 0),
+          p_cashback_amount: requestedPartialCb,
+        });
+        if (!cbErr && cbRes?.success) {
+          appliedPartialCb = Number(cbRes.cashback_discount || 0);
+          earnedPartialCb = Number(cbRes.cashback_earned || 0);
+          netPartialPaid = Number(cbRes.net_paid ?? Math.max(0, amt - appliedPartialCb));
+        }
+      }
+
       const cashGivenNum = closePaymentMethod === "dinheiro" && closeCashGiven
         ? Number(String(closeCashGiven).replace(",", "."))
         : null;
-      const changeVal = cashGivenNum && cashGivenNum > amt ? cashGivenNum - amt : 0;
+      const changeVal = cashGivenNum && cashGivenNum > netPartialPaid ? cashGivenNum - netPartialPaid : 0;
 
       const newPayRecord = {
-        id: `pay_${Date.now()}_waiter`,
-        amount: amt,
+        id: paymentId,
+        amount: netPartialPaid,
+        cashback_discount: appliedPartialCb,
+        cashback_earned: earnedPartialCb,
+        customer_phone: cleanPartialPhone.length >= 10 ? cleanPartialPhone : null,
         method: closePaymentMethod,
         method_label: getWaiterPaymentLabel(closePaymentMethod),
-        customer_name: partialPayerName || selectedComandaName || targetSession.customer_name || null,
+        customer_name: partialPayerName || selectedComandaName || closeCustomerName.trim() || targetSession.customer_name || null,
         notes: `Lançado por Garçom: ${waiterName}`,
         cash_given: cashGivenNum,
         change_amount: changeVal,
@@ -1103,6 +1150,11 @@ export default function WaiterPage() {
       invalidateCache("table_sessions");
       window.dispatchEvent(new CustomEvent("db_event_table_sessions", { detail: { type: "update" } }));
       setPartialAmountInput("");
+      setUseCashbackOnClose(false);
+      setCloseCustomerData(null);
+      if (earnedPartialCb > 0) {
+        toast.info(`🎁 +R$ ${formatMoney(earnedPartialCb)} de cashback creditado na parcela!`);
+      }
       setPartialPayerName("");
       setCloseCashGiven("");
       toast.success(`Pagamento parcial de R$ ${formatMoney(amt)} registrado!`);
@@ -1128,7 +1180,10 @@ export default function WaiterPage() {
       const baseTotal = Math.max(0, selectedTable.subtotal + serviceFeeVal - discountVal);
 
       const priorPayments = selectedTable.priorPayments || [];
-      const priorPaidTotal = priorPayments.reduce((s, p) => s + (Number(p.amount) || 0), 0);
+      const priorPaidTotal = priorPayments.reduce(
+        (s, p) => s + (Number(p.amount) || 0) + (Number(p.cashback_discount) || 0),
+        0
+      );
       const remainingBeforeCashback = Math.max(0, baseTotal - priorPaidTotal);
 
       const cbEnabled = Boolean(tenant?.cashback_enabled);
@@ -1203,6 +1258,7 @@ export default function WaiterPage() {
               p_customer_name: closeCustomerName.trim() || targetSession?.customer_name || null,
               p_use_cashback: Boolean(useCashbackOnClose && appliedCashback > 0),
               p_cashback_amount: appliedCashback,
+              p_cashback_base_amount: remainingBeforeCashback,
             },
             { tenant_id: activeTenantId }
           );
@@ -3275,19 +3331,23 @@ export default function WaiterPage() {
               const totalWithDiscount = Math.max(0, selectedTable.totalWithFee - discountNum);
               const remainingBeforeCashback = Math.max(0, totalWithDiscount - (selectedTable.priorPaidTotal || 0));
 
+              const partialAmountNum = Math.max(0, Number(String(partialAmountInput || "0").replace(",", ".")) || 0);
+              const cashbackBase = closeMode === "partial" ? partialAmountNum : remainingBeforeCashback;
+
               const cbEnabled = Boolean(tenant?.cashback_enabled);
               const cbRate = Number(tenant?.cashback_rate || 0);
               const cbMaxPctRaw = Number(tenant?.cashback_max_discount_percentage ?? 50);
               const effectiveCbMaxPct = cbMaxPctRaw <= 0 || cbMaxPctRaw >= 100 ? 100 : cbMaxPctRaw;
               const availCb = Number(closeCustomerData?.cashback_balance || 0);
-              const maxCbDiscount = cbEnabled && availCb > 0 && remainingBeforeCashback > 0
-                ? Math.min(availCb, Math.round(remainingBeforeCashback * (effectiveCbMaxPct / 100) * 100) / 100)
+              const maxCbDiscount = cbEnabled && availCb > 0 && cashbackBase > 0
+                ? Math.min(availCb, Math.round(cashbackBase * (effectiveCbMaxPct / 100) * 100) / 100)
                 : 0;
               const appliedCbDiscount = useCashbackOnClose ? maxCbDiscount : 0;
-              const remainingNow = Math.max(0, remainingBeforeCashback - appliedCbDiscount);
+              const remainingNow = Math.max(0, remainingBeforeCashback - (closeMode === "full" ? appliedCbDiscount : 0));
+              const netPayableForCashback = Math.max(0, cashbackBase - appliedCbDiscount);
               const cleanCloseDigits = String(closeCustomerPhone || "").replace(/\D/g, "");
-              const estimatedCbEarned = cbEnabled && cbRate > 0 && cleanCloseDigits.length >= 10 && remainingNow > 0
-                ? Math.round(remainingNow * (cbRate / 100) * 100) / 100
+              const estimatedCbEarned = cbEnabled && cbRate > 0 && cleanCloseDigits.length >= 10 && netPayableForCashback > 0
+                ? Math.round(netPayableForCashback * (cbRate / 100) * 100) / 100
                 : 0;
 
               const cashGivenNum = Number(String(closeCashGiven || "0").replace(",", ".")) || 0;
@@ -3352,48 +3412,50 @@ export default function WaiterPage() {
                       </div>
                     </div>
 
-                    {closeMode === "full" && (
-                      <div className="bg-white border border-gray-200 rounded-[4px] p-2.5 space-y-2">
-                        <TableCustomerLinkField
-                          tenantId={activeTenantId}
-                          customerName={closeCustomerName}
-                          onChangeName={setCloseCustomerName}
-                          customerPhone={closeCustomerPhone}
-                          onChangePhone={setCloseCustomerPhone}
-                          onCustomerResolved={(c) => {
-                            setCloseCustomerData(c);
-                            if (!c) setUseCashbackOnClose(false);
-                          }}
-                          allowNameInput
-                          autoLookupKey={isCloseTableOpen ? (selectedTable.activeSession?.id || selectedTable.id) : null}
-                          compact
-                        />
+                    <div className="bg-white border border-gray-200 rounded-[4px] p-2.5 space-y-2">
+                      <TableCustomerLinkField
+                        tenantId={activeTenantId}
+                        customerName={closeCustomerName}
+                        onChangeName={setCloseCustomerName}
+                        customerPhone={closeCustomerPhone}
+                        onChangePhone={setCloseCustomerPhone}
+                        onCustomerResolved={(c) => {
+                          setCloseCustomerData(c);
+                          if (!c) setUseCashbackOnClose(false);
+                        }}
+                        allowNameInput
+                        autoLookupKey={isCloseTableOpen ? (selectedTable.activeSession?.id || selectedTable.id) : null}
+                        compact
+                      />
 
-                        {cbEnabled && maxCbDiscount > 0 && (
-                          <label className="flex items-center justify-between gap-2 bg-emerald-50 border border-emerald-200 rounded-[4px] px-2.5 py-2 cursor-pointer">
-                            <span className="flex items-center gap-2 text-xs font-bold text-emerald-950">
-                              <input
-                                type="checkbox"
-                                checked={useCashbackOnClose}
-                                onChange={(e) => setUseCashbackOnClose(e.target.checked)}
-                                className="rounded border-emerald-400 text-[#047857] focus:ring-[#047857]"
-                              />
-                              <span>Usar cashback (saldo R$ {formatMoney(availCb)})</span>
-                            </span>
-                            <span className="text-xs font-black text-[#047857] shrink-0">
-                              - R$ {formatMoney(maxCbDiscount)}
-                            </span>
-                          </label>
-                        )}
+                      {cbEnabled && maxCbDiscount > 0 && (
+                        <label className="flex items-center justify-between gap-2 bg-emerald-50 border border-emerald-200 rounded-[4px] px-2.5 py-2 cursor-pointer">
+                          <span className="flex items-center gap-2 text-xs font-bold text-emerald-950">
+                            <input
+                              type="checkbox"
+                              checked={useCashbackOnClose}
+                              onChange={(e) => setUseCashbackOnClose(e.target.checked)}
+                              className="rounded border-emerald-400 text-[#047857] focus:ring-[#047857]"
+                            />
+                            <span>Usar cashback (saldo R$ {formatMoney(availCb)})</span>
+                          </span>
+                          <span className="text-xs font-black text-[#047857] shrink-0">
+                            - R$ {formatMoney(maxCbDiscount)}
+                          </span>
+                        </label>
+                      )}
 
-                        {estimatedCbEarned > 0 && (
-                          <p className="text-[11px] font-bold text-[#047857] flex items-center gap-1">
-                            <Gift className="w-3.5 h-3.5 shrink-0" />
-                            <span>Gera + R$ {formatMoney(estimatedCbEarned)} de cashback nesta conta</span>
-                          </p>
-                        )}
-                      </div>
-                    )}
+                      {estimatedCbEarned > 0 && (
+                        <p className="text-[11px] font-bold text-[#047857] flex items-center gap-1">
+                          <Gift className="w-3.5 h-3.5 shrink-0" />
+                          <span>
+                            {closeMode === "partial"
+                              ? `Gera + R$ ${formatMoney(estimatedCbEarned)} de cashback nesta parcela`
+                              : `Gera + R$ ${formatMoney(estimatedCbEarned)} de cashback nesta conta`}
+                          </span>
+                        </p>
+                      )}
+                    </div>
 
                     {selectedTable.priorPayments?.length > 0 && (
                       <div className="bg-emerald-50 border border-emerald-200 rounded-[4px] p-2.5 space-y-1 text-xs">
