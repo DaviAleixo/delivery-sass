@@ -3458,26 +3458,40 @@ export default function WaiterPage() {
                 ? Math.min(availCb, Math.round(cashbackBase * (effectiveCbMaxPct / 100) * 100) / 100)
                 : 0;
               const appliedCbDiscount = useCashbackOnClose ? maxCbDiscount : 0;
-              const remainingNow = Math.max(0, remainingBeforeCashback - (closeMode === "full" ? appliedCbDiscount : 0));
+              const remainingNow = Math.max(0, remainingBeforeCashback - appliedCbDiscount);
               const netPayableForCashback = Math.max(0, cashbackBase - appliedCbDiscount);
+              const amountToPayNow =
+                remainingBeforeCashback <= 0.01 ? 0 : netPayableForCashback;
+              const isComandaView = closeMode === "comanda" && Boolean(selectedSingleComanda);
+              const displayConsumo = isComandaView ? selectedSingleComanda.totalAmount : selectedTable.subtotal;
+              const displayFeeAmount = displayConsumo * (serviceFeeRate / 100);
+              const displayPriorPaid = isComandaView
+                ? Number(selectedSingleComanda.paidAmount || 0)
+                : Number(selectedTable.priorPaidTotal || 0);
               const cleanCloseDigits = String(closeCustomerPhone || "").replace(/\D/g, "");
               const estimatedCbEarned = cbEnabled && cbRate > 0 && cleanCloseDigits.length >= 10 && netPayableForCashback > 0
                 ? Math.round(netPayableForCashback * (cbRate / 100) * 100) / 100
                 : 0;
 
               const cashGivenNum = Number(String(closeCashGiven || "0").replace(",", ".")) || 0;
-              const changePreview = closePaymentMethod === "dinheiro" && cashGivenNum > remainingNow
-                ? cashGivenNum - remainingNow
+              const changePreview = closePaymentMethod === "dinheiro" && cashGivenNum > amountToPayNow
+                ? cashGivenNum - amountToPayNow
                 : 0;
 
               return (
                 <>
                   <DialogHeader className="text-left pb-2.5 border-b border-gray-200">
                     <DialogTitle className="text-base font-extrabold text-gray-900">
-                      Fechar Mesa {selectedTable.table_number}
+                      {isComandaView
+                        ? `Receber ${selectedSingleComanda.name} • Mesa ${selectedTable.table_number}`
+                        : closeMode === "partial"
+                        ? `Pagamento Parcial • Mesa ${selectedTable.table_number}`
+                        : `Fechar Mesa ${selectedTable.table_number}`}
                     </DialogTitle>
                     <p className="text-xs text-gray-500">
-                      {selectedTable.activeSession?.customer_name || "Comanda 01"} • Garçom: {waiterName}
+                      {isComandaView
+                        ? `Mesa ${selectedTable.table_number} • Garçom: ${waiterName}`
+                        : `${selectedTable.activeSession?.customer_name || "Comanda 01"} • Garçom: ${waiterName}`}
                     </p>
                   </DialogHeader>
 
@@ -3494,8 +3508,8 @@ export default function WaiterPage() {
                   >
                     <div className="bg-gray-50 border border-gray-200 rounded-[4px] p-3 space-y-1 text-xs">
                       <div className="flex justify-between text-gray-600">
-                        <span>Consumo</span>
-                        <span className="font-semibold tabular-nums">R$ {formatMoney(selectedTable.subtotal)}</span>
+                        <span>{isComandaView ? `Consumo (${selectedSingleComanda.name})` : "Consumo da Mesa"}</span>
+                        <span className="font-semibold tabular-nums">R$ {formatMoney(displayConsumo)}</span>
                       </div>
                       {isServiceFeeEnabled && (
                         <div className="flex items-center justify-between pt-1 border-t border-gray-200">
@@ -3514,14 +3528,20 @@ export default function WaiterPage() {
                               selectedTable.includeServiceFee ? "text-gray-900" : "text-gray-400 line-through"
                             )}
                           >
-                            R$ {formatMoney(selectedTable.subtotal * (serviceFeeRate / 100))}
+                            R$ {formatMoney(displayFeeAmount)}
                           </span>
                         </div>
                       )}
-                      {selectedTable.priorPaidTotal > 0 && (
+                      {displayPriorPaid > 0 && (
                         <div className="flex justify-between text-emerald-700 font-semibold">
-                          <span>Já Pago (Parciais)</span>
-                          <span className="tabular-nums">- R$ {formatMoney(selectedTable.priorPaidTotal)}</span>
+                          <span>Já Pago {isComandaView ? `(${selectedSingleComanda.name})` : "(Parciais)"}</span>
+                          <span className="tabular-nums">- R$ {formatMoney(displayPriorPaid)}</span>
+                        </div>
+                      )}
+                      {!isComandaView && closeMode === "partial" && remainingBeforeCashback > 0 && (
+                        <div className="flex justify-between text-gray-500">
+                          <span>Restante total da mesa</span>
+                          <span className="font-semibold tabular-nums">R$ {formatMoney(remainingBeforeCashback)}</span>
                         </div>
                       )}
                       {discountNum > 0 && (
@@ -3538,7 +3558,7 @@ export default function WaiterPage() {
                       )}
                       <div className="flex justify-between text-base font-black text-gray-950 pt-1.5 border-t border-gray-200">
                         <span>Saldo a Receber</span>
-                        <span className="tabular-nums">R$ {formatMoney(remainingNow)}</span>
+                        <span className="tabular-nums">R$ {formatMoney(amountToPayNow)}</span>
                       </div>
                     </div>
 
@@ -3781,7 +3801,7 @@ export default function WaiterPage() {
                                 type="button"
                                 variant="outline"
                                 disabled={isGeneratingPix}
-                                onClick={() => handleGenerateWaiterPix(remainingNow)}
+                                onClick={() => handleGenerateWaiterPix(amountToPayNow)}
                                 className="w-full h-9 !rounded-[4px] bg-white border-emerald-300 text-[#047857] font-bold text-xs cursor-pointer"
                               >
                                 {isGeneratingPix ? (
