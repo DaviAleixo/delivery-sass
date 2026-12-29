@@ -1090,13 +1090,14 @@ export default function WaiterPage() {
       discountNum,
       partialComandaSelections
     );
-    const validAllocs = allocations.filter((a) => a.payAmt > 0.009);
-    const amt = openComandas.length > 0
+    const isComandaMode = closeMode === "comanda";
+    const validAllocs = isComandaMode ? allocations.filter((a) => a.payAmt > 0.009) : [];
+    const amt = isComandaMode && openComandas.length > 0
       ? totalGross
       : Number(String(partialAmountInput || "").replace(",", "."));
 
-    if (!Number.isFinite(amt) || amt <= 0 || (openComandas.length > 0 && validAllocs.length === 0)) {
-      toast.error("Selecione ao menos uma comanda e informe um valor válido.");
+    if (!Number.isFinite(amt) || amt <= 0 || (isComandaMode && openComandas.length > 0 && validAllocs.length === 0)) {
+      toast.error(isComandaMode ? "Selecione ao menos uma comanda e informe um valor válido." : "Informe um valor válido para o pagamento parcial.");
       return;
     }
     const maxPayable = Math.max(
@@ -2413,7 +2414,7 @@ export default function WaiterPage() {
                                 selectedTable.remainingBalance,
                                 Math.max(0, personTotalWithFee - person.paidAmount)
                               );
-                              setCloseMode("partial");
+                              setCloseMode("comanda");
                               setPartialPayerName(person.name);
                               setPartialPayScope("full_comanda");
                               setPartialAmountInput(personRemaining.toFixed(2).replace(".", ","));
@@ -3390,10 +3391,12 @@ export default function WaiterPage() {
               const remainingBeforeCashback = Math.max(0, totalWithDiscount - (selectedTable.priorPaidTotal || 0));
 
               const partialBreakdown = getPartialComandaBreakdown(selectedTable, discountNum, partialComandaSelections);
-              const partialAmountNum = partialBreakdown.openComandas.length > 0
-                ? partialBreakdown.totalGross
-                : Math.max(0, Number(String(partialAmountInput || "0").replace(",", ".")) || 0);
-              const cashbackBase = closeMode === "partial" ? partialAmountNum : remainingBeforeCashback;
+              const partialAmountNum =
+                closeMode === "comanda" && partialBreakdown.openComandas.length > 0
+                  ? partialBreakdown.totalGross
+                  : Math.max(0, Number(String(partialAmountInput || "0").replace(",", ".")) || 0);
+              const isPartialOrComanda = closeMode === "partial" || closeMode === "comanda";
+              const cashbackBase = isPartialOrComanda ? partialAmountNum : remainingBeforeCashback;
 
               const cbEnabled = Boolean(tenant?.cashback_enabled);
               const cbRate = Number(tenant?.cashback_rate || 0);
@@ -3430,7 +3433,7 @@ export default function WaiterPage() {
                   <form
                     onSubmit={(e) => {
                       e.preventDefault();
-                      if (closeMode === "partial") {
+                      if (closeMode === "partial" || closeMode === "comanda") {
                         handleRegisterPartialPayment();
                       } else {
                         handleCloseAndReleaseTable(e);
@@ -3525,7 +3528,7 @@ export default function WaiterPage() {
                         <p className="text-[11px] font-bold text-[#047857] flex items-center gap-1">
                           <Gift className="w-3.5 h-3.5 shrink-0" />
                           <span>
-                            {closeMode === "partial"
+                            {isPartialOrComanda
                               ? `Gera + R$ ${formatMoney(estimatedCbEarned)} de cashback nesta parcela`
                               : `Gera + R$ ${formatMoney(estimatedCbEarned)} de cashback nesta conta`}
                           </span>
@@ -3558,12 +3561,17 @@ export default function WaiterPage() {
                     {remainingNow > 0 && (
                       <>
                         {selectedTable.activeSession?.id && (
-                          <div className="grid grid-cols-2 p-0.5 rounded-[4px] bg-gray-100 border border-gray-200">
+                          <div
+                            className={cn(
+                              "grid p-0.5 rounded-[4px] bg-gray-100 border border-gray-200",
+                              partialBreakdown.openComandas.length > 0 ? "grid-cols-3" : "grid-cols-2"
+                            )}
+                          >
                             <button
                               type="button"
                               onClick={() => setCloseMode("full")}
                               className={cn(
-                                "h-8 rounded-[3px] text-xs font-bold cursor-pointer",
+                                "h-8 rounded-[3px] text-[11px] font-bold cursor-pointer",
                                 closeMode === "full"
                                   ? "bg-white text-gray-950 border border-gray-200"
                                   : "text-gray-500"
@@ -3571,68 +3579,109 @@ export default function WaiterPage() {
                             >
                               Quitar Tudo
                             </button>
+                            {partialBreakdown.openComandas.length > 0 && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setCloseMode("comanda");
+                                  const { openComandas } = partialBreakdown;
+                                  const hasAnySelected = openComandas.some((c) => partialComandaSelections[c.name]?.selected);
+                                  if (!hasAnySelected && openComandas.length > 0) {
+                                    const first = openComandas[0];
+                                    setPartialPayerName(first.name);
+                                    setPartialComandaSelections({
+                                      [first.name]: { selected: true, mode: "full", amount: first.rem },
+                                    });
+                                  }
+                                }}
+                                className={cn(
+                                  "h-8 rounded-[3px] text-[11px] font-bold cursor-pointer",
+                                  closeMode === "comanda"
+                                    ? "bg-white text-gray-950 border border-gray-200"
+                                    : "text-gray-500"
+                                )}
+                              >
+                                Por Comanda
+                              </button>
+                            )}
                             <button
                               type="button"
-                              onClick={() => {
-                                setCloseMode("partial");
-                                const { openComandas } = getPartialComandaBreakdown(
-                                  selectedTable,
-                                  discountNum,
-                                  partialComandaSelections
-                                );
-                                const hasAnySelected = openComandas.some((c) => partialComandaSelections[c.name]?.selected);
-                                if (!hasAnySelected && openComandas.length > 0) {
-                                  const first = openComandas[0];
-                                  setPartialPayerName(first.name);
-                                  setPartialComandaSelections({
-                                    [first.name]: { selected: true, mode: "full", amount: first.rem },
-                                  });
-                                }
-                              }}
+                              onClick={() => setCloseMode("partial")}
                               className={cn(
-                                "h-8 rounded-[3px] text-xs font-bold cursor-pointer",
+                                "h-8 rounded-[3px] text-[11px] font-bold cursor-pointer",
                                 closeMode === "partial"
                                   ? "bg-white text-gray-950 border border-gray-200"
                                   : "text-gray-500"
                               )}
                             >
-                              Pagamento Parcial
+                              Parcial
                             </button>
                           </div>
                         )}
 
-                        {closeMode === "partial" && (() => {
-                          const { openComandas } = partialBreakdown;
+                        {closeMode === "comanda" && partialBreakdown.openComandas.length > 0 && (
+                          <div className="space-y-2.5 bg-gray-50/80 border border-gray-200 rounded-[4px] p-3">
+                            <TablePartialComandasSelector
+                              openComandas={partialBreakdown.openComandas}
+                              selections={partialComandaSelections}
+                              onChangeSelections={setPartialComandaSelections}
+                              appliedCashbackDiscount={appliedCbDiscount}
+                              compact
+                              formatMoney={formatMoney}
+                            />
+                          </div>
+                        )}
 
-                          return (
-                            <div className="space-y-2.5 bg-gray-50/80 border border-gray-200 rounded-[4px] p-3">
-                              {openComandas.length > 0 ? (
-                                <TablePartialComandasSelector
-                                  openComandas={openComandas}
-                                  selections={partialComandaSelections}
-                                  onChangeSelections={setPartialComandaSelections}
-                                  appliedCashbackDiscount={appliedCbDiscount}
-                                  compact
-                                  formatMoney={formatMoney}
-                                />
-                              ) : (
-                                <div>
-                                  <label className="text-xs font-bold text-gray-700 block mb-1">
-                                    Valor do Pagamento Parcial
-                                  </label>
-                                  <CurrencyInput
-                                    value={partialAmountNum}
-                                    onValueChange={(num) =>
-                                      setPartialAmountInput(num > 0 ? num.toFixed(2).replace(".", ",") : "")
-                                    }
-                                    placeholder="R$ 0,00"
-                                    className="h-10 !rounded-[4px] text-sm font-bold bg-white"
-                                  />
-                                </div>
+                        {closeMode === "partial" && (
+                          <div className="space-y-2.5 bg-gray-50/80 border border-gray-200 rounded-[4px] p-3">
+                            <div>
+                              <label className="text-xs font-bold text-gray-700 block mb-1">
+                                Valor do Pagamento Parcial
+                              </label>
+                              <CurrencyInput
+                                value={partialAmountNum}
+                                onValueChange={(num) =>
+                                  setPartialAmountInput(num > 0 ? num.toFixed(2).replace(".", ",") : "")
+                                }
+                                placeholder="R$ 0,00"
+                                className="h-10 !rounded-[4px] text-sm font-bold bg-white"
+                              />
+                              {partialAmountNum > 0 && (
+                                <p className="text-[11px] font-semibold text-gray-600 mt-1">
+                                  Restará R$ {formatMoney(Math.max(0, remainingBeforeCashback - partialAmountNum))} na mesa
+                                </p>
                               )}
                             </div>
-                          );
-                        })()}
+
+                            {partialBreakdown.openComandas.length > 1 && (
+                              <div className="space-y-1">
+                                <p className="text-[10px] font-bold uppercase tracking-wider text-gray-500">
+                                  Vincular à comanda (opcional):
+                                </p>
+                                <div className="flex flex-wrap gap-1.5">
+                                  {partialBreakdown.openComandas.map((p) => {
+                                    const active = partialPayerName.toLowerCase() === p.name.toLowerCase();
+                                    return (
+                                      <button
+                                        key={p.name}
+                                        type="button"
+                                        onClick={() => setPartialPayerName(active ? "" : p.name)}
+                                        className={cn(
+                                          "px-2 py-1 rounded-[4px] text-[11px] font-bold border cursor-pointer",
+                                          active
+                                            ? "bg-[#047857] text-white border-[#047857]"
+                                            : "bg-white text-gray-700 border-gray-300 hover:bg-gray-100"
+                                        )}
+                                      >
+                                        {p.name} (R$ {formatMoney(p.rem)})
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                              </div>
+                            )}
+                          </div>
+                        )}
 
                         <div>
                           <label className="text-xs font-bold text-gray-700 block mb-1.5">
@@ -3788,11 +3837,13 @@ export default function WaiterPage() {
                       </Button>
                       <Button
                         type="submit"
-                        disabled={isClosingTable || (closeMode === "partial" && partialAmountNum <= 0)}
+                        disabled={isClosingTable || (isPartialOrComanda && partialAmountNum <= 0)}
                         className="h-10 !rounded-[4px] bg-[#047857] hover:bg-[#036348] text-white font-bold cursor-pointer"
                       >
                         {isClosingTable
                           ? "Processando..."
+                          : closeMode === "comanda"
+                          ? "Quitar Comanda"
                           : closeMode === "partial"
                           ? "Registrar Parcial"
                           : "Confirmar e Liberar"}
