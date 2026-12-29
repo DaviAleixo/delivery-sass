@@ -471,6 +471,30 @@ export default function WaiterPage() {
           { event: "*", schema: "public", table: "table_comandas", filter: `tenant_id=eq.${activeTenantId}` },
           () => loadLiveTablesAndOrders()
         )
+        .on(
+          "postgres_changes",
+          { event: "*", schema: "public", table: "production_sectors", filter: `tenant_id=eq.${activeTenantId}` },
+          () => {
+            invalidateCache("production_sectors");
+            loadAllData(true);
+          }
+        )
+        .on(
+          "postgres_changes",
+          { event: "*", schema: "public", table: "categories", filter: `tenant_id=eq.${activeTenantId}` },
+          () => {
+            invalidateCache("categories");
+            loadAllData(true);
+          }
+        )
+        .on(
+          "postgres_changes",
+          { event: "*", schema: "public", table: "products", filter: `tenant_id=eq.${activeTenantId}` },
+          () => {
+            invalidateCache("products");
+            loadAllData(true);
+          }
+        )
         .subscribe((status) => {
           setRealtimeConnected(status === "SUBSCRIBED");
         });
@@ -486,7 +510,7 @@ export default function WaiterPage() {
         supabase.removeChannel(channel);
       }
     };
-  }, [activeTenantId, loadLiveTablesAndOrders]);
+  }, [activeTenantId, loadLiveTablesAndOrders, loadAllData]);
 
   const isServiceFeeEnabled = settings?.table_service_fee_enabled === true;
   const serviceFeeRate = Number(settings?.table_service_fee_rate ?? 10);
