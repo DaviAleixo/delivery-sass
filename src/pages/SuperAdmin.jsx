@@ -44,7 +44,6 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/components/ui/use-toast";
 import { createAsaasCustomerAndSubscription } from "@/services/asaasService";
-import IssuesCenter from "@/components/superadmin/IssuesCenter";
 import TenantBackupSection from "@/components/superadmin/TenantBackupSection";
 import { listAvailableTemplates } from "@/custom-menus/registry";
 import { TERMS_VERSION } from "@/components/legal/LegalPageShell";
@@ -61,9 +60,6 @@ import { invalidateCache, clearAllTenantCaches } from "@/entities/storage";
 export default function SuperAdminPage() {
   const navigate = useNavigate();
   const { toast } = useToast();
-
-  const [activeTab, setActiveTab] = useState("tenants"); // 'tenants' | 'issues'
-  const [urgentIssuesCount, setUrgentIssuesCount] = useState(0);
 
   const availableTemplates = listAvailableTemplates();
 
@@ -347,16 +343,10 @@ export default function SuperAdminPage() {
 
       if (isMounted) {
         loadTenants();
-        loadUrgentCount();
       }
     };
 
     checkSuperAdminAuth();
-
-    const handleIssueReported = () => {
-      if (isMounted) loadUrgentCount();
-    };
-    window.addEventListener("system_issue_reported", handleIssueReported);
 
     // Listener reativo do Supabase para encerrar a sessão imediatamente em caso de logout
     const { data: authListener } = isSupabaseConfigured() && supabase
@@ -369,30 +359,13 @@ export default function SuperAdminPage() {
 
     return () => {
       isMounted = false;
-      window.removeEventListener("system_issue_reported", handleIssueReported);
       authListener?.subscription?.unsubscribe();
     };
   }, [navigate]);
 
-  const loadUrgentCount = async () => {
-    if (isSupabaseConfigured() && supabase) {
-      try {
-        const { count, error } = await supabase
-          .from("system_issues")
-          .select("*", { count: "exact", head: true })
-          .eq("severity", "urgent")
-          .neq("status", "resolved");
-        if (!error && count !== null) {
-          setUrgentIssuesCount(count);
-        }
-      } catch {}
-    }
-  };
-
   // 2. Carrega lista de tenants do Supabase
   const loadTenants = async () => {
     setIsLoading(true);
-    loadUrgentCount();
     try {
       if (isSupabaseConfigured() && supabase) {
         const { data, error } = await supabase.rpc("get_master_tenants");
@@ -966,48 +939,7 @@ export default function SuperAdminPage() {
         </div>
       </div>
 
-      {/* Navegação entre Módulos: Lojas vs Central de Pendências */}
-      <div className="max-w-7xl mx-auto flex flex-wrap items-center gap-2 mt-6 mb-2 border-b border-stone-200/80 pb-3">
-        <button
-          onClick={() => setActiveTab("tenants")}
-          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-bold transition-all cursor-pointer ${
-            activeTab === "tenants"
-              ? "bg-white text-stone-900 border border-stone-200 shadow-xs"
-              : "text-stone-500 hover:text-stone-900 hover:bg-stone-200/60"
-          }`}
-        >
-          <Store className="h-4 w-4 text-[#047857]" />
-          Restaurantes & Clientes
-          <Badge variant="outline" className="text-xs bg-stone-100 border-stone-200 text-stone-700 font-bold ml-1">
-            {tenants.length}
-          </Badge>
-        </button>
-
-        <button
-          onClick={() => setActiveTab("issues")}
-          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-bold transition-all cursor-pointer relative ${
-            activeTab === "issues"
-              ? "bg-white text-stone-900 border border-stone-200 shadow-xs"
-              : "text-stone-500 hover:text-stone-900 hover:bg-stone-200/60"
-          }`}
-        >
-          <ShieldAlert className={`h-4 w-4 ${urgentIssuesCount > 0 ? "text-rose-600" : "text-emerald-600"}`} />
-          Central de Pendências & Sentry
-          {urgentIssuesCount > 0 ? (
-            <Badge className="bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-bold px-2 py-0.5 rounded-full ml-1">
-              {urgentIssuesCount} {urgentIssuesCount === 1 ? "urgente" : "urgentes"}
-            </Badge>
-          ) : (
-            <Badge variant="outline" className="text-[11px] bg-emerald-50 border-emerald-200 text-emerald-700 font-semibold ml-1">
-              ✓ Tudo OK
-            </Badge>
-          )}
-        </button>
-      </div>
-
-      {activeTab === "tenants" ? (
-        <>
-          {/* Grid de Métricas do Negócio */}
+      {/* Grid de Métricas do Negócio */}
           <div className="max-w-7xl mx-auto grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 my-7">
         <Card className="bg-white border-stone-200/90 shadow-xs rounded-2xl">
           <CardHeader className="flex flex-row items-center justify-between pb-2">
@@ -1735,12 +1667,6 @@ export default function SuperAdminPage() {
           </div>
         )}
       </div>
-      </>
-    ) : (
-      <div className="max-w-7xl mx-auto my-6">
-        <IssuesCenter tenants={tenants} />
-      </div>
-    )}
 
       {/* Modal de Criação de Nova Empresa */}
       {isCreateModalOpen && (

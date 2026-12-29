@@ -25,6 +25,10 @@ import { useFifoPrintQueue } from "@/hooks/useFifoPrintQueue";
 import ProductDetailModal from "@/components/menu/ProductDetailModal";
 import PizzaBuilderModal from "@/components/menu/PizzaBuilderModal";
 import TableCustomerLinkField from "@/components/tables/TableCustomerLinkField";
+import TablePartialComandasSelector, {
+  computePartialComandaBreakdown,
+  resolveUniqueComandaName,
+} from "@/components/tables/TablePartialComandasSelector";
 import {
   buildCategoryVariationComplementGroup,
   findMatchingCategory,
@@ -35,6 +39,7 @@ import { createTablePixPayment, checkTablePixStatus } from "@/services/mercadoPa
 import { QRCodeSVG } from "qrcode.react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { CurrencyInput } from "@/components/ui/CurrencyInput";
 import { Badge } from "@/components/ui/badge";
 import {
   Dialog,
@@ -71,6 +76,7 @@ import {
   Store,
   BarChart3,
   Check,
+  Gift,
 } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
@@ -252,14 +258,21 @@ export default function WaiterPage() {
   const [isTransferring, setIsTransferring] = useState(false);
   const [isPreBillOpen, setIsPreBillOpen] = useState(false);
   const [isCloseTableOpen, setIsCloseTableOpen] = useState(false);
-  const [closeMode, setCloseMode] = useState("full"); // "full" | "partial"
+  const [closeMode, setCloseMode] = useState("comanda"); // "comanda" | "partial"
   const [showDiscountInput, setShowDiscountInput] = useState(false);
   const [closePaymentMethod, setClosePaymentMethod] = useState("pix");
   const [closeDiscount, setCloseDiscount] = useState("");
   const [closeCashGiven, setCloseCashGiven] = useState("");
   const [partialAmountInput, setPartialAmountInput] = useState("");
   const [partialPayerName, setPartialPayerName] = useState("");
+  const [lockedComandaName, setLockedComandaName] = useState(null);
+  const [partialPayScope, setPartialPayScope] = useState("full_comanda"); // "full_comanda" | "custom"
+  const [partialComandaSelections, setPartialComandaSelections] = useState({});
   const [isClosingTable, setIsClosingTable] = useState(false);
+  const [closeCustomerPhone, setCloseCustomerPhone] = useState("");
+  const [closeCustomerName, setCloseCustomerName] = useState("");
+  const [closeCustomerData, setCloseCustomerData] = useState(null);
+  const [useCashbackOnClose, setUseCashbackOnClose] = useState(false);
   const [splitPeople, setSplitPeople] = useState(1);
 
   // PIX dinâmico no fechamento
@@ -516,9 +529,7 @@ export default function WaiterPage() {
 
   const isServiceFeeEnabled = settings?.table_service_fee_enabled === true;
   const serviceFeeRate = Number(settings?.table_service_fee_rate ?? 10);
-  const defaultFeeIncluded =
-    settings?.table_service_fee_default_included === true ||
-    settings?.payment_methods?.table_service_fee_default_included === true;
+  const defaultFeeIncluded = isServiceFeeEnabled;
 
   const hasMercadoPago = useMemo(() => {
     const pm =
@@ -710,7 +721,10 @@ export default function WaiterPage() {
         const hasWaiterCall = Boolean(waiterCalledAt);
 
         const priorPayments = getSessionPaymentsList(activeSession);
-        const priorPaidTotal = priorPayments.reduce((s, p) => s + (Number(p.amount) || 0), 0);
+        const priorPaidTotal = priorPayments.reduce(
+          (s, p) => s + (Number(p.amount) || 0) + (Number(p.cashback_discount) || 0),
+          0
+        );
         const remainingBalance = Math.max(0, totalWithFee - priorPaidTotal);
 
         const chronologicalOrders = [...tableOrders].sort(
@@ -783,15 +797,17 @@ export default function WaiterPage() {
         priorPayments.forEach((p) => {
           const pName = (p.customer_name || "").trim().toLowerCase();
           if (pName && ordersByCustomerMap[pName]) {
-            ordersByCustomerMap[pName].paidAmount += Number(p.amount) || 0;
+            ordersByCustomerMap[pName].paidAmount += (Number(p.amount) || 0) + (Number(p.cashback_discount) || 0);
             ordersByCustomerMap[pName].lastPaymentMethod =
               p.method_label || getWaiterPaymentLabel(p.method);
           }
         });
         const ordersByCustomer = Object.values(ordersByCustomerMap).map((person) => {
-          const remainingAmount = Math.max(0, person.totalAmount - person.paidAmount);
-          const isPaid = person.totalAmount > 0 && remainingAmount <= 0.01;
-          return { ...person, remainingAmount, isPaid };
+          const pFee = includeServiceFee ? person.totalAmount * (serviceFeeRate / 100) : 0;
+          const pTotalWithFee = person.totalAmount + pFee;
+          const remainingAmount = Math.max(0, pTotalWithFee - person.paidAmount);
+          const isPaid = pTotalWithFee > 0 && remainingAmount <= 0.01;
+          return { ...person, serviceFee: pFee, totalWithFee: pTotalWithFee, remainingAmount, isPaid };
         });
 
         return {
@@ -825,6 +841,38 @@ export default function WaiterPage() {
     () => enrichedTables.find((t) => t.id === selectedTableId) || null,
     [enrichedTables, selectedTableId]
   );
+
+  useEffect(() => {
+    if (isCloseTableOpen && selectedTable) {
+      setCloseCustomerPhone(selectedTable.activeSession?.customer_phone || "");
+      setCloseCustomerName(selectedTable.activeSession?.customer_name || "");
+      setCloseCustomerData(null);
+      setUseCashbackOnClose(false);
+      const feeMult = selectedTable.includeServiceFee ? serviceFeeRate / 100 : 0;
+      const openComandas = (selectedTable.ordersByCustomer || [])
+        .map((p) => ({
+          ...p,
+          rem: Math.min(
+            selectedTable.remainingBalance,
+            Math.max(0, p.totalAmount * (1 + feeMult) - (p.paidAmount || 0))
+          ),
+        }))
+        .filter((p) => p.rem > 0.01);
+      if (openComandas.length > 0) {
+        const targetComanda =
+          openComandas.find((c) => c.name.toLowerCase() === (partialPayerName || "").toLowerCase()) ||
+          openComandas[0];
+        setPartialPayerName(targetComanda.name);
+        setPartialComandaSelections((prev) => {
+          const hasSel = openComandas.some((c) => prev?.[c.name]?.selected);
+          return hasSel
+            ? prev
+            : { [targetComanda.name]: { selected: true, mode: "full", amount: targetComanda.rem } };
+        });
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isCloseTableOpen, selectedTable?.id]);
 
   const filteredTables = useMemo(() => {
     return enrichedTables.filter((t) => {
@@ -963,8 +1011,13 @@ export default function WaiterPage() {
   const handleAddComanda = async (e) => {
     e?.preventDefault();
     if (!selectedTable) return;
+    const existingNames = [
+      ...(selectedTable.comandasList || []),
+      ...(selectedTable.ordersByCustomer || []).map((p) => p.name),
+    ];
     const nextIdx = (selectedTable.comandasList?.length || 0) + 1;
-    const finalName = newComandaName.trim() || `Comanda ${String(nextIdx).padStart(2, "0")}`;
+    const rawName = newComandaName.trim() || `Comanda ${String(nextIdx).padStart(2, "0")}`;
+    const finalName = resolveUniqueComandaName(rawName, existingNames);
     try {
       const sess = selectedTable.activeSession;
       if (sess?.id && !String(sess.id).startsWith("virtual_")) {
@@ -1014,7 +1067,12 @@ export default function WaiterPage() {
           : {}),
         service_fee_included: nextVal,
       };
+      setSessions((prev) =>
+        prev.map((s) => (s.id === sess.id ? { ...s, payment_details: updatedDetails } : s))
+      );
       await TableSession.update(sess.id, { payment_details: updatedDetails });
+      invalidateCache("table_sessions");
+      window.dispatchEvent(new CustomEvent("db_event_table_sessions", { detail: { type: "update" } }));
       toast.success(
         nextVal ? `Taxa de serviço (${serviceFeeRate}%) incluída.` : "Taxa de serviço dispensada."
       );
@@ -1040,43 +1098,172 @@ export default function WaiterPage() {
     }
   };
 
+  const getPartialComandaBreakdown = (tableObj, discountVal, selections) => {
+    if (!tableObj) return { openComandas: [], allocations: [], totalGross: 0 };
+    const feeMult = tableObj.includeServiceFee ? serviceFeeRate / 100 : 0;
+    const maxRem = Math.max(0, (tableObj.totalWithFee || 0) - discountVal - (tableObj.priorPaidTotal || 0));
+    const openComandas = (tableObj.ordersByCustomer || [])
+      .map((p) => ({
+        ...p,
+        rem: Math.min(maxRem, Math.max(0, p.totalAmount * (1 + feeMult) - (p.paidAmount || 0))),
+      }))
+      .filter((p) => p.rem > 0.01);
+
+    const { allocations, totalGross } = computePartialComandaBreakdown(openComandas, selections);
+    return { openComandas, allocations, totalGross };
+  };
+
   const handleRegisterPartialPayment = async () => {
     if (!selectedTable?.activeSession?.id) return;
-    const amt = Number(String(partialAmountInput || "").replace(",", "."));
-    if (!Number.isFinite(amt) || amt <= 0) {
-      toast.error("Informe um valor válido para o pagamento parcial.");
+    const discountNum = Math.max(0, Number(String(closeDiscount || "0").replace(",", ".")) || 0);
+    const { openComandas, allocations, totalGross } = getPartialComandaBreakdown(
+      selectedTable,
+      discountNum,
+      partialComandaSelections
+    );
+    const isComandaMode = closeMode === "comanda";
+    const isPartialMode = closeMode === "partial";
+    let validAllocs = [];
+    let amt = 0;
+
+    if (isComandaMode && openComandas.length > 0) {
+      const targetComanda =
+        openComandas.find((c) => c.name.toLowerCase() === (partialPayerName || "").toLowerCase()) ||
+        openComandas[0];
+      if (targetComanda && targetComanda.rem > 0.009) {
+        validAllocs = [{ id: null, name: targetComanda.name, rem: targetComanda.rem, payAmt: targetComanda.rem, mode: "full" }];
+        amt = targetComanda.rem;
+      }
+    } else if (isPartialMode && openComandas.length > 0) {
+      validAllocs = allocations.filter((a) => a.payAmt > 0.009);
+      amt = totalGross;
+    } else {
+      amt = Number(String(partialAmountInput || "").replace(",", "."));
+    }
+
+    if (!Number.isFinite(amt) || amt <= 0 || ((isComandaMode || isPartialMode) && openComandas.length > 0 && validAllocs.length === 0)) {
+      toast.error("Selecione ao menos uma comanda e informe um valor válido.");
       return;
     }
     const maxPayable = Math.max(
       0,
-      selectedTable.remainingBalance - (Number(String(closeDiscount || "0").replace(",", ".")) || 0)
+      selectedTable.remainingBalance - discountNum
     );
     if (amt > maxPayable + 0.01) {
       toast.warning(`Valor excede o saldo restante (R$ ${formatMoney(maxPayable)}).`);
       return;
     }
 
+    // Se este pagamento quita 100% do saldo restante da mesa, já fecha e libera a mesa atomicamente
+    if (amt >= maxPayable - 0.01) {
+      await handleCloseAndReleaseTable();
+      return;
+    }
+
     setIsClosingTable(true);
     try {
       const targetSession = selectedTable.activeSession;
+      const paymentId = `pay_${Date.now()}_waiter`;
+      const cleanPartialPhone = String(closeCustomerPhone || "").replace(/\D/g, "");
+      const payerNameResolved =
+        (validAllocs.length === 1 ? validAllocs[0].name : validAllocs.map((a) => a.name).join(" + ")) ||
+        partialPayerName ||
+        selectedComandaName ||
+        closeCustomerName.trim() ||
+        targetSession.customer_name ||
+        "Cliente Mesa";
+
+      const cbEnabled = Boolean(tenant?.cashback_enabled);
+      const cbMaxPctRaw = Number(tenant?.cashback_max_discount_percentage ?? 50);
+      const effectiveCbMaxPct = cbMaxPctRaw <= 0 || cbMaxPctRaw >= 100 ? 100 : cbMaxPctRaw;
+      const availCb = Number(closeCustomerData?.cashback_balance || 0);
+      const maxPartialCb = cbEnabled && availCb > 0 && amt > 0
+        ? Math.min(availCb, Math.round(amt * (effectiveCbMaxPct / 100) * 100) / 100)
+        : 0;
+      const requestedPartialCb = useCashbackOnClose ? maxPartialCb : 0;
+
+      let appliedPartialCb = 0;
+      let earnedPartialCb = 0;
+      let netPartialPaid = amt;
+
+      if (cbEnabled && cleanPartialPhone.length >= 10 && isSupabaseConfigured() && supabase) {
+        const { data: cbRes, error: cbErr } = await supabase.rpc("process_table_partial_cashback", {
+          p_tenant_id: activeTenantId,
+          p_session_id: targetSession.id,
+          p_table_number: String(selectedTable.table_number || ""),
+          p_payment_id: paymentId,
+          p_customer_phone: cleanPartialPhone,
+          p_customer_name: payerNameResolved,
+          p_gross_amount: amt,
+          p_use_cashback: Boolean(useCashbackOnClose && requestedPartialCb > 0),
+          p_cashback_amount: requestedPartialCb,
+        });
+        if (!cbErr && cbRes?.success) {
+          appliedPartialCb = Number(cbRes.cashback_discount || 0);
+          earnedPartialCb = Number(cbRes.cashback_earned || 0);
+          netPartialPaid = Number(cbRes.net_paid ?? Math.max(0, amt - appliedPartialCb));
+        }
+      }
+
       const cashGivenNum = closePaymentMethod === "dinheiro" && closeCashGiven
         ? Number(String(closeCashGiven).replace(",", "."))
         : null;
-      const changeVal = cashGivenNum && cashGivenNum > amt ? cashGivenNum - amt : 0;
+      const changeVal = cashGivenNum && cashGivenNum > netPartialPaid ? cashGivenNum - netPartialPaid : 0;
 
-      const newPayRecord = {
-        id: `pay_${Date.now()}_waiter`,
-        amount: amt,
-        method: closePaymentMethod,
-        method_label: getWaiterPaymentLabel(closePaymentMethod),
-        customer_name: partialPayerName || selectedComandaName || targetSession.customer_name || null,
-        notes: `Lançado por Garçom: ${waiterName}`,
-        cash_given: cashGivenNum,
-        change_amount: changeVal,
-        created_at: new Date().toISOString(),
-      };
+      const newRecords = [];
+      if (validAllocs.length > 0) {
+        let remCbDiscount = appliedPartialCb;
+        let remCbEarned = earnedPartialCb;
+        let remNet = netPartialPaid;
+        validAllocs.forEach((alloc, idx) => {
+          const isLast = idx === validAllocs.length - 1;
+          const ratio = amt > 0 ? alloc.payAmt / amt : 0;
+          const allocCbDiscount = isLast
+            ? Math.round(remCbDiscount * 100) / 100
+            : Math.round(appliedPartialCb * ratio * 100) / 100;
+          const allocCbEarned = isLast
+            ? Math.round(remCbEarned * 100) / 100
+            : Math.round(earnedPartialCb * ratio * 100) / 100;
+          const allocNet = isLast
+            ? Math.max(0, Math.round(remNet * 100) / 100)
+            : Math.max(0, Math.round((alloc.payAmt - allocCbDiscount) * 100) / 100);
+          remCbDiscount -= allocCbDiscount;
+          remCbEarned -= allocCbEarned;
+          remNet -= allocNet;
 
-      const updatedPayments = [...(selectedTable.priorPayments || []), newPayRecord];
+          newRecords.push({
+            id: validAllocs.length === 1 ? paymentId : `${paymentId}_${idx + 1}`,
+            amount: allocNet,
+            cashback_discount: allocCbDiscount,
+            cashback_earned: allocCbEarned,
+            customer_phone: cleanPartialPhone.length >= 10 ? cleanPartialPhone : null,
+            method: closePaymentMethod,
+            method_label: getWaiterPaymentLabel(closePaymentMethod),
+            customer_name: alloc.name,
+            notes: `Lançado por Garçom: ${waiterName}`,
+            cash_given: isLast ? cashGivenNum : null,
+            change_amount: isLast ? changeVal : 0,
+            created_at: new Date().toISOString(),
+          });
+        });
+      } else {
+        newRecords.push({
+          id: paymentId,
+          amount: netPartialPaid,
+          cashback_discount: appliedPartialCb,
+          cashback_earned: earnedPartialCb,
+          customer_phone: cleanPartialPhone.length >= 10 ? cleanPartialPhone : null,
+          method: closePaymentMethod,
+          method_label: getWaiterPaymentLabel(closePaymentMethod),
+          customer_name: partialPayerName || selectedComandaName || closeCustomerName.trim() || targetSession.customer_name || null,
+          notes: `Lançado por Garçom: ${waiterName}`,
+          cash_given: cashGivenNum,
+          change_amount: changeVal,
+          created_at: new Date().toISOString(),
+        });
+      }
+
+      const updatedPayments = [...(selectedTable.priorPayments || []), ...newRecords];
       const updatedDetails = {
         ...(typeof targetSession.payment_details === "object" && !Array.isArray(targetSession.payment_details)
           ? targetSession.payment_details
@@ -1088,6 +1275,12 @@ export default function WaiterPage() {
       invalidateCache("table_sessions");
       window.dispatchEvent(new CustomEvent("db_event_table_sessions", { detail: { type: "update" } }));
       setPartialAmountInput("");
+      setPartialComandaSelections({});
+      setUseCashbackOnClose(false);
+      setCloseCustomerData(null);
+      if (earnedPartialCb > 0) {
+        toast.info(`🎁 +R$ ${formatMoney(earnedPartialCb)} de cashback creditado na parcela!`);
+      }
       setPartialPayerName("");
       setCloseCashGiven("");
       toast.success(`Pagamento parcial de R$ ${formatMoney(amt)} registrado!`);
@@ -1110,11 +1303,25 @@ export default function WaiterPage() {
       const isRealSession = Boolean(targetSessionId && !String(targetSessionId).startsWith("virtual_"));
       const discountVal = Math.max(0, Number(String(closeDiscount || "0").replace(",", ".")) || 0);
       const serviceFeeVal = selectedTable.includeServiceFee ? selectedTable.serviceFeeAmount : 0;
-      const totalAmount = Math.max(0, selectedTable.subtotal + serviceFeeVal - discountVal);
+      const baseTotal = Math.max(0, selectedTable.subtotal + serviceFeeVal - discountVal);
 
       const priorPayments = selectedTable.priorPayments || [];
-      const priorPaidTotal = priorPayments.reduce((s, p) => s + (Number(p.amount) || 0), 0);
-      const remainingToSettle = Math.max(0, totalAmount - priorPaidTotal);
+      const priorPaidTotal = priorPayments.reduce(
+        (s, p) => s + (Number(p.amount) || 0) + (Number(p.cashback_discount) || 0),
+        0
+      );
+      const remainingBeforeCashback = Math.max(0, baseTotal - priorPaidTotal);
+
+      const cbEnabled = Boolean(tenant?.cashback_enabled);
+      const cbMaxPctRaw = Number(tenant?.cashback_max_discount_percentage ?? 50);
+      const effectiveCbMaxPct = cbMaxPctRaw <= 0 || cbMaxPctRaw >= 100 ? 100 : cbMaxPctRaw;
+      const availCb = Number(closeCustomerData?.cashback_balance || 0);
+      const maxCb = cbEnabled && availCb > 0 && remainingBeforeCashback > 0
+        ? Math.min(availCb, Math.round(remainingBeforeCashback * (effectiveCbMaxPct / 100) * 100) / 100)
+        : 0;
+      const appliedCashback = useCashbackOnClose ? maxCb : 0;
+      const totalAmount = Math.max(0, baseTotal - appliedCashback);
+      const remainingToSettle = Math.max(0, remainingBeforeCashback - appliedCashback);
 
       const allFinalPayments = [...priorPayments];
       if (remainingToSettle > 0) {
@@ -1160,8 +1367,10 @@ export default function WaiterPage() {
         payments: allFinalPayments,
       };
 
+      let closeResultData = null;
       if (isSupabaseConfigured() && supabase) {
         if (isRealSession) {
+          const cleanClosePhone = String(closeCustomerPhone || "").replace(/\D/g, "");
           const { data: closeRes, error: closeErr, offlineQueued } = await runRpcWithOfflineQueue(
             "close_table_session",
             {
@@ -1171,9 +1380,15 @@ export default function WaiterPage() {
               p_payment_details: finalPaymentDetails,
               p_service_fee: serviceFeeVal,
               p_discount: discountVal,
+              p_customer_phone: cleanClosePhone.length >= 10 ? cleanClosePhone : null,
+              p_customer_name: closeCustomerName.trim() || targetSession?.customer_name || null,
+              p_use_cashback: Boolean(useCashbackOnClose && appliedCashback > 0),
+              p_cashback_amount: appliedCashback,
+              p_cashback_base_amount: remainingBeforeCashback,
             },
             { tenant_id: activeTenantId }
           );
+          closeResultData = closeRes;
 
           if (offlineQueued) {
             await RestaurantTable.update(selectedTable.id, { status: "available", current_session_id: null }).catch(() => {});
@@ -1226,11 +1441,18 @@ export default function WaiterPage() {
       window.dispatchEvent(new CustomEvent("db_event_orders", { detail: { type: "update" } }));
 
       toast.success(`Mesa ${selectedTable.table_number} fechada e liberada!`);
+      if (Number(closeResultData?.cashback_earned || 0) > 0) {
+        toast.info(`🎁 +R$ ${formatMoney(closeResultData.cashback_earned)} de cashback creditado ao cliente!`);
+      }
       setIsCloseTableOpen(false);
       setIsPreBillOpen(false);
       setCloseDiscount("");
       setCloseCashGiven("");
       setPartialAmountInput("");
+      setCloseCustomerPhone("");
+      setCloseCustomerName("");
+      setCloseCustomerData(null);
+      setUseCashbackOnClose(false);
       setSelectedTableId(null);
       setViewMode("tables");
       await loadAllData(true);
@@ -1987,7 +2209,7 @@ export default function WaiterPage() {
                             </div>
                             <div className="flex items-center justify-between gap-1 mt-0.5">
                               <span className="text-sm font-black text-gray-950 tabular-nums">
-                                R$ {formatMoney(tbl.totalWithFee)}
+                                R$ {formatMoney(tbl.priorPaidTotal > 0 ? tbl.remainingBalance : tbl.totalWithFee)}
                               </span>
                               {tbl.hasWaiterCall ? (
                                 <span className="text-[10px] font-bold px-1 py-0.5 rounded-[3px] bg-rose-600 text-white animate-pulse">
@@ -2033,7 +2255,9 @@ export default function WaiterPage() {
               <div className="flex items-center justify-between gap-2">
                 <div>
                   <div className="flex items-center gap-2">
-                    <span className="text-xs font-bold text-gray-500 uppercase">Total da Mesa</span>
+                    <span className="text-xs font-bold text-gray-500 uppercase">
+                      {selectedTable.priorPaidTotal > 0 ? "Restante da Mesa" : "Total da Mesa"}
+                    </span>
                     {selectedTable.isBillRequested && (
                       <span className="bg-purple-100 text-purple-800 text-[10px] font-bold px-1.5 py-0.5 rounded-[3px]">
                         Conta Solicitada
@@ -2041,13 +2265,19 @@ export default function WaiterPage() {
                     )}
                   </div>
                   <p className="text-2xl font-black text-gray-950 tabular-nums leading-tight">
-                    R$ {formatMoney(selectedTable.totalWithFee)}
+                    R$ {formatMoney(selectedTable.priorPaidTotal > 0 ? selectedTable.remainingBalance : selectedTable.totalWithFee)}
                   </p>
-                  {selectedTable.includeServiceFee && (
-                    <p className="text-[11px] text-gray-500">
-                      Subtotal R$ {formatMoney(selectedTable.subtotal)} + {serviceFeeRate}% (R${" "}
-                      {formatMoney(selectedTable.serviceFeeAmount)})
+                  {selectedTable.priorPaidTotal > 0 ? (
+                    <p className="text-[11px] text-emerald-700 font-semibold">
+                      Total R$ {formatMoney(selectedTable.totalWithFee)} • Já pago R$ {formatMoney(selectedTable.priorPaidTotal)}
                     </p>
+                  ) : (
+                    selectedTable.includeServiceFee && (
+                      <p className="text-[11px] text-gray-500">
+                        Subtotal R$ {formatMoney(selectedTable.subtotal)} + {serviceFeeRate}% (R${" "}
+                        {formatMoney(selectedTable.serviceFeeAmount)})
+                      </p>
+                    )
                   )}
                 </div>
 
@@ -2088,74 +2318,24 @@ export default function WaiterPage() {
                 </div>
               )}
 
-              {isServiceFeeEnabled && (
-                <div className="flex items-center justify-between px-2.5 py-2 rounded-[4px] bg-white border border-gray-200">
-                  <div className="flex items-center gap-2 text-xs font-bold text-gray-700">
-                    <Percent className="w-3.5 h-3.5 text-[#047857]" />
-                    <span>Taxa {serviceFeeRate}% do Garçom</span>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={handleToggleServiceFee}
-                    className={cn(
-                      "px-2.5 py-1 rounded-[3px] text-[11px] font-bold cursor-pointer",
-                      selectedTable.includeServiceFee
-                        ? "bg-[#047857] text-white"
-                        : "bg-gray-100 border border-gray-300 text-gray-600"
-                    )}
-                  >
-                    {selectedTable.includeServiceFee ? "Ativo" : "Dispensado"}
-                  </button>
-                </div>
-              )}
             </div>
 
-            {/* Comandas na Mesa */}
-            <div className="p-3.5 border-b border-gray-200 space-y-2 bg-white">
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-extrabold uppercase tracking-wider text-gray-500 flex items-center gap-1">
-                  <Users className="w-3.5 h-3.5" />
-                  Comandas ({selectedTable.comandasList.length})
-                </span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setNewComandaName("");
-                    setIsAddComandaOpen(true);
-                  }}
-                  className="text-xs font-bold text-[#047857] flex items-center gap-1 cursor-pointer"
-                >
-                  <Plus className="w-3.5 h-3.5" /> Nova Comanda
-                </button>
-              </div>
-              <div className="flex flex-wrap gap-1.5">
-                {selectedTable.comandasList.map((cName) => {
-                  const isSelected = selectedComandaName === cName;
-                  const personInfo = selectedTable.byPerson.find(
-                    (p) => p.name.toLowerCase() === cName.toLowerCase()
-                  );
-                  return (
-                    <button
-                      key={cName}
-                      type="button"
-                      onClick={() => setSelectedComandaName(cName)}
-                      className={cn(
-                        "px-2.5 py-1.5 rounded-[4px] text-xs font-bold border cursor-pointer flex items-center gap-1.5",
-                        isSelected
-                          ? "bg-[#047857] text-white border-[#047857]"
-                          : "bg-gray-50 text-gray-700 border-gray-300"
-                      )}
-                    >
-                      <span>{cName}</span>
-                      {personInfo && (
-                        <span className={cn("tabular-nums", isSelected ? "text-emerald-100" : "text-gray-500")}>
-                          • R$ {formatMoney(personInfo.total)}
-                        </span>
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
+            {/* Barra rápida de Nova Comanda */}
+            <div className="px-3.5 py-2.5 border-b border-gray-200 flex items-center justify-between bg-white">
+              <span className="text-[11px] font-extrabold uppercase tracking-wider text-gray-500 flex items-center gap-1">
+                <Users className="w-3.5 h-3.5" />
+                Comandas ({selectedTable.ordersByCustomer.filter((p) => !p.isPaid).length})
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  setNewComandaName("");
+                  setIsAddComandaOpen(true);
+                }}
+                className="text-xs font-bold text-[#047857] flex items-center gap-1 cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" /> Nova Comanda
+              </button>
             </div>
 
             {/* Abas: Por Pessoa | Itens | Rodadas */}
@@ -2164,7 +2344,7 @@ export default function WaiterPage() {
                 {[
                   {
                     id: "by_person",
-                    label: `Por Pessoa (${selectedTable.ordersByCustomer.length})`,
+                    label: `Por Pessoa (${selectedTable.ordersByCustomer.filter((p) => !p.isPaid).length})`,
                   },
                   {
                     id: "summary",
@@ -2197,7 +2377,14 @@ export default function WaiterPage() {
                 </div>
               ) : tableDetailTab === "by_person" ? (
                 <div className="p-3 space-y-2.5 bg-gray-50 pb-24">
-                  {selectedTable.ordersByCustomer.map((person) => (
+                  {selectedTable.ordersByCustomer.filter((p) => !p.isPaid).length === 0 ? (
+                    <div className="p-6 text-center text-xs font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-[4px]">
+                      Todas as comandas foram quitadas. Toque em Fechar Mesa para liberar.
+                    </div>
+                  ) : (
+                    selectedTable.ordersByCustomer
+                      .filter((p) => !p.isPaid)
+                      .map((person) => (
                     <div
                       key={person.name}
                       className={cn(
@@ -2263,9 +2450,14 @@ export default function WaiterPage() {
                                 selectedTable.remainingBalance,
                                 Math.max(0, personTotalWithFee - person.paidAmount)
                               );
-                              setCloseMode("partial");
+                              setCloseMode("comanda");
+                              setLockedComandaName(person.name);
                               setPartialPayerName(person.name);
+                              setPartialPayScope("full_comanda");
                               setPartialAmountInput(personRemaining.toFixed(2).replace(".", ","));
+                              setPartialComandaSelections({
+                                [person.name]: { selected: true, mode: "full", amount: personRemaining },
+                              });
                               setCloseDiscount("");
                               setIsCloseTableOpen(true);
                             }}
@@ -2287,7 +2479,8 @@ export default function WaiterPage() {
                         </button>
                       </div>
                     </div>
-                  ))}
+                  ))
+                  )}
                 </div>
               ) : tableDetailTab === "summary" ? (
                 <div className="divide-y divide-gray-200 border-b border-gray-200 pb-20">
@@ -3224,8 +3417,10 @@ export default function WaiterPage() {
           onOpenChange={(open) => {
             setIsCloseTableOpen(open);
             if (!open) {
-              setCloseMode("full");
+              setCloseMode("comanda");
+              setLockedComandaName(null);
               setShowDiscountInput(false);
+              setPartialComandaSelections({});
             }
           }}
         >
@@ -3233,49 +3428,117 @@ export default function WaiterPage() {
             {selectedTable && (() => {
               const discountNum = Math.max(0, Number(String(closeDiscount || "0").replace(",", ".")) || 0);
               const totalWithDiscount = Math.max(0, selectedTable.totalWithFee - discountNum);
-              const remainingNow = Math.max(0, totalWithDiscount - (selectedTable.priorPaidTotal || 0));
+              const remainingBeforeCashback = Math.max(0, totalWithDiscount - (selectedTable.priorPaidTotal || 0));
+
+              const partialBreakdown = getPartialComandaBreakdown(selectedTable, discountNum, partialComandaSelections);
+              const selectedSingleComanda =
+                partialBreakdown.openComandas.find(
+                  (c) => c.name.toLowerCase() === (partialPayerName || "").toLowerCase()
+                ) || partialBreakdown.openComandas[0] || null;
+              const partialAmountNum =
+                closeMode === "comanda"
+                  ? selectedSingleComanda
+                    ? selectedSingleComanda.rem
+                    : remainingBeforeCashback
+                  : partialBreakdown.openComandas.length > 0
+                  ? partialBreakdown.totalGross
+                  : Math.max(0, Number(String(partialAmountInput || "0").replace(",", ".")) || 0);
+              const isPartialOrComanda = remainingBeforeCashback > 0;
+              const cashbackBase = isPartialOrComanda ? partialAmountNum : remainingBeforeCashback;
+
+              const cbEnabled = Boolean(tenant?.cashback_enabled);
+              const cbRate = Number(tenant?.cashback_rate || 0);
+              const cbMaxPctRaw = Number(tenant?.cashback_max_discount_percentage ?? 50);
+              const effectiveCbMaxPct = cbMaxPctRaw <= 0 || cbMaxPctRaw >= 100 ? 100 : cbMaxPctRaw;
+              const availCb = Number(closeCustomerData?.cashback_balance || 0);
+              const maxCbDiscount = cbEnabled && availCb > 0 && cashbackBase > 0
+                ? Math.min(availCb, Math.round(cashbackBase * (effectiveCbMaxPct / 100) * 100) / 100)
+                : 0;
+              const appliedCbDiscount = useCashbackOnClose ? maxCbDiscount : 0;
+              const remainingNow = Math.max(0, remainingBeforeCashback - appliedCbDiscount);
+              const netPayableForCashback = Math.max(0, cashbackBase - appliedCbDiscount);
+              const amountToPayNow =
+                remainingBeforeCashback <= 0.01 ? 0 : netPayableForCashback;
+              const isComandaView = closeMode === "comanda" && Boolean(selectedSingleComanda);
+              const displayConsumo = isComandaView ? selectedSingleComanda.totalAmount : selectedTable.subtotal;
+              const displayFeeAmount = displayConsumo * (serviceFeeRate / 100);
+              const displayPriorPaid = isComandaView
+                ? Number(selectedSingleComanda.paidAmount || 0)
+                : Number(selectedTable.priorPaidTotal || 0);
+              const cleanCloseDigits = String(closeCustomerPhone || "").replace(/\D/g, "");
+              const estimatedCbEarned = cbEnabled && cbRate > 0 && cleanCloseDigits.length >= 10 && netPayableForCashback > 0
+                ? Math.round(netPayableForCashback * (cbRate / 100) * 100) / 100
+                : 0;
+
               const cashGivenNum = Number(String(closeCashGiven || "0").replace(",", ".")) || 0;
-              const changePreview = closePaymentMethod === "dinheiro" && cashGivenNum > remainingNow
-                ? cashGivenNum - remainingNow
+              const changePreview = closePaymentMethod === "dinheiro" && cashGivenNum > amountToPayNow
+                ? cashGivenNum - amountToPayNow
                 : 0;
 
               return (
                 <>
                   <DialogHeader className="text-left pb-2.5 border-b border-gray-200">
                     <DialogTitle className="text-base font-extrabold text-gray-900">
-                      Fechar Mesa {selectedTable.table_number}
+                      {isComandaView
+                        ? `Receber ${selectedSingleComanda.name} • Mesa ${selectedTable.table_number}`
+                        : closeMode === "partial"
+                        ? `Pagamento Parcial • Mesa ${selectedTable.table_number}`
+                        : `Fechar Mesa ${selectedTable.table_number}`}
                     </DialogTitle>
                     <p className="text-xs text-gray-500">
-                      {selectedTable.activeSession?.customer_name || "Comanda 01"} • Garçom: {waiterName}
+                      {isComandaView
+                        ? `Mesa ${selectedTable.table_number} • Garçom: ${waiterName}`
+                        : `${selectedTable.activeSession?.customer_name || "Comanda 01"} • Garçom: ${waiterName}`}
                     </p>
                   </DialogHeader>
 
                   <form
                     onSubmit={(e) => {
                       e.preventDefault();
-                      if (closeMode === "partial") {
-                        handleRegisterPartialPayment();
-                      } else {
+                      if (remainingBeforeCashback <= 0.01) {
                         handleCloseAndReleaseTable(e);
+                      } else {
+                        handleRegisterPartialPayment();
                       }
                     }}
                     className="space-y-3.5 pt-2.5"
                   >
                     <div className="bg-gray-50 border border-gray-200 rounded-[4px] p-3 space-y-1 text-xs">
                       <div className="flex justify-between text-gray-600">
-                        <span>Consumo</span>
-                        <span className="font-semibold tabular-nums">R$ {formatMoney(selectedTable.subtotal)}</span>
+                        <span>{isComandaView ? `Consumo (${selectedSingleComanda.name})` : "Consumo da Mesa"}</span>
+                        <span className="font-semibold tabular-nums">R$ {formatMoney(displayConsumo)}</span>
                       </div>
-                      {selectedTable.includeServiceFee && (
-                        <div className="flex justify-between text-gray-600">
-                          <span>Taxa ({serviceFeeRate}%)</span>
-                          <span className="font-semibold tabular-nums">R$ {formatMoney(selectedTable.serviceFeeAmount)}</span>
+                      {isServiceFeeEnabled && (
+                        <div className="flex items-center justify-between pt-1 border-t border-gray-200">
+                          <label className="flex items-center gap-2 cursor-pointer text-gray-700 select-none">
+                            <input
+                              type="checkbox"
+                              checked={Boolean(selectedTable.includeServiceFee)}
+                              onChange={handleToggleServiceFee}
+                              className="rounded border-gray-300 text-[#047857] focus:ring-[#047857]"
+                            />
+                            <span className="font-medium">Taxa de serviço ({serviceFeeRate}%)</span>
+                          </label>
+                          <span
+                            className={cn(
+                              "font-semibold tabular-nums",
+                              selectedTable.includeServiceFee ? "text-gray-900" : "text-gray-400 line-through"
+                            )}
+                          >
+                            R$ {formatMoney(displayFeeAmount)}
+                          </span>
                         </div>
                       )}
-                      {selectedTable.priorPaidTotal > 0 && (
+                      {displayPriorPaid > 0 && (
                         <div className="flex justify-between text-emerald-700 font-semibold">
-                          <span>Já Pago (Parciais)</span>
-                          <span className="tabular-nums">- R$ {formatMoney(selectedTable.priorPaidTotal)}</span>
+                          <span>Já Pago {isComandaView ? `(${selectedSingleComanda.name})` : "(Parciais)"}</span>
+                          <span className="tabular-nums">- R$ {formatMoney(displayPriorPaid)}</span>
+                        </div>
+                      )}
+                      {!isComandaView && closeMode === "partial" && remainingBeforeCashback > 0 && (
+                        <div className="flex justify-between text-gray-500">
+                          <span>Restante total da mesa</span>
+                          <span className="font-semibold tabular-nums">R$ {formatMoney(remainingBeforeCashback)}</span>
                         </div>
                       )}
                       {discountNum > 0 && (
@@ -3284,26 +3547,94 @@ export default function WaiterPage() {
                           <span className="tabular-nums">- R$ {formatMoney(discountNum)}</span>
                         </div>
                       )}
+                      {appliedCbDiscount > 0 && (
+                        <div className="flex justify-between text-emerald-700 font-semibold">
+                          <span>Cashback Utilizado</span>
+                          <span className="tabular-nums">- R$ {formatMoney(appliedCbDiscount)}</span>
+                        </div>
+                      )}
                       <div className="flex justify-between text-base font-black text-gray-950 pt-1.5 border-t border-gray-200">
                         <span>Saldo a Receber</span>
-                        <span className="tabular-nums">R$ {formatMoney(remainingNow)}</span>
+                        <span className="tabular-nums">R$ {formatMoney(amountToPayNow)}</span>
                       </div>
                     </div>
 
-                    {selectedTable.priorPayments?.length > 0 && (
-                      <div className="bg-emerald-50 border border-emerald-200 rounded-[4px] p-2.5 space-y-1 text-xs">
-                        <p className="font-bold text-emerald-900">Pagamentos registrados:</p>
-                        {selectedTable.priorPayments.map((p, idx) => (
-                          <div key={p.id || idx} className="flex justify-between text-emerald-800">
-                            <span className="truncate pr-2">
-                              {p.method_label || getWaiterPaymentLabel(p.method)}
-                              {p.customer_name ? ` (${p.customer_name})` : ""}
-                            </span>
-                            <span className="font-bold tabular-nums shrink-0">R$ {formatMoney(p.amount)}</span>
-                          </div>
-                        ))}
-                      </div>
-                    )}
+                    <div className="bg-white border border-gray-200 rounded-[4px] p-2.5 space-y-2">
+                      <TableCustomerLinkField
+                        tenantId={activeTenantId}
+                        customerName={closeCustomerName}
+                        onChangeName={setCloseCustomerName}
+                        customerPhone={closeCustomerPhone}
+                        onChangePhone={setCloseCustomerPhone}
+                        onCustomerResolved={(c) => {
+                          setCloseCustomerData(c);
+                          if (!c) setUseCashbackOnClose(false);
+                        }}
+                        allowNameInput
+                        autoLookupKey={isCloseTableOpen ? (selectedTable.activeSession?.id || selectedTable.id) : null}
+                        compact
+                      />
+
+                      {cbEnabled && maxCbDiscount > 0 && (
+                        <label className="flex items-center justify-between gap-2 bg-emerald-50 border border-emerald-200 rounded-[4px] px-2.5 py-2 cursor-pointer">
+                          <span className="flex items-center gap-2 text-xs font-bold text-emerald-950">
+                            <input
+                              type="checkbox"
+                              checked={useCashbackOnClose}
+                              onChange={(e) => setUseCashbackOnClose(e.target.checked)}
+                              className="rounded border-emerald-400 text-[#047857] focus:ring-[#047857]"
+                            />
+                            <span>Usar cashback (saldo R$ {formatMoney(availCb)})</span>
+                          </span>
+                          <span className="text-xs font-black text-[#047857] shrink-0">
+                            - R$ {formatMoney(maxCbDiscount)}
+                          </span>
+                        </label>
+                      )}
+
+                      {estimatedCbEarned > 0 && (
+                        <p className="text-[11px] font-bold text-[#047857] flex items-center gap-1">
+                          <Gift className="w-3.5 h-3.5 shrink-0" />
+                          <span>
+                            {isPartialOrComanda
+                              ? `Gera + R$ ${formatMoney(estimatedCbEarned)} de cashback nesta parcela`
+                              : `Gera + R$ ${formatMoney(estimatedCbEarned)} de cashback nesta conta`}
+                          </span>
+                        </p>
+                      )}
+                    </div>
+
+                    {(() => {
+                      const visiblePriorPayments = isComandaView
+                        ? (selectedTable.priorPayments || []).filter(
+                            (p) =>
+                              (p.customer_name || "").trim().toLowerCase() ===
+                              selectedSingleComanda.name.trim().toLowerCase()
+                          )
+                        : selectedTable.priorPayments || [];
+                      if (visiblePriorPayments.length === 0) return null;
+                      return (
+                        <div className="bg-emerald-50 border border-emerald-200 rounded-[4px] p-2.5 space-y-1 text-xs">
+                          <p className="font-bold text-emerald-900">Pagamentos registrados:</p>
+                          {visiblePriorPayments.map((p, idx) => (
+                            <div key={p.id || idx} className="flex justify-between text-emerald-800">
+                              <span className="truncate pr-2">
+                                {p.method_label || getWaiterPaymentLabel(p.method)}
+                                {p.customer_name ? ` (${p.customer_name})` : ""}
+                              </span>
+                              <span className="font-bold tabular-nums shrink-0">
+                                R$ {formatMoney(p.amount)}
+                                {Number(p.cashback_discount || 0) > 0 && (
+                                  <span className="text-[10px] font-semibold text-emerald-700 ml-1">
+                                    (+R$ {formatMoney(p.cashback_discount)} cb)
+                                  </span>
+                                )}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      );
+                    })()}
 
                     {remainingNow > 0 && (
                       <>
@@ -3311,111 +3642,114 @@ export default function WaiterPage() {
                           <div className="grid grid-cols-2 p-0.5 rounded-[4px] bg-gray-100 border border-gray-200">
                             <button
                               type="button"
-                              onClick={() => setCloseMode("full")}
+                              onClick={() => {
+                                setCloseMode("comanda");
+                                if (partialBreakdown.openComandas.length > 0 && !partialPayerName) {
+                                  setPartialPayerName(partialBreakdown.openComandas[0].name);
+                                }
+                              }}
                               className={cn(
-                                "h-8 rounded-[3px] text-xs font-bold cursor-pointer",
-                                closeMode === "full"
+                                "h-8 rounded-[3px] text-[11px] font-bold cursor-pointer",
+                                closeMode === "comanda"
                                   ? "bg-white text-gray-950 border border-gray-200"
                                   : "text-gray-500"
                               )}
                             >
-                              Quitar Tudo
+                              Quitar Comanda
                             </button>
                             <button
                               type="button"
-                              onClick={() => setCloseMode("partial")}
+                              onClick={() => {
+                                setCloseMode("partial");
+                                const { openComandas } = partialBreakdown;
+                                const hasAnySelected = openComandas.some((c) => partialComandaSelections[c.name]?.selected);
+                                if (!hasAnySelected && openComandas.length > 0) {
+                                  const first = openComandas[0];
+                                  setPartialComandaSelections({
+                                    [first.name]: { selected: true, mode: "custom", amount: 0 },
+                                  });
+                                }
+                              }}
                               className={cn(
-                                "h-8 rounded-[3px] text-xs font-bold cursor-pointer",
+                                "h-8 rounded-[3px] text-[11px] font-bold cursor-pointer",
                                 closeMode === "partial"
                                   ? "bg-white text-gray-950 border border-gray-200"
                                   : "text-gray-500"
                               )}
                             >
-                              Pagamento Parcial
+                              Parcial
                             </button>
                           </div>
                         )}
 
-                        {closeMode === "partial" && (
-                          <div className="space-y-2.5">
-                            <div>
-                              <div className="flex items-center justify-between mb-1">
-                                <label className="text-xs font-bold text-gray-700">
-                                  Valor do Pagamento Parcial (R$)
-                                </label>
-                                {partialPayerName && (
-                                  <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-[3px] bg-emerald-50 text-[#047857] border border-emerald-200">
-                                    Comanda: {partialPayerName}
-                                  </span>
-                                )}
-                              </div>
-                              <Input
-                                type="text"
-                                inputMode="decimal"
-                                value={partialAmountInput}
-                                onChange={(e) => setPartialAmountInput(e.target.value)}
-                                placeholder="0,00"
-                                className="h-10 !rounded-[4px] text-sm font-bold"
-                              />
-                            </div>
-
-                            {selectedTable.ordersByCustomer && selectedTable.ordersByCustomer.length > 0 && (
-                              <div className="space-y-1.5">
-                                <p className="text-[10px] font-bold uppercase tracking-wider text-gray-500">
-                                  Atalhos por comanda (toque p/ selecionar ou +1/2 para somar metade):
-                                </p>
-                                <div className="flex flex-wrap gap-1.5">
-                                  {selectedTable.ordersByCustomer.map((p) => {
-                                    const feeMult = selectedTable.includeServiceFee ? serviceFeeRate / 100 : 0;
-                                    const pTot = p.totalAmount * (1 + feeMult);
-                                    const pRemaining = Math.min(
-                                      remainingNow,
-                                      Math.max(0, pTot - (p.paidAmount || 0))
-                                    );
-                                    if (pRemaining <= 0.01) return null;
-                                    const isSelectedPayer =
-                                      partialPayerName.toLowerCase() === p.name.toLowerCase();
-                                    return (
-                                      <div
-                                        key={p.name}
-                                        className="inline-flex items-center rounded-[4px] border border-gray-300 overflow-hidden bg-white"
+                        {closeMode === "comanda" && !lockedComandaName && partialBreakdown.openComandas.length > 1 && (
+                          <div className="space-y-2 bg-gray-50/80 border border-gray-200 rounded-[4px] p-3">
+                            <p className="text-[11px] font-bold text-gray-600">
+                              Qual comanda vai quitar agora?
+                            </p>
+                            <div className="divide-y divide-gray-200 border border-gray-200 rounded-[4px] bg-white overflow-hidden">
+                              {partialBreakdown.openComandas.map((p) => {
+                                const isSelectedPayer =
+                                  (selectedSingleComanda?.name || "").toLowerCase() === p.name.toLowerCase();
+                                return (
+                                  <button
+                                    key={p.name}
+                                    type="button"
+                                    onClick={() => setPartialPayerName(p.name)}
+                                    className={cn(
+                                      "w-full px-3 py-2 flex items-center justify-between text-xs cursor-pointer transition-colors",
+                                      isSelectedPayer
+                                        ? "bg-emerald-50/70 text-gray-950 font-bold"
+                                        : "bg-white text-gray-700 hover:bg-gray-50 font-medium"
+                                    )}
+                                  >
+                                    <span className="flex items-center gap-2">
+                                      <span
+                                        className={cn(
+                                          "w-3.5 h-3.5 rounded-full border flex items-center justify-center shrink-0",
+                                          isSelectedPayer
+                                            ? "border-[#047857] bg-[#047857]"
+                                            : "border-gray-300 bg-white"
+                                        )}
                                       >
-                                        <button
-                                          type="button"
-                                          onClick={() => {
-                                            setPartialPayerName(p.name);
-                                            setPartialAmountInput(pRemaining.toFixed(2).replace(".", ","));
-                                          }}
-                                          className={cn(
-                                            "px-2 py-1 text-[11px] font-bold cursor-pointer transition-colors",
-                                            isSelectedPayer
-                                              ? "bg-[#047857] text-white"
-                                              : "text-gray-800 hover:bg-gray-100"
-                                          )}
-                                        >
-                                          {p.name} (R$ {formatMoney(pRemaining)})
-                                        </button>
-                                        <button
-                                          type="button"
-                                          onClick={() => {
-                                            const currentAmt =
-                                              Number(String(partialAmountInput || "0").replace(",", ".")) || 0;
-                                            const nextAmt = Math.min(
-                                              remainingNow,
-                                              currentAmt + pRemaining / 2
-                                            );
-                                            if (!partialPayerName) setPartialPayerName(p.name);
-                                            setPartialAmountInput(nextAmt.toFixed(2).replace(".", ","));
-                                          }}
-                                          className="px-1.5 py-1 text-[10px] font-black bg-gray-100 hover:bg-gray-200 text-gray-700 border-l border-gray-300 cursor-pointer"
-                                          title={`Somar metade da comanda de ${p.name} (+R$ ${formatMoney(pRemaining / 2)})`}
-                                        >
-                                          +1/2
-                                        </button>
-                                      </div>
-                                    );
-                                  })}
-                                </div>
+                                        {isSelectedPayer && <span className="w-1.5 h-1.5 rounded-full bg-white" />}
+                                      </span>
+                                      <span className="truncate">{p.name}</span>
+                                    </span>
+                                    <span className="font-mono font-bold tabular-nums text-gray-900">
+                                      R$ {formatMoney(p.rem)}
+                                    </span>
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        )}
+
+                        {closeMode === "partial" && (
+                          <div className="space-y-2.5 bg-gray-50/80 border border-gray-200 rounded-[4px] p-3">
+                            {partialBreakdown.openComandas.length > 0 ? (
+                              <TablePartialComandasSelector
+                                openComandas={partialBreakdown.openComandas}
+                                selections={partialComandaSelections}
+                                onChangeSelections={setPartialComandaSelections}
+                                appliedCashbackDiscount={appliedCbDiscount}
+                                compact
+                                formatMoney={formatMoney}
+                              />
+                            ) : (
+                              <div>
+                                <label className="text-xs font-bold text-gray-700 block mb-1">
+                                  Valor do Pagamento Parcial
+                                </label>
+                                <CurrencyInput
+                                  value={partialAmountNum}
+                                  onValueChange={(num) =>
+                                    setPartialAmountInput(num > 0 ? num.toFixed(2).replace(".", ",") : "")
+                                  }
+                                  placeholder="R$ 0,00"
+                                  className="h-10 !rounded-[4px] text-sm font-bold bg-white"
+                                />
                               </div>
                             )}
                           </div>
@@ -3457,7 +3791,7 @@ export default function WaiterPage() {
                                 type="button"
                                 variant="outline"
                                 disabled={isGeneratingPix}
-                                onClick={() => handleGenerateWaiterPix(remainingNow)}
+                                onClick={() => handleGenerateWaiterPix(amountToPayNow)}
                                 className="w-full h-9 !rounded-[4px] bg-white border-emerald-300 text-[#047857] font-bold text-xs cursor-pointer"
                               >
                                 {isGeneratingPix ? (
@@ -3575,14 +3909,16 @@ export default function WaiterPage() {
                       </Button>
                       <Button
                         type="submit"
-                        disabled={isClosingTable || (closeMode === "partial" && !partialAmountInput)}
+                        disabled={isClosingTable || (remainingBeforeCashback > 0.01 && partialAmountNum <= 0)}
                         className="h-10 !rounded-[4px] bg-[#047857] hover:bg-[#036348] text-white font-bold cursor-pointer"
                       >
                         {isClosingTable
                           ? "Processando..."
-                          : closeMode === "partial"
-                          ? "Registrar Parcial"
-                          : "Confirmar e Liberar"}
+                          : remainingBeforeCashback <= 0.01 || partialAmountNum >= remainingBeforeCashback - 0.01
+                          ? "Quitar e Liberar Mesa"
+                          : closeMode === "comanda"
+                          ? "Quitar Comanda"
+                          : "Registrar Parcial"}
                       </Button>
                     </div>
                   </form>

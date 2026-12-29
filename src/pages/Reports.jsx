@@ -5,6 +5,7 @@ import { Product } from "@/entities/Product";
 import { Settings } from "@/entities/Settings";
 import { TableSession } from "@/entities/RestaurantTable";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -648,6 +649,47 @@ export default function ReportsPage() {
               {/* DRE SIMPLIFICADA / COMPOSIÇÃO FINANCEIRA DAS VENDAS (BRUTO X DEDUÇÕES X LÍQUIDO) */}
               <FinancialBreakdownStrip data={financialBreakdown} />
 
+              {showServiceFeeReport && (
+                <div className="rounded-xl border border-amber-200 bg-amber-50/60 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div className="flex items-center gap-2.5">
+                    <div className="w-8 h-8 rounded-lg bg-amber-100 text-amber-800 flex items-center justify-center font-black text-xs shrink-0">
+                      {serviceFeeRate}%
+                    </div>
+                    <div>
+                      <p className="text-xs font-bold text-amber-950">
+                        Caixinha {serviceFeeRate}% do Garçom (Separada do Faturamento da Loja)
+                      </p>
+                      <p className="text-[11px] text-amber-800">
+                        {serviceFeeMetrics.totalSessionsCount} {serviceFeeMetrics.totalSessionsCount === 1 ? "mesa cobrada" : "mesas cobradas"}
+                        {serviceFeeMetrics.waivedSessionsCount > 0
+                          ? ` • ${serviceFeeMetrics.waivedSessionsCount} ${serviceFeeMetrics.waivedSessionsCount === 1 ? "dispensada" : "dispensadas"}`
+                          : ""}
+                        {" • "}Média de R$ {serviceFeeMetrics.avgServiceFee.toFixed(2).replace(".", ",")}/mesa
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-3 self-end sm:self-auto">
+                    <div className="text-right">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-amber-800 block">
+                        Acumulado no Período
+                      </span>
+                      <span className="text-base font-black font-mono text-amber-950">
+                        R$ {serviceFeeMetrics.totalServiceFee.toFixed(2).replace(".", ",")}
+                      </span>
+                    </div>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setAnalyticsSubTab("channels")}
+                      className="h-8 rounded-lg bg-white border-amber-300 text-amber-900 text-xs font-bold cursor-pointer"
+                    >
+                      Ver Gráfico
+                    </Button>
+                  </div>
+                </div>
+              )}
+
               {/* 1. GRÁFICO DE BARRAS: VENDAS DIA A DIA */}
               <Card className="border border-stone-200 rounded-xl shadow-2xs bg-white overflow-hidden">
                 <CardHeader className="bg-stone-50/70 border-b border-stone-200/80 pb-3 flex flex-row items-center justify-between">
@@ -835,6 +877,7 @@ export default function ReportsPage() {
                     data={serviceFeeMetrics.dailyData}
                     totalServiceFee={serviceFeeMetrics.totalServiceFee}
                     totalSessionsCount={serviceFeeMetrics.totalSessionsCount}
+                    waivedSessionsCount={serviceFeeMetrics.waivedSessionsCount}
                     avgServiceFee={serviceFeeMetrics.avgServiceFee}
                     serviceFeeRate={serviceFeeRate}
                     isEnabled={isServiceFeeEnabled}
