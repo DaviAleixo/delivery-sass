@@ -1452,7 +1452,12 @@ export default function ProductsPage() {
                             <SelectContent>
                               <SelectItem value="UN">UN (Unidade)</SelectItem>
                               <SelectItem value="KG">KG (Quilo)</SelectItem>
-                              <SelectItem value="LT">LT (Litro)</SelectItem>
+                              <SelectItem value="LT">LT (Litro / Lata)</SelectItem>
+                              <SelectItem value="PCT">PCT (Pacote)</SelectItem>
+                              <SelectItem value="CX">CX (Caixa)</SelectItem>
+                              <SelectItem value="FD">FD (Fardo)</SelectItem>
+                              <SelectItem value="GF">GF (Garrafa)</SelectItem>
+                              <SelectItem value="DZ">DZ (Dúzia)</SelectItem>
                             </SelectContent>
                           </Select>
                         </div>

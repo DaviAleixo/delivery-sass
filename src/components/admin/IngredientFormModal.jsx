@@ -19,6 +19,12 @@ const UNIT_OPTIONS = [
   { value: "UN", label: "UN (Unidade)" },
   { value: "L", label: "L (Litros)" },
   { value: "KG", label: "KG (Quilos)" },
+  { value: "PCT", label: "PCT (Pacote)" },
+  { value: "CX", label: "CX (Caixa)" },
+  { value: "FD", label: "FD (Fardo)" },
+  { value: "GF", label: "GF (Garrafa)" },
+  { value: "LT", label: "LT (Lata)" },
+  { value: "DZ", label: "DZ (Dúzia)" },
 ];
 
 export default function IngredientFormModal({
