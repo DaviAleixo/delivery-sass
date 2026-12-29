@@ -46,6 +46,7 @@ import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { useCashSession } from "@/hooks/useCashSession";
 import { useFifoPrintQueue } from "@/hooks/useFifoPrintQueue";
+import TableCustomerLinkField from "@/components/tables/TableCustomerLinkField";
 import CashSessionBanner from "@/components/admin/cash/CashSessionBanner";
 import OpenCashModal from "@/components/admin/cash/OpenCashModal";
 
@@ -146,6 +147,7 @@ export default function TablesPage() {
 
   // Open Table Form State
   const [openCustomerName, setOpenCustomerName] = useState("");
+  const [openCustomerPhone, setOpenCustomerPhone] = useState("");
   const [isOpeningTable, setIsOpeningTable] = useState(false);
 
   // Add Table Form State
@@ -756,6 +758,7 @@ export default function TablesPage() {
       setIsComandaDrawerOpen(true);
     } else {
       setOpenCustomerName("");
+      setOpenCustomerPhone("");
       setIsOpenTableModalOpen(true);
     }
   };
@@ -770,6 +773,7 @@ export default function TablesPage() {
       const activeTenantId = getActiveTenantId() || "a0000000-0000-0000-0000-000000000001";
 
       const initialComanda = openCustomerName.trim() || "Comanda 01";
+      const cleanCustomerPhone = String(openCustomerPhone || "").replace(/\D/g, "");
       const initialDetails = { comandas: [initialComanda], payments: [] };
 
       // Call Supabase RPC or direct Entity creation
@@ -781,7 +785,7 @@ export default function TablesPage() {
             p_tenant_id: activeTenantId,
             p_table_id: selectedTable.id,
             p_customer_name: initialComanda,
-            p_customer_phone: null,
+            p_customer_phone: cleanCustomerPhone.length >= 8 ? cleanCustomerPhone : null,
             p_people_count: 1,
           },
           { tenant_id: activeTenantId }
@@ -794,7 +798,7 @@ export default function TablesPage() {
             table_id: selectedTable.id,
             table_number: selectedTable.table_number,
             customer_name: initialComanda,
-            customer_phone: "",
+            customer_phone: cleanCustomerPhone,
             people_count: 1,
             opened_at: new Date().toISOString(),
             status: "open",
@@ -3258,6 +3262,14 @@ export default function TablesPage() {
                 Se deixar em branco, criará automaticamente como "Comanda 01".
               </p>
             </div>
+
+            <TableCustomerLinkField
+              tenantId={getActiveTenantId() || "a0000000-0000-0000-0000-000000000001"}
+              customerName={openCustomerName}
+              onChangeName={setOpenCustomerName}
+              customerPhone={openCustomerPhone}
+              onChangePhone={setOpenCustomerPhone}
+            />
 
             <div className="pt-3 border-t border-stone-200 flex flex-col gap-2">
               <Button

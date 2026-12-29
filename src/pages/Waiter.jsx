@@ -24,6 +24,7 @@ import {
 import { useFifoPrintQueue } from "@/hooks/useFifoPrintQueue";
 import ProductDetailModal from "@/components/menu/ProductDetailModal";
 import PizzaBuilderModal from "@/components/menu/PizzaBuilderModal";
+import TableCustomerLinkField from "@/components/tables/TableCustomerLinkField";
 import {
   buildCategoryVariationComplementGroup,
   findMatchingCategory,
@@ -238,6 +239,7 @@ export default function WaiterPage() {
   const [selectedTableId, setSelectedTableId] = useState(null);
   const [openModalTable, setOpenModalTable] = useState(null);
   const [openCustomerName, setOpenCustomerName] = useState("");
+  const [openCustomerPhone, setOpenCustomerPhone] = useState("");
   const [isOpeningTable, setIsOpeningTable] = useState(false);
 
   // Comanda & Transfer & Split & Cancel modals
@@ -890,6 +892,7 @@ export default function WaiterPage() {
     setIsOpeningTable(true);
     try {
       const initialComanda = openCustomerName.trim() || "Comanda 01";
+      const cleanCustomerPhone = String(openCustomerPhone || "").replace(/\D/g, "");
       let newSession = null;
 
       if (isSupabaseConfigured() && supabase) {
@@ -897,7 +900,7 @@ export default function WaiterPage() {
           p_tenant_id: activeTenantId,
           p_table_id: openModalTable.id,
           p_customer_name: initialComanda,
-          p_customer_phone: null,
+          p_customer_phone: cleanCustomerPhone.length >= 8 ? cleanCustomerPhone : null,
           p_people_count: 1,
         });
         if (error) {
@@ -906,7 +909,7 @@ export default function WaiterPage() {
             table_id: openModalTable.id,
             table_number: openModalTable.table_number,
             customer_name: initialComanda,
-            customer_phone: "",
+            customer_phone: cleanCustomerPhone,
             people_count: 1,
             opened_at: new Date().toISOString(),
             status: "open",
@@ -931,7 +934,7 @@ export default function WaiterPage() {
           table_id: openModalTable.id,
           table_number: openModalTable.table_number,
           customer_name: initialComanda,
-          customer_phone: "",
+          customer_phone: cleanCustomerPhone,
           people_count: 1,
           opened_at: new Date().toISOString(),
           status: "open",
@@ -944,6 +947,8 @@ export default function WaiterPage() {
       setSelectedTableId(openModalTable.id);
       setSelectedComandaName(initialComanda);
       setOpenModalTable(null);
+      setOpenCustomerName("");
+      setOpenCustomerPhone("");
       setCart([]);
       await loadAllData(true);
       setViewMode(goToCatalog ? "catalog" : "table_detail");
@@ -3007,7 +3012,15 @@ export default function WaiterPage() {
         </Dialog>
 
         {/* Modal Abrir Mesa Livre */}
-        <Dialog open={Boolean(openModalTable)} onOpenChange={(o) => !o && setOpenModalTable(null)}>
+        <Dialog
+          open={Boolean(openModalTable)}
+          onOpenChange={(o) => {
+            if (!o) {
+              setOpenModalTable(null);
+              setOpenCustomerPhone("");
+            }
+          }}
+        >
           <DialogContent className="max-w-sm !rounded-[6px]">
             <DialogHeader>
               <DialogTitle className="text-base font-extrabold">
@@ -3027,6 +3040,14 @@ export default function WaiterPage() {
                   autoFocus
                 />
               </div>
+              <TableCustomerLinkField
+                tenantId={activeTenantId}
+                customerName={openCustomerName}
+                onChangeName={setOpenCustomerName}
+                customerPhone={openCustomerPhone}
+                onChangePhone={setOpenCustomerPhone}
+                compact
+              />
               <div className="flex flex-col gap-2">
                 <Button
                   type="submit"
