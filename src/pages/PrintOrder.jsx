@@ -215,8 +215,8 @@ export default function PrintOrderPage() {
                 ? String(order.table_number)
                 : `MESA ${order.table_number || "SALÃO"}`)
             : order.order_type === 'pickup' || order.order_type === 'takeaway' || order.order_type === 'balcao'
-            ? `BALCÃO #${orderNumber}`
-            : `DELIVERY #${orderNumber}`}
+            ? "BALCÃO"
+            : "DELIVERY"}
         </h1>
       </div>
 

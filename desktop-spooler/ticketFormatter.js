@@ -200,9 +200,9 @@ export function formatOrderToThermalText(order, options = {}) {
   lines.push(divider("=", width));
 
   // Identificação enxuta do pedido (Mesa / Balcão / Delivery)
-  let mainTitle = `>>> DELIVERY #${orderId} <<<`;
+  let mainTitle = ">>> DELIVERY <<<";
   if (orderType === "takeaway" || orderType === "pickup" || orderType === "balcao") {
-    mainTitle = `>>> BALCAO #${orderId} <<<`;
+    mainTitle = ">>> BALCAO <<<";
   }
   if (orderType === "dine_in" || order.table_number) {
     const tableStr = order.table_number
@@ -405,7 +405,7 @@ export function formatOrderToThermalText(order, options = {}) {
     lines.push(centerText(storeName.toUpperCase(), width));
     lines.push(divider("=", width));
     lines.push("");
-    lines.push(centerText(`>>> PEDIDO #${orderId} <<<`, width));
+    lines.push(centerText(">>> DELIVERY / ENTREGA <<<", width));
     lines.push(padLine("Horario:", dataHora, width));
     lines.push(divider("-", width));
 
