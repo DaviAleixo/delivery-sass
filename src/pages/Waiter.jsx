@@ -3604,27 +3604,37 @@ export default function WaiterPage() {
                       )}
                     </div>
 
-                    {selectedTable.priorPayments?.length > 0 && (
-                      <div className="bg-emerald-50 border border-emerald-200 rounded-[4px] p-2.5 space-y-1 text-xs">
-                        <p className="font-bold text-emerald-900">Pagamentos registrados:</p>
-                        {selectedTable.priorPayments.map((p, idx) => (
-                          <div key={p.id || idx} className="flex justify-between text-emerald-800">
-                            <span className="truncate pr-2">
-                              {p.method_label || getWaiterPaymentLabel(p.method)}
-                              {p.customer_name ? ` (${p.customer_name})` : ""}
-                            </span>
-                            <span className="font-bold tabular-nums shrink-0">
-                              R$ {formatMoney(p.amount)}
-                              {Number(p.cashback_discount || 0) > 0 && (
-                                <span className="text-[10px] font-semibold text-emerald-700 ml-1">
-                                  (+R$ {formatMoney(p.cashback_discount)} cb)
-                                </span>
-                              )}
-                            </span>
-                          </div>
-                        ))}
-                      </div>
-                    )}
+                    {(() => {
+                      const visiblePriorPayments = isComandaView
+                        ? (selectedTable.priorPayments || []).filter(
+                            (p) =>
+                              (p.customer_name || "").trim().toLowerCase() ===
+                              selectedSingleComanda.name.trim().toLowerCase()
+                          )
+                        : selectedTable.priorPayments || [];
+                      if (visiblePriorPayments.length === 0) return null;
+                      return (
+                        <div className="bg-emerald-50 border border-emerald-200 rounded-[4px] p-2.5 space-y-1 text-xs">
+                          <p className="font-bold text-emerald-900">Pagamentos registrados:</p>
+                          {visiblePriorPayments.map((p, idx) => (
+                            <div key={p.id || idx} className="flex justify-between text-emerald-800">
+                              <span className="truncate pr-2">
+                                {p.method_label || getWaiterPaymentLabel(p.method)}
+                                {p.customer_name ? ` (${p.customer_name})` : ""}
+                              </span>
+                              <span className="font-bold tabular-nums shrink-0">
+                                R$ {formatMoney(p.amount)}
+                                {Number(p.cashback_discount || 0) > 0 && (
+                                  <span className="text-[10px] font-semibold text-emerald-700 ml-1">
+                                    (+R$ {formatMoney(p.cashback_discount)} cb)
+                                  </span>
+                                )}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      );
+                    })()}
 
                     {remainingNow > 0 && (
                       <>
