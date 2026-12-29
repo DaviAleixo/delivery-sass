@@ -19,6 +19,7 @@ import {
   filterOrderItemsForSector,
   getDefaultKdsFallbackSector,
   resolveItemSector,
+  analyzeOrderPrintJobs,
 } from "@/utils/sectorUtils";
 import { useFifoPrintQueue } from "@/hooks/useFifoPrintQueue";
 import ProductDetailModal from "@/components/menu/ProductDetailModal";
@@ -194,7 +195,7 @@ export default function WaiterPage() {
   const navigate = useNavigate();
   const { user: authUser, logout } = useAuth();
   const { tenant } = useTenant();
-  const { enqueueOrders } = useFifoPrintQueue();
+  const { enqueueOrders, manualPrintOrder } = useFifoPrintQueue();
 
   const waiterName = useMemo(() => getWaiterDisplayName(authUser), [authUser]);
   const activeTenantId = useMemo(
@@ -1584,6 +1585,56 @@ export default function WaiterPage() {
       { sectors: productionSectors, products, categories }
     );
 
+  const ensurePendingPrintJobs = async (createdOrder) => {
+    if (!createdOrder?.id || createdOrder._offlineQueued) return;
+    if (!isSupabaseConfigured() || !supabase || !activeTenantId) return;
+    try {
+      const analysis = analyzeOrderPrintJobs(createdOrder, {
+        sectors: productionSectors,
+        products,
+        categories,
+      });
+      const jobs = Array.isArray(analysis?.immediateJobs) && analysis.immediateJobs.length > 0
+        ? analysis.immediateJobs
+        : [
+            {
+              sector_id: null,
+              sector_key: "general",
+              sector_name: "Geral",
+              printer_name: null,
+              printer_type: "thermal_raw",
+              paper_width: "80mm",
+              content_mode: "full_ticket",
+              copies: 1,
+              items: Array.isArray(createdOrder.items) ? createdOrder.items : [],
+            },
+          ];
+      const rows = jobs
+        .filter((j) => j.printer_type !== "a4_browser")
+        .map((j) => ({
+          tenant_id: activeTenantId,
+          order_id: String(createdOrder.id),
+          sector_id: j.sector_id || null,
+          sector_key: String(j.sector_key || "general"),
+          sector_name: j.sector_name || "Geral",
+          printer_name: j.printer_name || null,
+          printer_type: j.printer_type || "thermal_raw",
+          paper_width: j.paper_width || "80mm",
+          content_mode: j.content_mode || "full_ticket",
+          copies: Math.max(1, Math.min(5, Number(j.copies) || 1)),
+          items_payload: j.items || [],
+          status: "pending",
+        }));
+      if (rows.length > 0) {
+        await supabase
+          .from("print_jobs")
+          .upsert(rows, { onConflict: "order_id,sector_key", ignoreDuplicates: true });
+      }
+    } catch (err) {
+      console.warn("[WaiterPage] Aviso ao enfileirar print_jobs:", err);
+    }
+  };
+
   const handleSendOrder = async () => {
     if (!selectedTable || cart.length === 0) return;
     setIsSubmitting(true);
@@ -1613,6 +1664,7 @@ export default function WaiterPage() {
 
       const createdOrder = await Order.create(orderData);
       if (createdOrder) {
+        ensurePendingPrintJobs(createdOrder);
         enqueueOrders([createdOrder]);
         if (createdOrder._offlineQueued) {
           dispatchToLocalSpoolerHub(createdOrder).catch(() => {});
@@ -1678,6 +1730,7 @@ export default function WaiterPage() {
 
       const createdOrder = await Order.create(orderData);
       if (createdOrder) {
+        ensurePendingPrintJobs(createdOrder);
         enqueueOrders([createdOrder]);
         if (createdOrder._offlineQueued) {
           dispatchToLocalSpoolerHub(createdOrder).catch(() => {});
@@ -2274,8 +2327,12 @@ export default function WaiterPage() {
                             <button
                               type="button"
                               onClick={() => {
-                                enqueueOrders([ord]);
-                                dispatchToLocalSpoolerHub(ord).catch(() => {});
+                                const reprintOrder = {
+                                  ...ord,
+                                  customer_name: `${ord.customer_name || `Mesa ${selectedTable.table_number}`} (Rodada ${rIdx + 1})`,
+                                };
+                                manualPrintOrder(reprintOrder);
+                                dispatchToLocalSpoolerHub(reprintOrder).catch(() => {});
                                 toast.success(`Rodada ${rIdx + 1} enviada para reimpressão!`);
                               }}
                               className="p-1 rounded-[3px] text-gray-600 hover:bg-gray-100 cursor-pointer"
