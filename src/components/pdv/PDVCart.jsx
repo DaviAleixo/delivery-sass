@@ -221,7 +221,7 @@ export default function PDVCart({
 
           <div>
             <Input
-              placeholder={isDineIn ? "Nome / Comanda (opcional)" : "Nome do Cliente (opcional)"}
+              placeholder="Nome do Cliente (opcional)"
               value={customerName || ""}
               onChange={(e) => {
                 onCustomerNameChange(e.target.value);
@@ -254,9 +254,7 @@ export default function PDVCart({
           </div>
         ) : (
           <p className="text-[10.5px] text-stone-500 px-0.5 leading-tight">
-            {isDineIn
-              ? "Opcional: deixe em branco para identificar pela mesa."
-              : "Venda rápida: pode deixar em branco ou selecionar em Salvos."}
+            Venda rápida: pode deixar em branco ou selecionar em Salvos.
           </p>
         )}
       </div>
