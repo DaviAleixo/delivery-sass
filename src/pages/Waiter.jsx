@@ -262,6 +262,7 @@ export default function WaiterPage() {
   const [partialAmountInput, setPartialAmountInput] = useState("");
   const [partialPayerName, setPartialPayerName] = useState("");
   const [partialPayScope, setPartialPayScope] = useState("full_comanda"); // "full_comanda" | "custom"
+  const [partialComandaSelections, setPartialComandaSelections] = useState({});
   const [isClosingTable, setIsClosingTable] = useState(false);
   const [closeCustomerPhone, setCloseCustomerPhone] = useState("");
   const [closeCustomerName, setCloseCustomerName] = useState("");
@@ -1060,16 +1061,50 @@ export default function WaiterPage() {
     }
   };
 
+  const getPartialComandaBreakdown = (tableObj, discountVal, selections) => {
+    if (!tableObj) return { openComandas: [], allocations: [], totalGross: 0 };
+    const feeMult = tableObj.includeServiceFee ? serviceFeeRate / 100 : 0;
+    const maxRem = Math.max(0, (tableObj.totalWithFee || 0) - discountVal - (tableObj.priorPaidTotal || 0));
+    const openComandas = (tableObj.ordersByCustomer || [])
+      .map((p) => ({
+        ...p,
+        rem: Math.min(maxRem, Math.max(0, p.totalAmount * (1 + feeMult) - (p.paidAmount || 0))),
+      }))
+      .filter((p) => p.rem > 0.01);
+
+    const allocations = [];
+    openComandas.forEach((c) => {
+      const sel = selections?.[c.name];
+      if (!sel?.selected) return;
+      const rawAmt = sel.mode === "custom" ? Number(sel.amount || 0) : c.rem;
+      const payAmt = Math.min(c.rem, Math.max(0, Math.round(rawAmt * 100) / 100));
+      allocations.push({ name: c.name, rem: c.rem, payAmt, mode: sel.mode || "full" });
+    });
+
+    const totalGross = Math.round(allocations.reduce((s, a) => s + a.payAmt, 0) * 100) / 100;
+    return { openComandas, allocations, totalGross };
+  };
+
   const handleRegisterPartialPayment = async () => {
     if (!selectedTable?.activeSession?.id) return;
-    const amt = Number(String(partialAmountInput || "").replace(",", "."));
-    if (!Number.isFinite(amt) || amt <= 0) {
-      toast.error("Informe um valor válido para o pagamento parcial.");
+    const discountNum = Math.max(0, Number(String(closeDiscount || "0").replace(",", ".")) || 0);
+    const { openComandas, allocations, totalGross } = getPartialComandaBreakdown(
+      selectedTable,
+      discountNum,
+      partialComandaSelections
+    );
+    const validAllocs = allocations.filter((a) => a.payAmt > 0.009);
+    const amt = openComandas.length > 0
+      ? totalGross
+      : Number(String(partialAmountInput || "").replace(",", "."));
+
+    if (!Number.isFinite(amt) || amt <= 0 || (openComandas.length > 0 && validAllocs.length === 0)) {
+      toast.error("Selecione ao menos uma comanda e informe um valor válido.");
       return;
     }
     const maxPayable = Math.max(
       0,
-      selectedTable.remainingBalance - (Number(String(closeDiscount || "0").replace(",", ".")) || 0)
+      selectedTable.remainingBalance - discountNum
     );
     if (amt > maxPayable + 0.01) {
       toast.warning(`Valor excede o saldo restante (R$ ${formatMoney(maxPayable)}).`);
@@ -1082,6 +1117,7 @@ export default function WaiterPage() {
       const paymentId = `pay_${Date.now()}_waiter`;
       const cleanPartialPhone = String(closeCustomerPhone || "").replace(/\D/g, "");
       const payerNameResolved =
+        (validAllocs.length === 1 ? validAllocs[0].name : validAllocs.map((a) => a.name).join(" + ")) ||
         partialPayerName ||
         selectedComandaName ||
         closeCustomerName.trim() ||
@@ -1125,22 +1161,60 @@ export default function WaiterPage() {
         : null;
       const changeVal = cashGivenNum && cashGivenNum > netPartialPaid ? cashGivenNum - netPartialPaid : 0;
 
-      const newPayRecord = {
-        id: paymentId,
-        amount: netPartialPaid,
-        cashback_discount: appliedPartialCb,
-        cashback_earned: earnedPartialCb,
-        customer_phone: cleanPartialPhone.length >= 10 ? cleanPartialPhone : null,
-        method: closePaymentMethod,
-        method_label: getWaiterPaymentLabel(closePaymentMethod),
-        customer_name: partialPayerName || selectedComandaName || closeCustomerName.trim() || targetSession.customer_name || null,
-        notes: `Lançado por Garçom: ${waiterName}`,
-        cash_given: cashGivenNum,
-        change_amount: changeVal,
-        created_at: new Date().toISOString(),
-      };
+      const newRecords = [];
+      if (validAllocs.length > 0) {
+        let remCbDiscount = appliedPartialCb;
+        let remCbEarned = earnedPartialCb;
+        let remNet = netPartialPaid;
+        validAllocs.forEach((alloc, idx) => {
+          const isLast = idx === validAllocs.length - 1;
+          const ratio = amt > 0 ? alloc.payAmt / amt : 0;
+          const allocCbDiscount = isLast
+            ? Math.round(remCbDiscount * 100) / 100
+            : Math.round(appliedPartialCb * ratio * 100) / 100;
+          const allocCbEarned = isLast
+            ? Math.round(remCbEarned * 100) / 100
+            : Math.round(earnedPartialCb * ratio * 100) / 100;
+          const allocNet = isLast
+            ? Math.max(0, Math.round(remNet * 100) / 100)
+            : Math.max(0, Math.round((alloc.payAmt - allocCbDiscount) * 100) / 100);
+          remCbDiscount -= allocCbDiscount;
+          remCbEarned -= allocCbEarned;
+          remNet -= allocNet;
 
-      const updatedPayments = [...(selectedTable.priorPayments || []), newPayRecord];
+          newRecords.push({
+            id: validAllocs.length === 1 ? paymentId : `${paymentId}_${idx + 1}`,
+            amount: allocNet,
+            cashback_discount: allocCbDiscount,
+            cashback_earned: allocCbEarned,
+            customer_phone: cleanPartialPhone.length >= 10 ? cleanPartialPhone : null,
+            method: closePaymentMethod,
+            method_label: getWaiterPaymentLabel(closePaymentMethod),
+            customer_name: alloc.name,
+            notes: `Lançado por Garçom: ${waiterName}`,
+            cash_given: isLast ? cashGivenNum : null,
+            change_amount: isLast ? changeVal : 0,
+            created_at: new Date().toISOString(),
+          });
+        });
+      } else {
+        newRecords.push({
+          id: paymentId,
+          amount: netPartialPaid,
+          cashback_discount: appliedPartialCb,
+          cashback_earned: earnedPartialCb,
+          customer_phone: cleanPartialPhone.length >= 10 ? cleanPartialPhone : null,
+          method: closePaymentMethod,
+          method_label: getWaiterPaymentLabel(closePaymentMethod),
+          customer_name: partialPayerName || selectedComandaName || closeCustomerName.trim() || targetSession.customer_name || null,
+          notes: `Lançado por Garçom: ${waiterName}`,
+          cash_given: cashGivenNum,
+          change_amount: changeVal,
+          created_at: new Date().toISOString(),
+        });
+      }
+
+      const updatedPayments = [...(selectedTable.priorPayments || []), ...newRecords];
       const updatedDetails = {
         ...(typeof targetSession.payment_details === "object" && !Array.isArray(targetSession.payment_details)
           ? targetSession.payment_details
@@ -1152,6 +1226,7 @@ export default function WaiterPage() {
       invalidateCache("table_sessions");
       window.dispatchEvent(new CustomEvent("db_event_table_sessions", { detail: { type: "update" } }));
       setPartialAmountInput("");
+      setPartialComandaSelections({});
       setUseCashbackOnClose(false);
       setCloseCustomerData(null);
       if (earnedPartialCb > 0) {
@@ -2363,7 +2438,11 @@ export default function WaiterPage() {
                               );
                               setCloseMode("partial");
                               setPartialPayerName(person.name);
+                              setPartialPayScope("full_comanda");
                               setPartialAmountInput(personRemaining.toFixed(2).replace(".", ","));
+                              setPartialComandaSelections({
+                                [person.name]: { selected: true, mode: "full", amount: personRemaining },
+                              });
                               setCloseDiscount("");
                               setIsCloseTableOpen(true);
                             }}
@@ -3333,7 +3412,10 @@ export default function WaiterPage() {
               const totalWithDiscount = Math.max(0, selectedTable.totalWithFee - discountNum);
               const remainingBeforeCashback = Math.max(0, totalWithDiscount - (selectedTable.priorPaidTotal || 0));
 
-              const partialAmountNum = Math.max(0, Number(String(partialAmountInput || "0").replace(",", ".")) || 0);
+              const partialBreakdown = getPartialComandaBreakdown(selectedTable, discountNum, partialComandaSelections);
+              const partialAmountNum = partialBreakdown.openComandas.length > 0
+                ? partialBreakdown.totalGross
+                : Math.max(0, Number(String(partialAmountInput || "0").replace(",", ".")) || 0);
               const cashbackBase = closeMode === "partial" ? partialAmountNum : remainingBeforeCashback;
 
               const cbEnabled = Boolean(tenant?.cashback_enabled);
@@ -3501,23 +3583,18 @@ export default function WaiterPage() {
                               type="button"
                               onClick={() => {
                                 setCloseMode("partial");
-                                const feeMult = selectedTable.includeServiceFee ? serviceFeeRate / 100 : 0;
-                                const openComandas = (selectedTable.ordersByCustomer || [])
-                                  .map((p) => ({
-                                    ...p,
-                                    rem: Math.min(
-                                      remainingBeforeCashback,
-                                      Math.max(0, p.totalAmount * (1 + feeMult) - (p.paidAmount || 0))
-                                    ),
-                                  }))
-                                  .filter((p) => p.rem > 0.01);
-                                const targetC =
-                                  openComandas.find((c) => c.name.toLowerCase() === (partialPayerName || "").toLowerCase()) ||
-                                  openComandas[0];
-                                if (targetC) {
-                                  setPartialPayerName(targetC.name);
-                                  setPartialPayScope("full_comanda");
-                                  setPartialAmountInput(targetC.rem.toFixed(2).replace(".", ","));
+                                const { openComandas } = getPartialComandaBreakdown(
+                                  selectedTable,
+                                  discountNum,
+                                  partialComandaSelections
+                                );
+                                const hasAnySelected = openComandas.some((c) => partialComandaSelections[c.name]?.selected);
+                                if (!hasAnySelected && openComandas.length > 0) {
+                                  const first = openComandas[0];
+                                  setPartialPayerName(first.name);
+                                  setPartialComandaSelections({
+                                    [first.name]: { selected: true, mode: "full", amount: first.rem },
+                                  });
                                 }
                               }}
                               className={cn(
@@ -3533,139 +3610,145 @@ export default function WaiterPage() {
                         )}
 
                         {closeMode === "partial" && (() => {
-                          const feeMult = selectedTable.includeServiceFee ? serviceFeeRate / 100 : 0;
-                          const openComandas = (selectedTable.ordersByCustomer || [])
-                            .map((p) => ({
-                              ...p,
-                              rem: Math.min(
-                                remainingBeforeCashback,
-                                Math.max(0, p.totalAmount * (1 + feeMult) - (p.paidAmount || 0))
-                              ),
-                            }))
-                            .filter((p) => p.rem > 0.01);
-                          const activeComanda =
-                            openComandas.find((c) => c.name.toLowerCase() === (partialPayerName || "").toLowerCase()) ||
-                            openComandas[0] ||
-                            null;
-                          const targetComandaRem = activeComanda ? activeComanda.rem : remainingBeforeCashback;
-                          const afterThisPayRem = Math.max(0, targetComandaRem - partialAmountNum);
+                          const { openComandas } = partialBreakdown;
 
                           return (
-                            <div className="space-y-3 bg-gray-50/80 border border-gray-200 rounded-[4px] p-3">
-                              {openComandas.length > 0 && (
-                                <div className="space-y-1.5">
+                            <div className="space-y-2.5 bg-gray-50/80 border border-gray-200 rounded-[4px] p-3">
+                              {openComandas.length > 0 ? (
+                                <>
                                   <p className="text-[11px] font-bold text-gray-600">
-                                    Quem está pagando?
+                                    Marque a(s) comanda(s) que estão sendo pagas agora:
                                   </p>
                                   <div className="divide-y divide-gray-200 border border-gray-200 rounded-[4px] bg-white overflow-hidden">
                                     {openComandas.map((p) => {
-                                      const isSelectedPayer =
-                                        (activeComanda?.name || "").toLowerCase() === p.name.toLowerCase();
+                                      const sel = partialComandaSelections[p.name];
+                                      const isSelected = Boolean(sel?.selected);
+                                      const mode = sel?.mode || "full";
+                                      const customAmt = Number(sel?.amount || 0);
+                                      const effectivePay = !isSelected ? 0 : mode === "custom" ? Math.min(p.rem, customAmt) : p.rem;
+                                      const afterRem = Math.max(0, p.rem - effectivePay);
+
                                       return (
-                                        <button
+                                        <div
                                           key={p.name}
-                                          type="button"
-                                          onClick={() => {
-                                            setPartialPayerName(p.name);
-                                            if (partialPayScope === "full_comanda") {
-                                              setPartialAmountInput(p.rem.toFixed(2).replace(".", ","));
-                                            }
-                                          }}
                                           className={cn(
-                                            "w-full px-3 py-2 flex items-center justify-between text-xs cursor-pointer transition-colors",
-                                            isSelectedPayer
-                                              ? "bg-emerald-50/70 text-gray-950 font-bold"
-                                              : "bg-white text-gray-700 hover:bg-gray-50 font-medium"
+                                            "px-3 py-2.5 space-y-2 transition-colors",
+                                            isSelected ? "bg-emerald-50/50" : "bg-white"
                                           )}
                                         >
-                                          <span className="flex items-center gap-2">
-                                            <span
-                                              className={cn(
-                                                "w-3.5 h-3.5 rounded-full border flex items-center justify-center shrink-0",
-                                                isSelectedPayer
-                                                  ? "border-[#047857] bg-[#047857]"
-                                                  : "border-gray-300 bg-white"
-                                              )}
-                                            >
-                                              {isSelectedPayer && <span className="w-1.5 h-1.5 rounded-full bg-white" />}
-                                            </span>
-                                            <span className="truncate">{p.name}</span>
-                                          </span>
-                                          <span className="font-mono font-bold tabular-nums text-gray-900">
-                                            R$ {formatMoney(p.rem)}
-                                          </span>
-                                        </button>
+                                          <div className="flex items-center justify-between gap-2">
+                                            <label className="flex items-center gap-2 cursor-pointer min-w-0 flex-1">
+                                              <input
+                                                type="checkbox"
+                                                checked={isSelected}
+                                                onChange={(e) => {
+                                                  const checked = e.target.checked;
+                                                  setPartialComandaSelections((prev) => ({
+                                                    ...prev,
+                                                    [p.name]: checked
+                                                      ? { selected: true, mode: "full", amount: p.rem }
+                                                      : { selected: false, mode: "full", amount: p.rem },
+                                                  }));
+                                                }}
+                                                className="rounded border-gray-300 text-[#047857] focus:ring-[#047857]"
+                                              />
+                                              <span className="text-xs font-bold text-gray-900 truncate">{p.name}</span>
+                                              <span className="text-[11px] font-mono text-gray-500 shrink-0">
+                                                (R$ {formatMoney(p.rem)})
+                                              </span>
+                                            </label>
+
+                                            {isSelected && (
+                                              <div className="inline-flex p-0.5 rounded-[4px] bg-gray-200/80 border border-gray-200 shrink-0">
+                                                <button
+                                                  type="button"
+                                                  onClick={() =>
+                                                    setPartialComandaSelections((prev) => ({
+                                                      ...prev,
+                                                      [p.name]: { selected: true, mode: "full", amount: p.rem },
+                                                    }))
+                                                  }
+                                                  className={cn(
+                                                    "px-2 py-0.5 rounded-[3px] text-[10px] font-bold cursor-pointer",
+                                                    mode === "full"
+                                                      ? "bg-white text-gray-950 shadow-2xs"
+                                                      : "text-gray-600"
+                                                  )}
+                                                >
+                                                  Total
+                                                </button>
+                                                <button
+                                                  type="button"
+                                                  onClick={() =>
+                                                    setPartialComandaSelections((prev) => ({
+                                                      ...prev,
+                                                      [p.name]: { selected: true, mode: "custom", amount: 0 },
+                                                    }))
+                                                  }
+                                                  className={cn(
+                                                    "px-2 py-0.5 rounded-[3px] text-[10px] font-bold cursor-pointer",
+                                                    mode === "custom"
+                                                      ? "bg-white text-gray-950 shadow-2xs"
+                                                      : "text-gray-600"
+                                                  )}
+                                                >
+                                                  Parte
+                                                </button>
+                                              </div>
+                                            )}
+                                          </div>
+
+                                          {isSelected && mode === "custom" && (
+                                            <div className="pl-6 space-y-1">
+                                              <CurrencyInput
+                                                value={customAmt}
+                                                onValueChange={(num) => {
+                                                  const clamped = Math.min(p.rem, Math.max(0, num));
+                                                  setPartialComandaSelections((prev) => ({
+                                                    ...prev,
+                                                    [p.name]: { selected: true, mode: "custom", amount: clamped },
+                                                  }));
+                                                }}
+                                                placeholder="R$ 0,00"
+                                                autoFocus
+                                                className="h-9 !rounded-[4px] text-xs font-bold bg-white"
+                                              />
+                                              <p className="text-[10px] font-semibold text-gray-500">
+                                                {afterRem <= 0.01
+                                                  ? `Quita 100% de ${p.name}`
+                                                  : `Restará R$ ${formatMoney(afterRem)} em ${p.name}`}
+                                              </p>
+                                            </div>
+                                          )}
+                                        </div>
                                       );
                                     })}
                                   </div>
+
+                                  {partialAmountNum > 0 && (
+                                    <div className="flex items-center justify-between bg-emerald-50 border border-emerald-200 rounded-[4px] px-3 py-2 text-xs">
+                                      <span className="font-bold text-emerald-950">Total deste pagamento:</span>
+                                      <span className="font-black text-[#047857] tabular-nums">
+                                        R$ {formatMoney(Math.max(0, partialAmountNum - appliedCbDiscount))}
+                                      </span>
+                                    </div>
+                                  )}
+                                </>
+                              ) : (
+                                <div>
+                                  <label className="text-xs font-bold text-gray-700 block mb-1">
+                                    Valor do Pagamento Parcial
+                                  </label>
+                                  <CurrencyInput
+                                    value={partialAmountNum}
+                                    onValueChange={(num) =>
+                                      setPartialAmountInput(num > 0 ? num.toFixed(2).replace(".", ",") : "")
+                                    }
+                                    placeholder="R$ 0,00"
+                                    className="h-10 !rounded-[4px] text-sm font-bold bg-white"
+                                  />
                                 </div>
                               )}
-
-                              <div className="space-y-2">
-                                <div className="grid grid-cols-2 p-0.5 rounded-[4px] bg-gray-200/70 border border-gray-200">
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      if (activeComanda) setPartialPayerName(activeComanda.name);
-                                      setPartialPayScope("full_comanda");
-                                      setPartialAmountInput(targetComandaRem.toFixed(2).replace(".", ","));
-                                    }}
-                                    className={cn(
-                                      "h-8 rounded-[3px] text-[11px] font-bold cursor-pointer transition-all",
-                                      partialPayScope === "full_comanda"
-                                        ? "bg-white text-gray-950 shadow-2xs"
-                                        : "text-gray-600 hover:text-gray-900"
-                                    )}
-                                  >
-                                    Total (R$ {formatMoney(targetComandaRem)})
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      if (activeComanda) setPartialPayerName(activeComanda.name);
-                                      setPartialPayScope("custom");
-                                      setPartialAmountInput("");
-                                    }}
-                                    className={cn(
-                                      "h-8 rounded-[3px] text-[11px] font-bold cursor-pointer transition-all",
-                                      partialPayScope === "custom"
-                                        ? "bg-white text-gray-950 shadow-2xs"
-                                        : "text-gray-600 hover:text-gray-900"
-                                    )}
-                                  >
-                                    Outro valor
-                                  </button>
-                                </div>
-
-                                {partialPayScope === "custom" ? (
-                                  <div>
-                                    <CurrencyInput
-                                      value={partialAmountNum}
-                                      onValueChange={(num) => {
-                                        setPartialAmountInput(num > 0 ? num.toFixed(2).replace(".", ",") : "");
-                                        if (Math.abs(num - targetComandaRem) > 0.01) {
-                                          setPartialPayScope("custom");
-                                        }
-                                      }}
-                                      placeholder="R$ 0,00"
-                                      autoFocus
-                                      className="h-10 !rounded-[4px] text-sm font-bold bg-white"
-                                    />
-                                    {partialAmountNum > 0 && (
-                                      <p className="text-[11px] font-semibold text-gray-600 mt-1.5">
-                                        {afterThisPayRem <= 0.01
-                                          ? `Quita 100% ${activeComanda ? `a comanda de ${activeComanda.name}` : "o saldo"}`
-                                          : `Restará R$ ${formatMoney(afterThisPayRem)} ${activeComanda ? `em ${activeComanda.name}` : "na mesa"}`}
-                                      </p>
-                                    )}
-                                  </div>
-                                ) : (
-                                  <p className="text-[11px] font-semibold text-[#047857] flex items-center justify-between bg-emerald-50 border border-emerald-200 rounded-[4px] px-2.5 py-1.5">
-                                    <span>Quitando {activeComanda ? activeComanda.name : "comanda"}:</span>
-                                    <span className="font-bold tabular-nums">R$ {formatMoney(targetComandaRem)}</span>
-                                  </p>
-                                )}
-                              </div>
                             </div>
                           );
                         })()}
@@ -3824,7 +3907,7 @@ export default function WaiterPage() {
                       </Button>
                       <Button
                         type="submit"
-                        disabled={isClosingTable || (closeMode === "partial" && !partialAmountInput)}
+                        disabled={isClosingTable || (closeMode === "partial" && partialAmountNum <= 0)}
                         className="h-10 !rounded-[4px] bg-[#047857] hover:bg-[#036348] text-white font-bold cursor-pointer"
                       >
                         {isClosingTable
