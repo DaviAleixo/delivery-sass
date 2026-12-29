@@ -226,8 +226,9 @@ export default function TablesPage() {
     if (!tableObj) return;
     const key = tableObj.activeSession?.id || tableObj.id;
     if (!key) return;
+    const nextBool = Boolean(included);
     setTableServiceFeePrefs((prev) => {
-      const next = { ...prev, [key]: Boolean(included) };
+      const next = { ...prev, [key]: nextBool };
       try {
         localStorage.setItem("pedemuleke_table_fee_prefs", JSON.stringify(next));
       } catch {
@@ -236,7 +237,28 @@ export default function TablesPage() {
       return next;
     });
     if (selectedTable && (selectedTable.id === tableObj.id || selectedTable.activeSession?.id === tableObj.activeSession?.id)) {
-      setIncludeServiceFee(Boolean(included));
+      setIncludeServiceFee(nextBool);
+    }
+
+    const sess = tableObj.activeSession;
+    if (sess?.id && !String(sess.id).startsWith("virtual_")) {
+      const updatedDetails = {
+        ...(typeof sess.payment_details === "object" && !Array.isArray(sess.payment_details)
+          ? sess.payment_details
+          : {}),
+        service_fee_included: nextBool,
+      };
+      setSessions((prev) =>
+        prev.map((s) => (s.id === sess.id ? { ...s, payment_details: updatedDetails } : s))
+      );
+      TableSession.update(sess.id, { payment_details: updatedDetails })
+        .then(() => {
+          invalidateCache("table_sessions");
+          if (typeof window !== "undefined") {
+            window.dispatchEvent(new CustomEvent("db_event_table_sessions", { detail: { type: "update" } }));
+          }
+        })
+        .catch((err) => console.warn("Erro ao sincronizar taxa de serviço na sessão:", err));
     }
   };
 
@@ -573,8 +595,16 @@ export default function TablesPage() {
         settings?.table_service_fee_default_included === true ||
         settings?.payment_methods?.table_service_fee_default_included === true;
       const tableSessionKey = resolvedSession?.id || table.id;
+      const sessionFeePref =
+        resolvedSession?.payment_details &&
+        typeof resolvedSession.payment_details === "object" &&
+        !Array.isArray(resolvedSession.payment_details)
+          ? resolvedSession.payment_details.service_fee_included
+          : undefined;
       const tableFeeActive = sFeeEnabledCalc && (
-        tableServiceFeePrefs[tableSessionKey] !== undefined
+        sessionFeePref !== undefined
+          ? Boolean(sessionFeePref)
+          : tableServiceFeePrefs[tableSessionKey] !== undefined
           ? Boolean(tableServiceFeePrefs[tableSessionKey])
           : sFeeDefaultIncluded
       );
@@ -3878,7 +3908,7 @@ export default function TablesPage() {
                         <input
                           type="checkbox"
                           checked={includeServiceFee}
-                          onChange={(e) => setIncludeServiceFee(e.target.checked)}
+                          onChange={(e) => setTableServiceFeePref(modalTable, e.target.checked)}
                           className="rounded border-stone-300 text-[#047857] focus:ring-[#047857]"
                         />
                         <span className="font-medium">Taxa de serviço opcional ({serviceFeeRate}%)</span>

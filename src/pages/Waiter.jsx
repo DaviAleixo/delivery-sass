@@ -1039,6 +1039,8 @@ export default function WaiterPage() {
         service_fee_included: nextVal,
       };
       await TableSession.update(sess.id, { payment_details: updatedDetails });
+      invalidateCache("table_sessions");
+      window.dispatchEvent(new CustomEvent("db_event_table_sessions", { detail: { type: "update" } }));
       toast.success(
         nextVal ? `Taxa de serviço (${serviceFeeRate}%) incluída.` : "Taxa de serviço dispensada."
       );
