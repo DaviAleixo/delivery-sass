@@ -5,6 +5,7 @@ import { Product } from "@/entities/Product";
 import { Settings } from "@/entities/Settings";
 import { TableSession } from "@/entities/RestaurantTable";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
