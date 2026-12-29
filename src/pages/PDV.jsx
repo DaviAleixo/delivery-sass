@@ -109,12 +109,6 @@ export default function PDVPage() {
     } catch {}
   }, [customerEmail]);
 
-  useEffect(() => {
-    try {
-      localStorage.setItem("pdv_draft_order_type", orderType);
-    } catch {}
-  }, [orderType]);
-
   const cashSession = useCashSession();
 
   useEffect(() => {
