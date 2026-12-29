@@ -5,6 +5,15 @@ import { Input } from "@/components/ui/input";
 import { Search, UserPlus, CheckCircle2, Phone, Gift, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 
+const formatPhoneMask = (val) => {
+  const raw = String(val || "").replace(/\D/g, "").slice(0, 11);
+  if (!raw) return "";
+  if (raw.length <= 2) return `(${raw}`;
+  if (raw.length <= 6) return `(${raw.slice(0, 2)}) ${raw.slice(2)}`;
+  if (raw.length <= 10) return `(${raw.slice(0, 2)}) ${raw.slice(2, 6)}-${raw.slice(6)}`;
+  return `(${raw.slice(0, 2)}) ${raw.slice(2, 7)}-${raw.slice(7)}`;
+};
+
 /**
  * Busca ou cadastra rapidamente um cliente no CRM da loja pelo WhatsApp
  * para vincular à mesa/comanda e acumular cashback.
@@ -130,13 +139,14 @@ export default function TableCustomerLinkField({
         <Input
           type="tel"
           inputMode="tel"
-          value={customerPhone || ""}
+          maxLength={15}
+          value={formatPhoneMask(customerPhone || "")}
           onChange={(e) => {
-            const val = e.target.value;
-            onChangePhone?.(val);
+            const formatted = formatPhoneMask(e.target.value);
+            onChangePhone?.(formatted);
             setLookupResult(null);
             onCustomerResolved?.(null);
-            const digits = val.replace(/\D/g, "");
+            const digits = formatted.replace(/\D/g, "");
             if (digits.length === 11) {
               handleLookup(digits);
             }
