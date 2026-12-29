@@ -232,13 +232,13 @@ export function analyzeOrderPrintJobs(
         ? "production_only"
         : (sector.content_mode || "production_only");
 
-    const effectiveIsFullTicket =
-      effectiveContentMode === "full_ticket" || effectiveContentMode === "short_receipt";
+    const isSectorFullTicket =
+      sector.content_mode === "full_ticket" || sector.content_mode === "short_receipt";
 
     const fallbackSectorId =
       channel === "dine_in" && sector.content_mode === "full_ticket" ? sector.id : null;
 
-    let targetItems = effectiveIsFullTicket
+    let targetItems = isSectorFullTicket
       ? allItems
       : filterOrderItemsForSector(order, sector, { ...lookup, fallbackSectorId });
 
