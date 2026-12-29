@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect, useMemo, useRef } from "react";
 import {
   Dialog,
   DialogContent,
@@ -31,6 +31,7 @@ export default function ProductRecipeModal({
   const [saving, setSaving] = useState(false);
   const [ingredientModalOpen, setIngredientModalOpen] = useState(false);
   const [localCreatedIngredients, setLocalCreatedIngredients] = useState([]);
+  const initializedKeyRef = useRef(null);
 
   const mergedProducts = useMemo(() => {
     const map = new Map();
@@ -56,7 +57,14 @@ export default function ProductRecipeModal({
   }, [mergedProducts, product]);
 
   useEffect(() => {
-    if (!open || !product) return;
+    if (!open || !product) {
+      initializedKeyRef.current = null;
+      return;
+    }
+    const nextKey = String(product.id);
+    if (initializedKeyRef.current === nextKey) return;
+    initializedKeyRef.current = nextKey;
+
     setLocalCreatedIngredients([]);
     if (existingItems && existingItems.length > 0) {
       setRows(
