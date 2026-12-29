@@ -803,9 +803,11 @@ export default function WaiterPage() {
           }
         });
         const ordersByCustomer = Object.values(ordersByCustomerMap).map((person) => {
-          const remainingAmount = Math.max(0, person.totalAmount - person.paidAmount);
-          const isPaid = person.totalAmount > 0 && remainingAmount <= 0.01;
-          return { ...person, remainingAmount, isPaid };
+          const pFee = includeServiceFee ? person.totalAmount * (serviceFeeRate / 100) : 0;
+          const pTotalWithFee = person.totalAmount + pFee;
+          const remainingAmount = Math.max(0, pTotalWithFee - person.paidAmount);
+          const isPaid = pTotalWithFee > 0 && remainingAmount <= 0.01;
+          return { ...person, serviceFee: pFee, totalWithFee: pTotalWithFee, remainingAmount, isPaid };
         });
 
         return {
@@ -2207,7 +2209,7 @@ export default function WaiterPage() {
                             </div>
                             <div className="flex items-center justify-between gap-1 mt-0.5">
                               <span className="text-sm font-black text-gray-950 tabular-nums">
-                                R$ {formatMoney(tbl.totalWithFee)}
+                                R$ {formatMoney(tbl.priorPaidTotal > 0 ? tbl.remainingBalance : tbl.totalWithFee)}
                               </span>
                               {tbl.hasWaiterCall ? (
                                 <span className="text-[10px] font-bold px-1 py-0.5 rounded-[3px] bg-rose-600 text-white animate-pulse">
@@ -2253,7 +2255,9 @@ export default function WaiterPage() {
               <div className="flex items-center justify-between gap-2">
                 <div>
                   <div className="flex items-center gap-2">
-                    <span className="text-xs font-bold text-gray-500 uppercase">Total da Mesa</span>
+                    <span className="text-xs font-bold text-gray-500 uppercase">
+                      {selectedTable.priorPaidTotal > 0 ? "Restante da Mesa" : "Total da Mesa"}
+                    </span>
                     {selectedTable.isBillRequested && (
                       <span className="bg-purple-100 text-purple-800 text-[10px] font-bold px-1.5 py-0.5 rounded-[3px]">
                         Conta Solicitada
@@ -2261,13 +2265,19 @@ export default function WaiterPage() {
                     )}
                   </div>
                   <p className="text-2xl font-black text-gray-950 tabular-nums leading-tight">
-                    R$ {formatMoney(selectedTable.totalWithFee)}
+                    R$ {formatMoney(selectedTable.priorPaidTotal > 0 ? selectedTable.remainingBalance : selectedTable.totalWithFee)}
                   </p>
-                  {selectedTable.includeServiceFee && (
-                    <p className="text-[11px] text-gray-500">
-                      Subtotal R$ {formatMoney(selectedTable.subtotal)} + {serviceFeeRate}% (R${" "}
-                      {formatMoney(selectedTable.serviceFeeAmount)})
+                  {selectedTable.priorPaidTotal > 0 ? (
+                    <p className="text-[11px] text-emerald-700 font-semibold">
+                      Total R$ {formatMoney(selectedTable.totalWithFee)} • Já pago R$ {formatMoney(selectedTable.priorPaidTotal)}
                     </p>
+                  ) : (
+                    selectedTable.includeServiceFee && (
+                      <p className="text-[11px] text-gray-500">
+                        Subtotal R$ {formatMoney(selectedTable.subtotal)} + {serviceFeeRate}% (R${" "}
+                        {formatMoney(selectedTable.serviceFeeAmount)})
+                      </p>
+                    )
                   )}
                 </div>
 
