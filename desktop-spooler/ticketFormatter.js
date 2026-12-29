@@ -243,6 +243,9 @@ export function formatOrderToThermalText(order, options = {}) {
     }
   } else {
     lines.push(`CLIENTE: ${cleanText(order.customer_name || "Nao informado")}`);
+    if (order.waiter_name) {
+      lines.push(`Garcom: ${cleanText(order.waiter_name)}`);
+    }
     if (!isProductionOnly) {
       if (order.customer_phone) {
         lines.push(`WhatsApp/Tel: ${cleanText(order.customer_phone)}`);
