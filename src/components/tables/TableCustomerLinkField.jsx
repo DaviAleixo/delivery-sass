@@ -1,9 +1,18 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { supabase, isSupabaseConfigured } from "@/lib/supabase";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Search, UserPlus, CheckCircle2, Phone, Gift, Loader2 } from "lucide-react";
 import { toast } from "sonner";
+
+const formatPhoneMask = (val) => {
+  const raw = String(val || "").replace(/\D/g, "").slice(0, 11);
+  if (!raw) return "";
+  if (raw.length <= 2) return `(${raw}`;
+  if (raw.length <= 6) return `(${raw.slice(0, 2)}) ${raw.slice(2)}`;
+  if (raw.length <= 10) return `(${raw.slice(0, 2)}) ${raw.slice(2, 6)}-${raw.slice(6)}`;
+  return `(${raw.slice(0, 2)}) ${raw.slice(2, 7)}-${raw.slice(7)}`;
+};
 
 /**
  * Busca ou cadastra rapidamente um cliente no CRM da loja pelo WhatsApp
@@ -15,6 +24,9 @@ export default function TableCustomerLinkField({
   onChangeName,
   customerPhone,
   onChangePhone,
+  onCustomerResolved,
+  allowNameInput = false,
+  autoLookupKey = null,
   compact = false,
 }) {
   const [isSearching, setIsSearching] = useState(false);
@@ -40,12 +52,14 @@ export default function TableCustomerLinkField({
       if (error) throw error;
       if (data?.found && data?.customer) {
         setLookupResult({ status: "found", customer: data.customer });
+        onCustomerResolved?.(data.customer);
         if (!String(customerName || "").trim() && data.customer.full_name) {
           onChangeName?.(data.customer.full_name);
         }
         onChangePhone?.(data.customer.phone || targetDigits);
       } else {
         setLookupResult({ status: "not_found" });
+        onCustomerResolved?.(null);
       }
     } catch (err) {
       console.error("[TableCustomerLinkField] Erro ao buscar cliente:", err);
@@ -79,6 +93,7 @@ export default function TableCustomerLinkField({
       if (data?.already_exists && data?.customer) {
         toast.warning(data.message || "Este WhatsApp já possui cadastro nesta loja!");
         setLookupResult({ status: "found", customer: data.customer });
+        onCustomerResolved?.(data.customer);
         if (data.customer.full_name) onChangeName?.(data.customer.full_name);
         onChangePhone?.(data.customer.phone || cleanDigits);
         return;
@@ -91,6 +106,7 @@ export default function TableCustomerLinkField({
 
       toast.success(`Cliente "${trimmedName}" cadastrado no CRM da loja!`);
       setLookupResult({ status: "found", customer: data.customer });
+      onCustomerResolved?.(data.customer || null);
       onChangePhone?.(data.customer?.phone || cleanDigits);
     } catch (err) {
       console.error("[TableCustomerLinkField] Erro ao cadastrar cliente:", err);
@@ -99,6 +115,18 @@ export default function TableCustomerLinkField({
       setIsRegistering(false);
     }
   };
+
+  useEffect(() => {
+    if (!autoLookupKey) return;
+    const digits = String(customerPhone || "").replace(/\D/g, "");
+    if (digits.length >= 10 && tenantId) {
+      handleLookup(digits);
+    } else {
+      setLookupResult(null);
+      onCustomerResolved?.(null);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoLookupKey]);
 
   return (
     <div className="space-y-2">
@@ -111,12 +139,14 @@ export default function TableCustomerLinkField({
         <Input
           type="tel"
           inputMode="tel"
-          value={customerPhone || ""}
+          maxLength={15}
+          value={formatPhoneMask(customerPhone || "")}
           onChange={(e) => {
-            const val = e.target.value;
-            onChangePhone?.(val);
+            const formatted = formatPhoneMask(e.target.value);
+            onChangePhone?.(formatted);
             setLookupResult(null);
-            const digits = val.replace(/\D/g, "");
+            onCustomerResolved?.(null);
+            const digits = formatted.replace(/\D/g, "");
             if (digits.length === 11) {
               handleLookup(digits);
             }
@@ -180,26 +210,37 @@ export default function TableCustomerLinkField({
       )}
 
       {lookupResult?.status === "not_found" && (
-        <div className="bg-amber-50 border border-amber-200 rounded-[4px] p-2.5 flex items-center justify-between gap-2 text-xs">
-          <span className="text-amber-900 font-medium">
-            WhatsApp sem cadastro nesta loja.
-          </span>
-          <Button
-            type="button"
-            size="sm"
-            disabled={isRegistering}
-            onClick={handleQuickRegister}
-            className="h-7 px-2.5 !rounded-[3px] bg-[#047857] hover:bg-[#036348] text-white font-bold text-[11px] shrink-0 cursor-pointer"
-          >
-            {isRegistering ? (
-              <Loader2 className="w-3 h-3 animate-spin" />
-            ) : (
-              <>
-                <UserPlus className="w-3 h-3 mr-1" />
-                Cadastrar no CRM
-              </>
-            )}
-          </Button>
+        <div className="bg-amber-50 border border-amber-200 rounded-[4px] p-2.5 space-y-2 text-xs">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-amber-900 font-medium">
+              WhatsApp sem cadastro nesta loja.
+            </span>
+            <Button
+              type="button"
+              size="sm"
+              disabled={isRegistering}
+              onClick={handleQuickRegister}
+              className="h-7 px-2.5 !rounded-[3px] bg-[#047857] hover:bg-[#036348] text-white font-bold text-[11px] shrink-0 cursor-pointer"
+            >
+              {isRegistering ? (
+                <Loader2 className="w-3 h-3 animate-spin" />
+              ) : (
+                <>
+                  <UserPlus className="w-3 h-3 mr-1" />
+                  Cadastrar no CRM
+                </>
+              )}
+            </Button>
+          </div>
+          {allowNameInput && (
+            <Input
+              type="text"
+              value={customerName || ""}
+              onChange={(e) => onChangeName?.(e.target.value)}
+              placeholder="Nome do cliente para cadastrar no CRM"
+              className={compact ? "h-8 !rounded-[4px] text-xs bg-white" : "h-9 !rounded-lg text-xs bg-white"}
+            />
+          )}
         </div>
       )}
     </div>

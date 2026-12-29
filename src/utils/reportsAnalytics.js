@@ -356,11 +356,15 @@ export function aggregateServiceFeeCumulative(
     const totalServiceFee = Number(runningCumulative.toFixed(2));
     const avgServiceFee =
       totalSessions > 0 ? Number((totalServiceFee / totalSessions).toFixed(2)) : 0;
+    const waivedSessionsCount = sessions.filter(
+      (s) => s.status === "closed" && Number(s.service_fee || 0) <= 0
+    ).length;
 
     return {
       dailyData,
       totalServiceFee,
       totalSessionsCount: totalSessions,
+      waivedSessionsCount,
       avgServiceFee,
       isHourly: true,
     };
@@ -467,11 +471,15 @@ export function aggregateServiceFeeCumulative(
   const totalServiceFee = Number(runningCumulative.toFixed(2));
   const avgServiceFee =
     totalSessions > 0 ? Number((totalServiceFee / totalSessions).toFixed(2)) : 0;
+  const waivedSessionsCount = sessions.filter(
+    (s) => s.status === "closed" && Number(s.service_fee || 0) <= 0
+  ).length;
 
   return {
     dailyData,
     totalServiceFee,
     totalSessionsCount: totalSessions,
+    waivedSessionsCount,
     avgServiceFee,
     isHourly: false,
   };
@@ -1048,15 +1056,25 @@ export function aggregateFinancialBreakdown(orders = [], sessions = []) {
     }
   });
 
-  // Se houver sessões com taxa de serviço de mesa que não estiverem em orders
+  // Soma taxa de serviço das sessões de mesa fechadas/pagas e evita duplicidade com orders
+  const sessionIds = new Set((sessions || []).map((s) => s.id).filter(Boolean));
+  let sessionServiceFees = 0;
   if (Array.isArray(sessions)) {
-    const orderSessionIds = new Set(orders.map((o) => o.table_session_id).filter(Boolean));
     sessions.forEach((s) => {
-      if (s.id && !orderSessionIds.has(s.id)) {
-        serviceFees += Number(s.service_fee || 0);
-      }
+      sessionServiceFees += Number(s.service_fee || 0);
     });
   }
+
+  let orderOnlyServiceFees = 0;
+  orders.forEach((o) => {
+    if (o.status === "cancelado") return;
+    if (o.table_session_id && sessionIds.has(o.table_session_id)) return;
+    orderOnlyServiceFees += Number(o.service_fee || 0);
+  });
+
+  serviceFees = sessionServiceFees + orderOnlyServiceFees;
+  const storeNetRevenue = Math.max(0, netRevenue - orderOnlyServiceFees);
+  const totalWithServiceFees = storeNetRevenue + serviceFees;
 
   return {
     grossProducts: Number(grossProducts.toFixed(2)),
@@ -1064,7 +1082,8 @@ export function aggregateFinancialBreakdown(orders = [], sessions = []) {
     serviceFees: Number(serviceFees.toFixed(2)),
     discounts: Number(discounts.toFixed(2)),
     cashbacks: Number(cashbacks.toFixed(2)),
-    netRevenue: Number(netRevenue.toFixed(2)),
+    netRevenue: Number(storeNetRevenue.toFixed(2)),
+    totalWithServiceFees: Number(totalWithServiceFees.toFixed(2)),
     canceledRevenue: Number(canceledRevenue.toFixed(2)),
   };
 }
