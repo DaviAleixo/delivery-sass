@@ -77,6 +77,7 @@ import {
   BarChart3,
   Check,
   Gift,
+  Crown,
 } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
@@ -209,6 +210,18 @@ export default function WaiterPage() {
     () => getActiveTenantId(tenant, authUser),
     [tenant, authUser]
   );
+  const isAdminViewer = authUser?.role === "admin" || authUser?.role === "super_admin";
+  const isHeadWaiter = authUser?.role === "garcom_chefe";
+  const userPerms = useMemo(
+    () => (Array.isArray(authUser?.permissions) ? authUser.permissions : []),
+    [authUser?.permissions]
+  );
+  const canManageTables =
+    isAdminViewer ||
+    (isHeadWaiter && (userPerms.includes("*") || userPerms.includes("WaiterManageTables")));
+  const canViewTeamReports =
+    isAdminViewer ||
+    (isHeadWaiter && (userPerms.includes("*") || userPerms.includes("WaiterTeamReports")));
 
   const [tables, setTables] = useState([]);
   const [sessions, setSessions] = useState([]);
@@ -258,6 +271,11 @@ export default function WaiterPage() {
   const [isTransferring, setIsTransferring] = useState(false);
   const [isPreBillOpen, setIsPreBillOpen] = useState(false);
   const [isCloseTableOpen, setIsCloseTableOpen] = useState(false);
+  const [isManageTablesOpen, setIsManageTablesOpen] = useState(false);
+  const [newTableNumber, setNewTableNumber] = useState("");
+  const [newTableCapacity, setNewTableCapacity] = useState("4");
+  const [isSavingTable, setIsSavingTable] = useState(false);
+  const [deletingTableId, setDeletingTableId] = useState(null);
   const [closeMode, setCloseMode] = useState("comanda"); // "comanda" | "partial"
   const [showDiscountInput, setShowDiscountInput] = useState(false);
   const [closePaymentMethod, setClosePaymentMethod] = useState("pix");
@@ -643,6 +661,125 @@ export default function WaiterPage() {
       showingAllWaiters,
     };
   }, [orders, waiterName, authUser?.role, isServiceFeeEnabled, serviceFeeRate]);
+
+  const teamShiftStats = useMemo(() => {
+    if (!canViewTeamReports) return null;
+    const shiftStartMs = getCommercialDayStartMs(4);
+    const validOrders = orders.filter((o) => {
+      if (o.status === "cancelado") return false;
+      const dt = o.created_date || o.created_at;
+      if (!dt) return false;
+      return new Date(dt).getTime() >= shiftStartMs && Boolean(String(o.waiter_name || "").trim());
+    });
+
+    const byWaiter = new Map();
+    for (const o of validOrders) {
+      const rawName = String(o.waiter_name || "").trim();
+      const key = normalizeCompareStr(rawName) || rawName.toLowerCase();
+      if (!byWaiter.has(key)) {
+        byWaiter.set(key, {
+          name: rawName,
+          totalSold: 0,
+          orderCount: 0,
+          tables: new Set(),
+        });
+      }
+      const entry = byWaiter.get(key);
+      entry.totalSold += Number(o.total_amount ?? o.total ?? 0) || 0;
+      entry.orderCount += 1;
+      const tblNum = String(o.table_number || "").trim();
+      if (tblNum && tblNum.toLowerCase() !== "balcão" && o.order_type !== "pickup") {
+        entry.tables.add(o.table_session_id ? `session:${o.table_session_id}` : `table:${tblNum}`);
+      }
+    }
+
+    const waitersList = Array.from(byWaiter.values())
+      .map((w) => ({
+        name: w.name,
+        totalSold: w.totalSold,
+        orderCount: w.orderCount,
+        tablesServed: w.tables.size,
+        ticketAvg: w.orderCount > 0 ? w.totalSold / w.orderCount : 0,
+        estimatedCommission: isServiceFeeEnabled ? w.totalSold * (serviceFeeRate / 100) : 0,
+      }))
+      .sort((a, b) => b.totalSold - a.totalSold);
+
+    const teamTotalSold = waitersList.reduce((sum, w) => sum + w.totalSold, 0);
+    const teamOrderCount = waitersList.reduce((sum, w) => sum + w.orderCount, 0);
+    const teamCommission = isServiceFeeEnabled ? teamTotalSold * (serviceFeeRate / 100) : 0;
+
+    return {
+      waitersList,
+      teamTotalSold,
+      teamOrderCount,
+      teamCommission,
+    };
+  }, [canViewTeamReports, orders, isServiceFeeEnabled, serviceFeeRate]);
+
+  const handleOpenManageTables = () => {
+    const maxNum = tables.reduce((max, t) => {
+      const n = parseInt(t.table_number, 10);
+      return Number.isFinite(n) && n > max ? n : max;
+    }, 0);
+    setNewTableNumber(String(maxNum + 1));
+    setNewTableCapacity("4");
+    setIsManageTablesOpen(true);
+  };
+
+  const handleCreateTable = async (e) => {
+    e.preventDefault();
+    const cleanNum = String(newTableNumber || "").trim();
+    if (!cleanNum) {
+      toast.error("Informe o número ou identificação da mesa.");
+      return;
+    }
+    const alreadyExists = tables.some(
+      (t) => String(t.table_number).trim().toLowerCase() === cleanNum.toLowerCase()
+    );
+    if (alreadyExists) {
+      toast.error(`A Mesa ${cleanNum} já existe.`);
+      return;
+    }
+    setIsSavingTable(true);
+    try {
+      await RestaurantTable.create({
+        tenant_id: activeTenantId,
+        table_number: cleanNum,
+        label: `Mesa ${cleanNum}`,
+        capacity: parseInt(newTableCapacity, 10) || 4,
+        status: "available",
+      });
+      invalidateCache("restaurant_tables");
+      window.dispatchEvent(new CustomEvent("db_event_restaurant_tables", { detail: { type: "update" } }));
+      await loadAllData(true);
+      toast.success(`Mesa ${cleanNum} criada com sucesso!`);
+      const nextNum = (parseInt(cleanNum, 10) || tables.length) + 1;
+      setNewTableNumber(String(nextNum));
+    } catch (err) {
+      toast.error(err?.message || "Não foi possível criar a mesa.");
+    } finally {
+      setIsSavingTable(false);
+    }
+  };
+
+  const handleDeleteFreeTable = async (tbl) => {
+    if (!tbl || tbl.isOccupied) {
+      toast.error("Não é possível excluir uma mesa ocupada.");
+      return;
+    }
+    setDeletingTableId(tbl.id);
+    try {
+      await RestaurantTable.delete(tbl.id);
+      invalidateCache("restaurant_tables");
+      window.dispatchEvent(new CustomEvent("db_event_restaurant_tables", { detail: { type: "update" } }));
+      await loadAllData(true);
+      toast.success(`Mesa ${tbl.table_number} removida.`);
+    } catch (err) {
+      toast.error(err?.message || "Erro ao remover mesa.");
+    } finally {
+      setDeletingTableId(null);
+    }
+  };
 
   const enrichedTables = useMemo(() => {
     return [...tables]
@@ -2069,7 +2206,9 @@ export default function WaiterPage() {
                     realtimeConnected ? "bg-emerald-500" : "bg-amber-400"
                   )}
                 />
-                <span>Garçom: {waiterName}</span>
+                <span>
+                  {isHeadWaiter ? "Garçom Chefe" : "Garçom"}: {waiterName}
+                </span>
               </p>
             </div>
           </div>
@@ -2101,14 +2240,27 @@ export default function WaiterPage() {
         {viewMode === "tables" && (
           <main className="flex-1 flex flex-col">
             <div className="p-3 bg-gray-50 border-b border-gray-200 space-y-2.5">
-              <div className="relative">
-                <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                <Input
-                  value={tableSearch}
-                  onChange={(e) => setTableSearch(e.target.value)}
-                  placeholder="Buscar mesa ou cliente..."
-                  className="pl-9 h-10 !rounded-[4px] bg-white border-gray-300 text-sm"
-                />
+              <div className="flex items-center gap-2">
+                <div className="relative flex-1">
+                  <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <Input
+                    value={tableSearch}
+                    onChange={(e) => setTableSearch(e.target.value)}
+                    placeholder="Buscar mesa ou cliente..."
+                    className="pl-9 h-10 !rounded-[4px] bg-white border-gray-300 text-sm"
+                  />
+                </div>
+                {canManageTables && (
+                  <button
+                    type="button"
+                    onClick={handleOpenManageTables}
+                    className="h-10 px-3 !rounded-[4px] bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 text-xs font-bold flex items-center gap-1.5 shrink-0 cursor-pointer transition-colors"
+                    title="Criar ou remover mesas"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Mesas</span>
+                  </button>
+                )}
               </div>
 
               <div className="grid grid-cols-3 gap-1.5">
@@ -3032,6 +3184,55 @@ export default function WaiterPage() {
                 </div>
               )}
             </div>
+
+            {canViewTeamReports && teamShiftStats && (
+              <div className="space-y-2 pt-1">
+                <div className="flex items-center justify-between px-0.5">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-amber-800 flex items-center gap-1.5">
+                    <Crown className="w-3.5 h-3.5 text-amber-600" />
+                    Relatório ao Vivo da Equipe ({teamShiftStats.waitersList.length})
+                  </p>
+                  <span className="text-[11px] font-black text-gray-900 tabular-nums">
+                    Total: R$ {formatMoney(teamShiftStats.teamTotalSold)}
+                  </span>
+                </div>
+
+                {teamShiftStats.waitersList.length === 0 ? (
+                  <div className="bg-white border border-gray-200 rounded-[4px] p-4 text-center text-xs text-gray-500">
+                    Nenhum garçom lançou pedidos no turno de hoje ainda.
+                  </div>
+                ) : (
+                  <div className="bg-white border border-amber-200 rounded-[4px] divide-y divide-gray-200">
+                    {teamShiftStats.waitersList.map((w, idx) => (
+                      <div key={w.name} className="p-2.5 flex items-center justify-between gap-2 text-xs">
+                        <div className="min-w-0">
+                          <p className="font-bold text-gray-950 truncate flex items-center gap-1.5">
+                            <span className="inline-flex items-center justify-center w-4 h-4 rounded-full bg-amber-100 text-amber-900 text-[10px] font-black shrink-0">
+                              {idx + 1}
+                            </span>
+                            <span className="truncate">{w.name}</span>
+                          </p>
+                          <p className="text-[11px] text-gray-500 mt-0.5">
+                            {w.orderCount} {w.orderCount === 1 ? "pedido" : "pedidos"} • {w.tablesServed}{" "}
+                            {w.tablesServed === 1 ? "mesa" : "mesas"} • Ticket R$ {formatMoney(w.ticketAvg)}
+                          </p>
+                        </div>
+                        <div className="text-right shrink-0">
+                          <p className="font-black text-gray-950 tabular-nums">
+                            R$ {formatMoney(w.totalSold)}
+                          </p>
+                          {isServiceFeeEnabled && (
+                            <p className="text-[10px] font-bold text-[#047857] tabular-nums">
+                              10%: R$ {formatMoney(w.estimatedCommission)}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
           </main>
         )}
 
@@ -4137,6 +4338,96 @@ export default function WaiterPage() {
             />
           );
         })()}
+
+        {/* MODAL: GERENCIAR MESAS (GARÇOM CHEFE) */}
+        <Dialog open={isManageTablesOpen} onOpenChange={setIsManageTablesOpen}>
+          <DialogContent className="max-w-sm rounded-2xl p-4">
+            <DialogHeader>
+              <DialogTitle className="text-base font-black text-gray-950 flex items-center gap-2">
+                <Crown className="w-4 h-4 text-amber-600" />
+                Gerenciar Mesas do Salão
+              </DialogTitle>
+            </DialogHeader>
+
+            <form onSubmit={handleCreateTable} className="space-y-2.5 pt-1">
+              <div className="grid grid-cols-3 gap-2">
+                <div className="col-span-2">
+                  <label className="text-[11px] font-bold text-gray-600 block mb-1">
+                    Nº da Nova Mesa
+                  </label>
+                  <Input
+                    value={newTableNumber}
+                    onChange={(e) => setNewTableNumber(e.target.value)}
+                    placeholder="Ex: 16"
+                    className="h-9 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="text-[11px] font-bold text-gray-600 block mb-1">
+                    Lugares
+                  </label>
+                  <Input
+                    type="number"
+                    min="1"
+                    max="30"
+                    value={newTableCapacity}
+                    onChange={(e) => setNewTableCapacity(e.target.value)}
+                    className="h-9 text-sm"
+                  />
+                </div>
+              </div>
+              <Button
+                type="submit"
+                disabled={isSavingTable}
+                className="w-full h-9 bg-[#047857] hover:bg-[#036348] text-white font-bold text-xs cursor-pointer"
+              >
+                {isSavingTable ? "Criando..." : "Criar Nova Mesa"}
+              </Button>
+            </form>
+
+            <div className="pt-2 border-t border-gray-200 space-y-1.5">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-gray-500">
+                Mesas Cadastradas ({enrichedTables.length})
+              </p>
+              <div className="max-h-56 overflow-y-auto divide-y divide-gray-100 border border-gray-200 rounded-lg">
+                {enrichedTables.map((tbl) => (
+                  <div
+                    key={tbl.id}
+                    className="px-2.5 py-2 flex items-center justify-between gap-2 text-xs bg-white"
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span
+                        className={cn(
+                          "w-2 h-2 rounded-full shrink-0",
+                          tbl.isOccupied ? "bg-amber-500" : "bg-emerald-500"
+                        )}
+                      />
+                      <span className="font-bold text-gray-900">Mesa {tbl.table_number}</span>
+                      <span className="text-[11px] text-gray-500">
+                        {tbl.isOccupied ? "Ocupada" : "Livre"}
+                      </span>
+                    </div>
+                    {!tbl.isOccupied ? (
+                      <button
+                        type="button"
+                        disabled={deletingTableId === tbl.id}
+                        onClick={() => handleDeleteFreeTable(tbl)}
+                        className="p-1.5 text-rose-600 hover:bg-rose-50 rounded-md cursor-pointer disabled:opacity-50"
+                        title="Remover mesa livre"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    ) : (
+                      <span className="text-[10px] font-semibold text-amber-700 px-1.5 py-0.5 bg-amber-50 rounded">
+                        Em uso
+                      </span>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          </DialogContent>
+        </Dialog>
       </div>
     </div>
   );
