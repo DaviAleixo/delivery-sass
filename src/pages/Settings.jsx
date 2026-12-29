@@ -403,6 +403,13 @@ export default function SettingsPage() {
           console.warn("Falha no salvamento instantâneo via RPC:", rpcErr);
           await supabase.from("tenants").update({ ...payload, updated_date: new Date().toISOString() }).eq("id", currentTenantId);
         }
+        if (field === "blind_cash_closing") {
+          await supabase
+            .from("cash_sessions")
+            .update({ blind_closing: Boolean(value) })
+            .eq("tenant_id", currentTenantId)
+            .eq("status", "open");
+        }
         if (isPaymentMethodsOnlyField) {
           setTenantDetails((prev) => prev ? {
             ...prev,

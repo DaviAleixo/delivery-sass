@@ -268,9 +268,7 @@ export default function CashManagement() {
     return findOrphanShiftOrders(orders, lastClosedAtRef);
   }, [activeTenantId, serverOrphanOrders, orders, lastClosedAtRef]);
 
-  const isBlindActive = Boolean(
-    (tenantBlindClosing || (cashDrawerInfo.blindClosing && isCashDrawerOpen)) && !closingSaved
-  );
+  const isBlindActive = Boolean(tenantBlindClosing && !closingSaved);
 
   // Sincroniza a query string com a aba ativa
   const handleTabChange = (newTab) => {
