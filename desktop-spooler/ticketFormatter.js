@@ -196,56 +196,42 @@ export function formatOrderToThermalText(order, options = {}) {
   if (options.isReprint || order.is_reprint) {
     lines.push(centerText("[ 2a VIA / REIMPRESSAO ]", width));
   }
-  if (sectorName) {
-    lines.push(centerText(`*** SETOR: ${sectorName} ***`, width));
-  }
   lines.push(centerText(storeName.toUpperCase(), width));
-  if (!isProductionOnly) {
-    lines.push(centerText("SISTEMA PEDEMULEKE", width));
-  }
   lines.push(divider("=", width));
-  lines.push("");
 
-  // Número do Pedido e Identificação
-  lines.push(centerText(`>>> PEDIDO #${orderId} <<<`, width));
+  // Identificação enxuta do pedido (Mesa / Balcão / Delivery)
+  let mainTitle = `>>> DELIVERY #${orderId} <<<`;
+  if (orderType === "takeaway" || orderType === "pickup" || orderType === "balcao") {
+    mainTitle = `>>> BALCAO #${orderId} <<<`;
+  }
+  if (orderType === "dine_in" || order.table_number) {
+    const tableStr = order.table_number
+      ? (String(order.table_number).toLowerCase().includes("mesa")
+          ? String(order.table_number)
+          : `MESA ${order.table_number}`)
+      : "MESA SALAO";
+    mainTitle = `>>> ${cleanText(tableStr).toUpperCase()} <<<`;
+  }
+  lines.push(centerText(mainTitle, width));
 
   if (!isProductionOnly && order.driver_name) {
-    lines.push(centerText(`*** MOTOBOY: ${cleanText(order.driver_name).toUpperCase()} ***`, width));
+    lines.push(centerText(`MOTOBOY: ${cleanText(order.driver_name).toUpperCase()}`, width));
   }
-  
-  let channelBadge = "DELIVERY - ENTREGA";
-  if (orderType === "takeaway" || orderType === "pickup" || orderType === "balcao") {
-    channelBadge = "RETIRADA NO BALCAO";
-  }
-  if (orderType === "dine_in" || order.table_number) {
-    const tableStr = order.table_number 
-      ? (String(order.table_number).toLowerCase().includes("mesa") ? order.table_number : `MESA ${order.table_number}`) 
-      : "MESA SALAO";
-    channelBadge = `CONSUMO NO SALAO: ${tableStr.toUpperCase()}`;
-  }
-  lines.push(centerText(`[ ${channelBadge} ]`, width));
 
-  const dataHora = order.created_date 
-    ? new Date(order.created_date).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" }) 
+  const dataHora = order.created_date
+    ? new Date(order.created_date).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" })
     : new Date().toLocaleString("pt-BR");
-  lines.push(padLine("Horario:", dataHora, width));
-  lines.push(divider("-", width));
-
-  // Dados do Cliente ou Mesa
+  lines.push(padLine("Hora:", dataHora, width));
+  if (order.waiter_name) {
+    lines.push(`Garcom: ${cleanText(order.waiter_name)}`);
+  }
   if (orderType === "dine_in" || order.table_number) {
-    lines.push("DADOS DA MESA:");
-    lines.push(`Mesa: ${cleanText(order.table_number || "Salao")}`);
-    if (order.waiter_name) {
-      lines.push(`Garcom: ${cleanText(order.waiter_name)}`);
-    }
     if (order.customer_name) {
-      lines.push(`Identificacao: ${cleanText(order.customer_name)}`);
+      lines.push(`Cliente: ${cleanText(order.customer_name)}`);
     }
+    lines.push(divider("-", width));
   } else {
-    lines.push(`CLIENTE: ${cleanText(order.customer_name || "Nao informado")}`);
-    if (order.waiter_name) {
-      lines.push(`Garcom: ${cleanText(order.waiter_name)}`);
-    }
+    lines.push(`Cliente: ${cleanText(order.customer_name || "Nao informado")}`);
     if (!isProductionOnly) {
       if (order.customer_phone) {
         lines.push(`WhatsApp/Tel: ${cleanText(order.customer_phone)}`);
@@ -404,11 +390,6 @@ export function formatOrderToThermalText(order, options = {}) {
     wrappedBrand.forEach((b) => lines.push(b));
   }
   lines.push(divider("-", width));
-
-  // Rodapé da Via 1
-  lines.push("");
-  lines.push(centerText("Obrigado pela preferencia!", width));
-  lines.push(centerText("www.pedemuleke.com", width));
 
   // ========================================================
   // SE FOR DELIVERY: IMPRIME AUTOMATICAMENTE A VIA DO MOTOBOY
