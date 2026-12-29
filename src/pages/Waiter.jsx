@@ -264,6 +264,7 @@ export default function WaiterPage() {
   const [closeCashGiven, setCloseCashGiven] = useState("");
   const [partialAmountInput, setPartialAmountInput] = useState("");
   const [partialPayerName, setPartialPayerName] = useState("");
+  const [lockedComandaName, setLockedComandaName] = useState(null);
   const [partialPayScope, setPartialPayScope] = useState("full_comanda"); // "full_comanda" | "custom"
   const [partialComandaSelections, setPartialComandaSelections] = useState({});
   const [isClosingTable, setIsClosingTable] = useState(false);
@@ -2457,6 +2458,7 @@ export default function WaiterPage() {
                                 Math.max(0, personTotalWithFee - person.paidAmount)
                               );
                               setCloseMode("comanda");
+                              setLockedComandaName(person.name);
                               setPartialPayerName(person.name);
                               setPartialPayScope("full_comanda");
                               setPartialAmountInput(personRemaining.toFixed(2).replace(".", ","));
@@ -3422,6 +3424,7 @@ export default function WaiterPage() {
             setIsCloseTableOpen(open);
             if (!open) {
               setCloseMode("comanda");
+              setLockedComandaName(null);
               setShowDiscountInput(false);
               setPartialComandaSelections({});
             }
@@ -3675,64 +3678,47 @@ export default function WaiterPage() {
                           </div>
                         )}
 
-                        {closeMode === "comanda" && (
+                        {closeMode === "comanda" && !lockedComandaName && partialBreakdown.openComandas.length > 1 && (
                           <div className="space-y-2 bg-gray-50/80 border border-gray-200 rounded-[4px] p-3">
-                            {partialBreakdown.openComandas.length > 0 ? (
-                              <>
-                                <p className="text-[11px] font-bold text-gray-600">
-                                  Qual comanda vai quitar agora?
-                                </p>
-                                <div className="divide-y divide-gray-200 border border-gray-200 rounded-[4px] bg-white overflow-hidden">
-                                  {partialBreakdown.openComandas.map((p) => {
-                                    const isSelectedPayer =
-                                      (selectedSingleComanda?.name || "").toLowerCase() === p.name.toLowerCase();
-                                    return (
-                                      <button
-                                        key={p.name}
-                                        type="button"
-                                        onClick={() => setPartialPayerName(p.name)}
+                            <p className="text-[11px] font-bold text-gray-600">
+                              Qual comanda vai quitar agora?
+                            </p>
+                            <div className="divide-y divide-gray-200 border border-gray-200 rounded-[4px] bg-white overflow-hidden">
+                              {partialBreakdown.openComandas.map((p) => {
+                                const isSelectedPayer =
+                                  (selectedSingleComanda?.name || "").toLowerCase() === p.name.toLowerCase();
+                                return (
+                                  <button
+                                    key={p.name}
+                                    type="button"
+                                    onClick={() => setPartialPayerName(p.name)}
+                                    className={cn(
+                                      "w-full px-3 py-2 flex items-center justify-between text-xs cursor-pointer transition-colors",
+                                      isSelectedPayer
+                                        ? "bg-emerald-50/70 text-gray-950 font-bold"
+                                        : "bg-white text-gray-700 hover:bg-gray-50 font-medium"
+                                    )}
+                                  >
+                                    <span className="flex items-center gap-2">
+                                      <span
                                         className={cn(
-                                          "w-full px-3 py-2 flex items-center justify-between text-xs cursor-pointer transition-colors",
+                                          "w-3.5 h-3.5 rounded-full border flex items-center justify-center shrink-0",
                                           isSelectedPayer
-                                            ? "bg-emerald-50/70 text-gray-950 font-bold"
-                                            : "bg-white text-gray-700 hover:bg-gray-50 font-medium"
+                                            ? "border-[#047857] bg-[#047857]"
+                                            : "border-gray-300 bg-white"
                                         )}
                                       >
-                                        <span className="flex items-center gap-2">
-                                          <span
-                                            className={cn(
-                                              "w-3.5 h-3.5 rounded-full border flex items-center justify-center shrink-0",
-                                              isSelectedPayer
-                                                ? "border-[#047857] bg-[#047857]"
-                                                : "border-gray-300 bg-white"
-                                            )}
-                                          >
-                                            {isSelectedPayer && <span className="w-1.5 h-1.5 rounded-full bg-white" />}
-                                          </span>
-                                          <span className="truncate">{p.name}</span>
-                                        </span>
-                                        <span className="font-mono font-bold tabular-nums text-gray-900">
-                                          R$ {formatMoney(p.rem)}
-                                        </span>
-                                      </button>
-                                    );
-                                  })}
-                                </div>
-                                {selectedSingleComanda && (
-                                  <div className="flex items-center justify-between bg-emerald-50 border border-emerald-200 rounded-[4px] px-3 py-2 text-xs">
-                                    <span className="font-bold text-emerald-950">Total da comanda ({selectedSingleComanda.name}):</span>
-                                    <span className="font-black text-[#047857] tabular-nums">
-                                      R$ {formatMoney(Math.max(0, selectedSingleComanda.rem - appliedCbDiscount))}
+                                        {isSelectedPayer && <span className="w-1.5 h-1.5 rounded-full bg-white" />}
+                                      </span>
+                                      <span className="truncate">{p.name}</span>
                                     </span>
-                                  </div>
-                                )}
-                              </>
-                            ) : (
-                              <div className="flex items-center justify-between text-xs font-bold text-gray-900">
-                                <span>Total a quitar:</span>
-                                <span className="tabular-nums">R$ {formatMoney(Math.max(0, remainingBeforeCashback - appliedCbDiscount))}</span>
-                              </div>
-                            )}
+                                    <span className="font-mono font-bold tabular-nums text-gray-900">
+                                      R$ {formatMoney(p.rem)}
+                                    </span>
+                                  </button>
+                                );
+                              })}
+                            </div>
                           </div>
                         )}
 
