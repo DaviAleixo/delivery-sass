@@ -26,7 +26,7 @@ const STORAGE_PREFIX = "vrumburguer_db_";
 const TABLE_COLUMNS = {
   settings: "id,restaurant_name,restaurant_logo,opening_time,closing_time,open_days,phone,address,instagram,whatsapp,delivery_fee,min_order_value,delivery_time,manual_store_open,manual_override_date,pizza_pricing_rule",
   categories: "id,tenant_id,name,order_index,is_combo,created_date,type,pizza_sizes,sector_id",
-  products: "id,tenant_id,name,description,price,category,category_id,image_url,available,popular,created_date,pizza_prices,sector_id,track_stock,unit,stock_qty,min_stock_qty,cost_price,barcode,ncm,cest,cfop,csosn,origin,cst_pis,aliq_pis,cst_cofins,aliq_cofins,cst_ibs_cbs,c_class_trib",
+  products: "id,tenant_id,name,description,price,category,category_id,image_url,available,popular,created_date,pizza_prices,sector_id,track_stock,is_ingredient,unit,stock_qty,min_stock_qty,cost_price,barcode,ncm,cest,cfop,csosn,origin,cst_pis,aliq_pis,cst_cofins,aliq_cofins,cst_ibs_cbs,c_class_trib",
   product_additionals: "id,tenant_id,product_id,name,price,required,max_quantity,active",
   complement_groups: "id,tenant_id,name,description,min_quantity,max_quantity,free_quantity,is_size_selector,required,active,order_index,is_pizza_crust",
   complement_items: "id,tenant_id,group_id,name,description,price,max_quantity,image_url,active,order_index",
