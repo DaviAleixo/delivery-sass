@@ -1031,10 +1031,16 @@ export default function Layout({ children, currentPageName }) {
               </div>
             </SidebarHeader>
             
-            <SidebarContent className="p-3 bg-white">
-              <SidebarGroup>
+            <SidebarContent className="px-3 py-3.5 bg-white">
+              <SidebarGroup className="p-0">
                 <SidebarGroupContent>
-                  <SidebarMenu className="space-y-1">
+                  {/* Seção 1: Acesso Rápido */}
+                  <div className="px-3 pb-1.5">
+                    <span className="text-[10px] font-bold uppercase tracking-widest text-stone-400">
+                      Operação Rápida
+                    </span>
+                  </div>
+                  <SidebarMenu className="space-y-0.5">
                     {sidebarGroups.topItems.map((item) => {
                       const isActive = location.pathname === item.url;
                       const isOrdersItem = item.title === "Pedidos";
@@ -1043,25 +1049,33 @@ export default function Layout({ children, currentPageName }) {
                         <SidebarMenuItem key={item.title}>
                           <SidebarMenuButton
                             asChild
-                            className={`h-10 transition-all duration-150 rounded-2xl px-3.5 text-[13.5px] ${
+                            className={`h-10 transition-all duration-150 rounded-xl px-2.5 text-[13.5px] ${
                               isActive
-                                ? "bg-[#E6F4EA] text-[#047857] font-bold shadow-none hover:bg-[#E6F4EA] hover:text-[#047857]"
-                                : "text-gray-600 hover:bg-gray-50/80 hover:text-gray-950 font-medium"
+                                ? "bg-[#E6F4EA] text-[#047857] font-bold shadow-2xs ring-1 ring-[#047857]/15 hover:bg-[#E6F4EA] hover:text-[#047857]"
+                                : "text-stone-600 hover:bg-stone-100/80 hover:text-stone-900 font-medium"
                             }`}
                           >
                             <Link to={item.url} className="flex items-center justify-between w-full">
-                              <div className="flex items-center gap-3 truncate">
-                                <item.icon className={`w-4 h-4 flex-shrink-0 ${isActive ? "text-[#047857]" : "text-gray-500"}`} />
+                              <div className="flex items-center gap-2.5 truncate">
+                                <span
+                                  className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 transition-colors ${
+                                    isActive
+                                      ? "bg-[#047857] text-white shadow-2xs"
+                                      : "bg-stone-100/90 text-stone-500 group-hover:text-stone-800"
+                                  }`}
+                                >
+                                  <item.icon className="w-3.5 h-3.5" />
+                                </span>
                                 <span className="truncate">{item.title}</span>
                               </div>
                               {isOrdersItem && (
                                 <span
-                                  className={`ml-auto text-xs font-bold px-2 py-0.5 rounded-full flex items-center justify-center min-w-[20px] ${
+                                  className={`ml-auto text-[11px] font-bold px-2 py-0.5 rounded-full flex items-center justify-center min-w-[22px] ${
                                     isActive
                                       ? "bg-[#D1E9DF] text-[#047857]"
                                       : pendingOrdersCount > 0
                                         ? "bg-[#047857] text-white animate-pulse"
-                                        : "text-gray-400 bg-gray-100"
+                                        : "text-stone-500 bg-stone-100"
                                   }`}
                                 >
                                   {pendingOrdersCount}
@@ -1072,100 +1086,143 @@ export default function Layout({ children, currentPageName }) {
                         </SidebarMenuItem>
                       );
                     })}
+                  </SidebarMenu>
 
-                    {/* Pastas Retráteis (Árvore de Hierarquia) */}
-                    {sidebarGroups.groups.map((group) => {
-                      const isOpen = openNavGroup === group.id;
-                      const hasActiveChild = group.items.some((it) => location.pathname === it.url);
-                      const GroupIcon = group.icon;
+                  {/* Seção 2: Módulos em Árvore Retrátil */}
+                  {sidebarGroups.groups.length > 0 && (
+                    <div className="mt-4 pt-3 border-t border-stone-100">
+                      <div className="px-3 pb-1.5">
+                        <span className="text-[10px] font-bold uppercase tracking-widest text-stone-400">
+                          Módulos & Gestão
+                        </span>
+                      </div>
+                      <SidebarMenu className="space-y-0.5">
+                        {sidebarGroups.groups.map((group) => {
+                          const isOpen = openNavGroup === group.id;
+                          const hasActiveChild = group.items.some((it) => location.pathname === it.url);
+                          const GroupIcon = group.icon;
 
-                      return (
-                        <SidebarMenuItem key={group.id} className="pt-0.5">
-                          <button
-                            type="button"
-                            onClick={() => setOpenNavGroup((prev) => (prev === group.id ? null : group.id))}
-                            className={`w-full h-10 flex items-center justify-between rounded-2xl px-3.5 text-[13.5px] transition-all duration-150 cursor-pointer ${
-                              hasActiveChild && !isOpen
-                                ? "bg-[#E6F4EA]/70 text-[#047857] font-semibold"
-                                : isOpen
-                                  ? "bg-stone-100/80 text-stone-900 font-semibold"
-                                  : "text-gray-600 hover:bg-gray-50/80 hover:text-gray-950 font-medium"
-                            }`}
-                          >
-                            <div className="flex items-center gap-3 truncate">
-                              <GroupIcon className={`w-4 h-4 flex-shrink-0 ${hasActiveChild ? "text-[#047857]" : "text-gray-500"}`} />
-                              <span className="truncate">{group.label}</span>
-                            </div>
-                            {isOpen ? (
-                              <ChevronDown className="w-4 h-4 text-gray-400 shrink-0" />
-                            ) : (
-                              <ChevronRight className="w-4 h-4 text-gray-400 shrink-0" />
-                            )}
-                          </button>
-
-                          {isOpen && (
-                            <div className="mt-1 ml-5 pl-2.5 border-l border-stone-200 space-y-0.5">
-                              {group.items.map((item) => {
-                                const isActive = location.pathname === item.url;
-                                return (
-                                  <SidebarMenuButton
-                                    key={item.title}
-                                    asChild
-                                    className={`h-9 transition-all duration-150 rounded-xl px-3 text-[13px] ${
-                                      isActive
-                                        ? "bg-[#E6F4EA] text-[#047857] font-bold shadow-none hover:bg-[#E6F4EA] hover:text-[#047857]"
-                                        : "text-gray-600 hover:bg-gray-50/80 hover:text-gray-950 font-medium"
+                          return (
+                            <SidebarMenuItem key={group.id}>
+                              <button
+                                type="button"
+                                onClick={() => setOpenNavGroup((prev) => (prev === group.id ? null : group.id))}
+                                className={`w-full h-10 flex items-center justify-between rounded-xl px-2.5 text-[13.5px] transition-all duration-150 cursor-pointer focus:outline-none ${
+                                  hasActiveChild && !isOpen
+                                    ? "bg-[#E6F4EA]/90 text-[#047857] font-semibold ring-1 ring-[#047857]/15"
+                                    : isOpen
+                                      ? "bg-stone-100 text-stone-900 font-semibold"
+                                      : "text-stone-600 hover:bg-stone-100/80 hover:text-stone-900 font-medium"
+                                }`}
+                              >
+                                <div className="flex items-center gap-2.5 truncate">
+                                  <span
+                                    className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 transition-colors ${
+                                      hasActiveChild
+                                        ? "bg-[#E6F4EA] text-[#047857] ring-1 ring-[#047857]/20"
+                                        : isOpen
+                                          ? "bg-white text-stone-800 shadow-2xs"
+                                          : "bg-stone-100/90 text-stone-500"
                                     }`}
                                   >
-                                    <Link to={item.url} className="flex items-center gap-2.5 w-full truncate">
-                                      <item.icon className={`w-3.5 h-3.5 flex-shrink-0 ${isActive ? "text-[#047857]" : "text-gray-400"}`} />
-                                      <span className="truncate">{item.title}</span>
-                                    </Link>
-                                  </SidebarMenuButton>
-                                );
-                              })}
-                            </div>
-                          )}
-                        </SidebarMenuItem>
-                      );
-                    })}
+                                    <GroupIcon className="w-3.5 h-3.5" />
+                                  </span>
+                                  <span className="truncate">{group.label}</span>
+                                </div>
+                                <ChevronRight
+                                  className={`w-3.5 h-3.5 shrink-0 transition-transform duration-200 ${
+                                    isOpen ? "rotate-90 text-stone-700" : "text-stone-400"
+                                  }`}
+                                />
+                              </button>
 
-                    {/* Fixo no rodapé do menu (Configurações) */}
-                    {sidebarGroups.bottomItems.map((item) => {
-                      const isActive = location.pathname === item.url;
-                      return (
-                        <SidebarMenuItem key={item.title} className="pt-0.5">
-                          <SidebarMenuButton
-                            asChild
-                            className={`h-10 transition-all duration-150 rounded-2xl px-3.5 text-[13.5px] ${
-                              isActive
-                                ? "bg-[#E6F4EA] text-[#047857] font-bold shadow-none hover:bg-[#E6F4EA] hover:text-[#047857]"
-                                : "text-gray-600 hover:bg-gray-50/80 hover:text-gray-950 font-medium"
-                            }`}
-                          >
-                            <Link to={item.url} className="flex items-center justify-between w-full">
-                              <div className="flex items-center gap-3 truncate">
-                                <item.icon className={`w-4 h-4 flex-shrink-0 ${isActive ? "text-[#047857]" : "text-gray-500"}`} />
-                                <span className="truncate">{item.title}</span>
-                              </div>
-                              <ChevronRight className="w-4 h-4 text-gray-400 ml-auto shrink-0" />
-                            </Link>
-                          </SidebarMenuButton>
-                        </SidebarMenuItem>
-                      );
-                    })}
-                  </SidebarMenu>
+                              {isOpen && (
+                                <div className="mt-1 ml-6 pl-2.5 border-l-2 border-[#D1E9DF] space-y-0.5 animate-in fade-in slide-in-from-top-1 duration-150">
+                                  {group.items.map((item) => {
+                                    const isActive = location.pathname === item.url;
+                                    return (
+                                      <SidebarMenuButton
+                                        key={item.title}
+                                        asChild
+                                        className={`h-8.5 transition-all duration-150 rounded-lg px-2.5 text-[13px] ${
+                                          isActive
+                                            ? "bg-[#E6F4EA] text-[#047857] font-bold shadow-none hover:bg-[#E6F4EA] hover:text-[#047857]"
+                                            : "text-stone-600 hover:bg-stone-100/70 hover:text-stone-900 font-medium"
+                                        }`}
+                                      >
+                                        <Link to={item.url} className="flex items-center justify-between w-full truncate">
+                                          <div className="flex items-center gap-2 truncate">
+                                            <item.icon className={`w-3.5 h-3.5 flex-shrink-0 ${isActive ? "text-[#047857]" : "text-stone-400"}`} />
+                                            <span className="truncate">{item.title}</span>
+                                          </div>
+                                          {isActive && (
+                                            <span className="w-1.5 h-1.5 rounded-full bg-[#047857] shrink-0" />
+                                          )}
+                                        </Link>
+                                      </SidebarMenuButton>
+                                    );
+                                  })}
+                                </div>
+                              )}
+                            </SidebarMenuItem>
+                          );
+                        })}
+                      </SidebarMenu>
+                    </div>
+                  )}
+
+                  {/* Seção 3: Sistema / Configurações */}
+                  {sidebarGroups.bottomItems.length > 0 && (
+                    <div className="mt-4 pt-3 border-t border-stone-100">
+                      <SidebarMenu className="space-y-0.5">
+                        {sidebarGroups.bottomItems.map((item) => {
+                          const isActive = location.pathname === item.url;
+                          return (
+                            <SidebarMenuItem key={item.title}>
+                              <SidebarMenuButton
+                                asChild
+                                className={`h-10 transition-all duration-150 rounded-xl px-2.5 text-[13.5px] ${
+                                  isActive
+                                    ? "bg-[#E6F4EA] text-[#047857] font-bold shadow-2xs ring-1 ring-[#047857]/15 hover:bg-[#E6F4EA] hover:text-[#047857]"
+                                    : "text-stone-600 hover:bg-stone-100/80 hover:text-stone-900 font-medium"
+                                }`}
+                              >
+                                <Link to={item.url} className="flex items-center justify-between w-full">
+                                  <div className="flex items-center gap-2.5 truncate">
+                                    <span
+                                      className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 transition-colors ${
+                                        isActive
+                                          ? "bg-[#047857] text-white shadow-2xs"
+                                          : "bg-stone-100/90 text-stone-500"
+                                      }`}
+                                    >
+                                      <item.icon className="w-3.5 h-3.5" />
+                                    </span>
+                                    <span className="truncate">{item.title}</span>
+                                  </div>
+                                  <ChevronRight className="w-3.5 h-3.5 text-stone-400 ml-auto shrink-0" />
+                                </Link>
+                              </SidebarMenuButton>
+                            </SidebarMenuItem>
+                          );
+                        })}
+                      </SidebarMenu>
+                    </div>
+                  )}
                 </SidebarGroupContent>
               </SidebarGroup>
 
-              <SidebarGroup className="mt-auto pt-3 border-t border-gray-150">
+              <SidebarGroup className="mt-auto pt-3 border-t border-stone-100 p-0">
                 <SidebarGroupContent>
                   <SidebarMenu>
                     <SidebarMenuItem>
-                      <SidebarMenuButton asChild className="rounded-2xl border border-[#D1E9DF] text-gray-800 hover:bg-[#D1E9DF]/30 hover:text-[#047857] hover:border-[#047857]/40 transition-all font-bold text-sm">
-                        <Link to={`/${activeSlug}/menu`} target="_blank" className="flex items-center gap-3 px-3.5 py-2.5">
-                          <ShoppingBag className="w-4 h-4 text-[#047857] flex-shrink-0" />
-                          <span>Ver Cardápio Online</span>
+                      <SidebarMenuButton asChild className="h-10 rounded-xl bg-emerald-50/70 border border-[#D1E9DF] text-[#047857] hover:bg-[#E6F4EA] hover:border-[#047857]/30 transition-all font-semibold text-[13px]">
+                        <Link to={`/${activeSlug}/menu`} target="_blank" className="flex items-center justify-between px-3 py-2">
+                          <div className="flex items-center gap-2.5">
+                            <ShoppingBag className="w-4 h-4 text-[#047857] flex-shrink-0" />
+                            <span>Ver Cardápio Online</span>
+                          </div>
+                          <ExternalLink className="w-3.5 h-3.5 opacity-60 shrink-0" />
                         </Link>
                       </SidebarMenuButton>
                     </SidebarMenuItem>
