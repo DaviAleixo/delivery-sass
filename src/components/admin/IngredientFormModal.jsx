@@ -91,7 +91,9 @@ export default function IngredientFormModal({
         editIngredient.min_stock_qty > 0 ? String(editIngredient.min_stock_qty) : ""
       );
       setInitialQty("");
-      setUnitCost("");
+      setUnitCost(
+        editIngredient.cost_price > 0 ? String(editIngredient.cost_price) : ""
+      );
       setPackQty("");
       setPackPrice("");
     } else {
@@ -143,11 +145,13 @@ export default function IngredientFormModal({
       if (isEditing) {
         const updated = await updateIngredientPackaging(tenantId, editIngredient.id, {
           name: name.trim(),
+          unit,
+          unitCost: unitCost !== "" ? Number(unitCost) || 0 : undefined,
           purchaseUnit: purchaseUnit || null,
           purchaseQty: purchaseUnit ? Number(purchaseQty) : null,
           minStockQty: Number(minStockQty) || 0,
         });
-        toast.success(`Embalagem de "${updated.name}" atualizada!`);
+        toast.success(`Insumo "${updated.name}" atualizado!`);
         onOpenChange(false);
         if (onCreated) await onCreated(updated);
       } else {
@@ -178,7 +182,7 @@ export default function IngredientFormModal({
           <DialogTitle className="flex items-center gap-2">
             <FlaskConical className="w-5 h-5 text-emerald-700" />
             {isEditing
-              ? `Configurar Embalagem: ${editIngredient?.name}`
+              ? `Editar Insumo: ${editIngredient?.name}`
               : "Novo Insumo / Matéria-Prima"}
           </DialogTitle>
         </DialogHeader>
@@ -186,7 +190,7 @@ export default function IngredientFormModal({
         <form onSubmit={handleSubmit} className="space-y-4">
           <p className="text-xs text-gray-500">
             {isEditing
-              ? "Configure como você compra este insumo para ver o saldo em pacotes/garrafas e dar entrada automática."
+              ? "Edite nome, unidade, custo unitário, alerta mínimo e embalagem de compra deste insumo."
               : "Insumos ficam apenas no estoque interno para montar a Ficha Técnica de drinks e pratos. Eles não aparecem no cardápio de vendas."}
           </p>
 
@@ -205,9 +209,8 @@ export default function IngredientFormModal({
               <Label className="text-xs">Unidade na Ficha *</Label>
               <select
                 value={unit}
-                disabled={isEditing}
                 onChange={(e) => setUnit(e.target.value)}
-                className="w-full h-9 rounded-md border border-input bg-white px-2.5 text-sm disabled:opacity-60"
+                className="w-full h-9 rounded-md border border-input bg-white px-2.5 text-sm"
               >
                 {UNIT_OPTIONS.map((opt) => (
                   <option key={opt.value} value={opt.value}>
@@ -350,16 +353,29 @@ export default function IngredientFormModal({
           )}
 
           {isEditing && (
-            <div className="space-y-1.5">
-              <Label className="text-xs">Alerta Mínimo ({unit})</Label>
-              <Input
-                type="number"
-                step="0.0001"
-                min="0"
-                placeholder={`Ex: ${unitEx.min}`}
-                value={minStockQty}
-                onChange={(e) => setMinStockQty(e.target.value)}
-              />
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label className="text-xs">Custo por 1 {unit} (R$)</Label>
+                <Input
+                  type="number"
+                  step="0.0001"
+                  min="0"
+                  placeholder={`Ex: ${unitEx.cost}`}
+                  value={unitCost}
+                  onChange={(e) => setUnitCost(e.target.value)}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label className="text-xs">Alerta Mínimo ({unit})</Label>
+                <Input
+                  type="number"
+                  step="0.0001"
+                  min="0"
+                  placeholder={`Ex: ${unitEx.min}`}
+                  value={minStockQty}
+                  onChange={(e) => setMinStockQty(e.target.value)}
+                />
+              </div>
             </div>
           )}
 
@@ -371,7 +387,7 @@ export default function IngredientFormModal({
               {saving
                 ? "Salvando..."
                 : isEditing
-                ? "Salvar Embalagem"
+                ? "Salvar Alterações"
                 : "Cadastrar Insumo"}
             </Button>
           </DialogFooter>

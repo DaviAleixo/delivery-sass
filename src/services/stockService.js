@@ -590,6 +590,10 @@ export async function updateIngredientPackaging(tenantId, productId, payload) {
   };
   if (minQty !== undefined) updateData.min_stock_qty = minQty;
   if (payload?.name && String(payload.name).trim()) updateData.name = String(payload.name).trim();
+  if (payload?.unit && String(payload.unit).trim()) updateData.unit = String(payload.unit).trim();
+  if (payload?.unitCost !== undefined && payload?.unitCost !== null && payload?.unitCost !== "") {
+    updateData.cost_price = Math.max(0, toNumber(payload.unitCost, 0));
+  }
 
   const { data, error } = await supabase
     .from("products")

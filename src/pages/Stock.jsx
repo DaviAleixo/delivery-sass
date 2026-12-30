@@ -31,6 +31,7 @@ import {
   FlaskConical,
   Trash2,
   ArrowRightLeft,
+  Pencil,
 } from "lucide-react";
 import { toast } from "sonner";
 import { useTenant } from "@/lib/TenantContext";
@@ -816,6 +817,19 @@ export default function Stock() {
                               >
                                 <SlidersHorizontal className="w-3.5 h-3.5 text-amber-600" />
                                 Ajuste
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                className="h-8 text-xs gap-1"
+                                onClick={() => {
+                                  setEditingIngredient(ing);
+                                  setIngredientModalOpen(true);
+                                }}
+                                title="Editar insumo"
+                              >
+                                <Pencil className="w-3.5 h-3.5 text-gray-600" />
+                                Editar
                               </Button>
                               <Button
                                 size="sm"
