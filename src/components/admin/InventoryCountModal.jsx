@@ -270,10 +270,21 @@ export default function InventoryCountModal({
                           {Math.abs(delta) < 0.0001 ? (
                             <span className="text-stone-400 font-normal">Ok</span>
                           ) : (
-                            <span className={delta < 0 ? "text-rose-600" : "text-emerald-700"}>
-                              {delta > 0 ? "+" : ""}
-                              {delta.toLocaleString("pt-BR")} {item.unit}
-                            </span>
+                            <div className={delta < 0 ? "text-rose-600" : "text-emerald-700"}>
+                              <div>
+                                {delta > 0 ? "+" : ""}
+                                {(delta / activeOpt.factor).toLocaleString("pt-BR", {
+                                  maximumFractionDigits: 3,
+                                })}{" "}
+                                {activeOpt.label}
+                              </div>
+                              {activeOpt.factor !== 1 && (
+                                <div className="text-[10px] font-normal opacity-80">
+                                  ({delta > 0 ? "+" : ""}
+                                  {delta.toLocaleString("pt-BR")} {item.unit})
+                                </div>
+                              )}
+                            </div>
                           )}
                         </td>
                       </tr>
