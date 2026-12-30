@@ -103,6 +103,13 @@ export default function NfeXmlImportModal({
           ? String(byEan.id)
           : "";
 
+        const matchedObj = matchedProductId ? productsById[matchedProductId] : null;
+        const packMatchesXml =
+          matchedObj?.purchase_unit &&
+          matchedObj?.purchase_qty > 0 &&
+          String(matchedObj.purchase_unit).trim().toUpperCase() ===
+            String(item.unit || "").trim().toUpperCase();
+
         return {
           lineNumber: item.lineNumber,
           supplierProductCode: item.supplierProductCode,
@@ -121,6 +128,8 @@ export default function NfeXmlImportModal({
           productId: matchedProductId,
           conversionFactor: saved?.conversion_factor
             ? String(saved.conversion_factor)
+            : packMatchesXml
+            ? String(matchedObj.purchase_qty)
             : String(item.suggestedConversionFactor || 1),
           matchedFromSaved: Boolean(saved?.product_id),
           include: true,
@@ -252,7 +261,7 @@ export default function NfeXmlImportModal({
                     <th className="px-3 py-2.5 text-center">Importar</th>
                     <th className="px-3 py-2.5 text-left">Item na NF-e</th>
                     <th className="px-3 py-2.5 text-left min-w-[230px]">Vincular ao Produto</th>
-                    <th className="px-3 py-2.5 text-center w-24">Fator Conv.</th>
+                    <th className="px-3 py-2.5 text-center w-36">Qtd. por Embalagem</th>
                     <th className="px-3 py-2.5 text-right">Entrada Final</th>
                     <th className="px-3 py-2.5 text-right">Custo Unit. Final</th>
                   </tr>
@@ -291,7 +300,19 @@ export default function NfeXmlImportModal({
                           <select
                             className="w-full h-9 rounded-md border border-input bg-white px-2 text-xs"
                             value={row.productId}
-                            onChange={(e) => updateRow(idx, { productId: e.target.value })}
+                            onChange={(e) => {
+                              const nextProdId = e.target.value;
+                              const nextProd = nextProdId ? productsById[nextProdId] : null;
+                              const packMatches =
+                                nextProd?.purchase_unit &&
+                                nextProd?.purchase_qty > 0 &&
+                                String(nextProd.purchase_unit).trim().toUpperCase() ===
+                                  String(row.xmlUnit || "").trim().toUpperCase();
+                              updateRow(idx, {
+                                productId: nextProdId,
+                                ...(packMatches ? { conversionFactor: String(nextProd.purchase_qty) } : {}),
+                              });
+                            }}
                             disabled={!row.include}
                           >
                             <option value="">-- Selecione o produto --</option>
@@ -312,7 +333,7 @@ export default function NfeXmlImportModal({
                             row.savedUnit.toUpperCase() !== String(row.xmlUnit || "").toUpperCase() && (
                               <div className="text-[11px] text-amber-700 font-medium flex items-center gap-1 mt-1">
                                 <AlertCircle className="w-3 h-3 shrink-0" />
-                                Unidade mudou ({row.savedUnit} → {row.xmlUnit}). Confira o fator!
+                                Unidade mudou ({row.savedUnit} → {row.xmlUnit}). Confira quanto vem por embalagem!
                               </div>
                             )}
                           {row.include &&
@@ -322,7 +343,7 @@ export default function NfeXmlImportModal({
                             Number(row.conversionFactor) === 1 && (
                               <div className="text-[11px] text-amber-700 flex items-center gap-1 mt-1">
                                 <AlertCircle className="w-3 h-3 shrink-0" />
-                                Nota em {row.xmlUnit} e produto em {linkedProduct.unit}. Ajuste o fator se necessário.
+                                Nota em {row.xmlUnit} e estoque em {linkedProduct.unit}. Informe quantas {linkedProduct.unit} vêm em 1 {row.xmlUnit}.
                               </div>
                             )}
                           {row.include && !row.productId && (
@@ -334,16 +355,21 @@ export default function NfeXmlImportModal({
                         </td>
 
                         <td className="px-3 py-3">
-                          <Input
-                            type="number"
-                            step="0.001"
-                            min="0.001"
-                            className="h-9 text-center text-xs"
-                            value={row.conversionFactor}
-                            onChange={(e) => updateRow(idx, { conversionFactor: e.target.value })}
-                            disabled={!row.include}
-                            title={`Quantas ${linkedProduct?.unit || "UN"} tem em 1 ${row.xmlUnit}`}
-                          />
+                          <div className="space-y-1">
+                            <Input
+                              type="number"
+                              step="0.001"
+                              min="0.001"
+                              className="h-8 text-center text-xs"
+                              value={row.conversionFactor}
+                              onChange={(e) => updateRow(idx, { conversionFactor: e.target.value })}
+                              disabled={!row.include}
+                              title={`Quantas ${linkedProduct?.unit || "UN"} tem em 1 ${row.xmlUnit}`}
+                            />
+                            <div className="text-[10px] text-center text-stone-500 whitespace-nowrap">
+                              por 1 {row.xmlUnit} ({linkedProduct?.unit || "UN"})
+                            </div>
+                          </div>
                         </td>
 
                         <td className="px-3 py-3 text-right font-semibold text-emerald-700 whitespace-nowrap">

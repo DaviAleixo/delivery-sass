@@ -8,6 +8,7 @@ import {
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { CurrencyInput } from "@/components/ui/CurrencyInput";
 import { Label } from "@/components/ui/label";
 import { FlaskConical, Calculator, Package } from "lucide-react";
 import { toast } from "sonner";
@@ -290,14 +291,11 @@ export default function IngredientFormModal({
                   </div>
                   <div>
                     <Label className="text-[11px] text-stone-700">Valor pago (R$)</Label>
-                    <Input
-                      type="number"
-                      step="0.01"
-                      min="0"
-                      placeholder={`Ex: ${unitEx.price}`}
+                    <CurrencyInput
                       className="h-8 text-xs bg-white"
                       value={packPrice}
-                      onChange={(e) => setPackPrice(e.target.value)}
+                      onValueChange={(num) => setPackPrice(num > 0 ? String(num) : "")}
+                      placeholder={`Ex: R$ ${unitEx.price.replace(".", ",")}`}
                     />
                   </div>
                   <Button

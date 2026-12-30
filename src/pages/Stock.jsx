@@ -3,6 +3,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
+import { CurrencyInput } from "@/components/ui/CurrencyInput";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
@@ -1041,27 +1042,31 @@ export default function Stock() {
               </div>
 
               <div className="space-y-1.5">
-                <Label>Fator Conversão</Label>
+                <Label>
+                  {selectedEntryProduct?.purchase_unit &&
+                  Number(entryForm.conversionFactor) === Number(selectedEntryProduct.purchase_qty)
+                    ? `Cada ${selectedEntryProduct.purchase_unit} tem (${selectedEntryProduct?.unit || "UN"})`
+                    : `Qtd. por embalagem (${selectedEntryProduct?.unit || "UN"})`}
+                </Label>
                 <Input
                   type="number"
                   step="0.001"
                   min="0.001"
                   value={entryForm.conversionFactor}
                   onChange={(e) => setEntryForm((prev) => ({ ...prev, conversionFactor: e.target.value }))}
-                  title="Ex.: 1000 para converter KG em g (ou L em ml), 12 para caixa com 12"
+                  title="Ex.: 1000 para 1 pacote de 1000 g, 12 para caixa com 12"
                   required
                 />
               </div>
 
               <div className="space-y-1.5">
-                <Label>Custo (por qtd.)</Label>
-                <Input
-                  type="number"
-                  step="0.01"
-                  min="0"
-                  placeholder="0,00"
+                <Label>Custo pago (por qtd.)</Label>
+                <CurrencyInput
+                  placeholder="R$ 0,00"
                   value={entryForm.unitCost}
-                  onChange={(e) => setEntryForm((prev) => ({ ...prev, unitCost: e.target.value }))}
+                  onValueChange={(num) =>
+                    setEntryForm((prev) => ({ ...prev, unitCost: num > 0 ? String(num) : "" }))
+                  }
                 />
               </div>
             </div>
