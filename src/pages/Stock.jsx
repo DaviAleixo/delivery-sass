@@ -669,9 +669,9 @@ export default function Stock() {
                   setConvertSourceId("");
                   setConvertModalOpen(true);
                 }}
-                className="gap-2 border-blue-200 text-blue-700 bg-blue-50/70 hover:bg-blue-100"
+                className="gap-2 border-stone-200 text-stone-700 bg-white hover:bg-stone-50"
               >
-                <ArrowRightLeft className="w-4 h-4" />
+                <ArrowRightLeft className="w-4 h-4 text-stone-500" />
                 Converter / Produzir
               </Button>
               <Button
@@ -721,39 +721,21 @@ export default function Stock() {
                       const stockValue = Math.max(0, ing.stock_qty) * Math.max(0, ing.cost_price);
 
                       return (
-                        <tr key={ing.id} className="hover:bg-gray-50/70">
+                        <tr key={ing.id} className="hover:bg-stone-50/70">
                           <td className="px-4 py-3">
-                            <div className="font-medium text-gray-900 flex items-center gap-2">
+                            <div className="font-medium text-stone-900 flex flex-wrap items-center gap-1.5">
                               <span>{ing.name}</span>
-                              <Badge variant="outline" className="text-[10px] border-emerald-200 bg-emerald-50 text-emerald-800">
+                              <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[11px] font-medium bg-stone-100 text-stone-700 border border-stone-200">
                                 {ing.unit}
-                              </Badge>
+                              </span>
                               {ing.purchase_unit && ing.purchase_qty > 0 && (
-                                <Badge
-                                  variant="outline"
-                                  className="text-[10px] border-blue-200 bg-blue-50 text-blue-800 cursor-pointer hover:bg-blue-100"
-                                  onClick={() => {
-                                    setEditingIngredient(ing);
-                                    setIngredientModalOpen(true);
-                                  }}
-                                  title="Clique para editar embalagem de compra"
-                                >
+                                <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[11px] font-medium bg-stone-50 text-stone-600 border border-stone-200">
                                   1 {ing.purchase_unit} = {Number(ing.purchase_qty).toLocaleString("pt-BR")} {ing.unit}
-                                </Badge>
+                                </span>
                               )}
                             </div>
-                            <div className="text-xs text-gray-500 mt-0.5 flex items-center gap-2">
-                              <span>Uso interno (não aparece no cardápio)</span>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setEditingIngredient(ing);
-                                  setIngredientModalOpen(true);
-                                }}
-                                className="text-blue-600 hover:underline font-medium cursor-pointer"
-                              >
-                                {ing.purchase_unit ? "Editar embalagem" : "+ Embalagem (PCT/GF)"}
-                              </button>
+                            <div className="text-xs text-stone-500 mt-0.5">
+                              Uso interno (não aparece no cardápio)
                             </div>
                           </td>
                           <td className="px-3 py-3 text-center">
@@ -762,7 +744,7 @@ export default function Stock() {
                               onCheckedChange={() => handleToggleTracking(ing)}
                             />
                           </td>
-                          <td className="px-3 py-3 text-right font-semibold">
+                          <td className="px-3 py-3 text-right font-semibold whitespace-nowrap">
                             {ing.track_stock ? (
                               <div>
                                 <span
@@ -771,31 +753,31 @@ export default function Stock() {
                                       ? "text-red-600"
                                       : isLow
                                       ? "text-amber-600"
-                                      : "text-gray-900"
+                                      : "text-stone-900"
                                   }
                                 >
                                   {ing.stock_qty.toLocaleString("pt-BR")} {ing.unit}
                                 </span>
                                 {ing.purchase_unit && ing.purchase_qty > 0 && (
-                                  <div className="text-[11px] font-normal text-blue-700">
+                                  <div className="text-[11px] font-normal text-stone-500">
                                     ≈ {(ing.stock_qty / ing.purchase_qty).toLocaleString("pt-BR", { maximumFractionDigits: 2 })}{" "}
                                     {ing.purchase_unit}
                                   </div>
                                 )}
                               </div>
                             ) : (
-                              <span className="text-gray-400 font-normal">Desativado</span>
+                              <span className="text-stone-400 font-normal">Desativado</span>
                             )}
                           </td>
-                          <td className="px-3 py-3 text-right text-gray-600">
+                          <td className="px-3 py-3 text-right text-stone-600 whitespace-nowrap">
                             {ing.min_stock_qty > 0 ? `${ing.min_stock_qty} ${ing.unit}` : "-"}
                           </td>
-                          <td className="px-3 py-3 text-right text-gray-700">
+                          <td className="px-3 py-3 text-right text-stone-700 whitespace-nowrap">
                             {ing.cost_price > 0
                               ? `R$ ${Number(ing.cost_price).toFixed(4).replace(".", ",")}/${ing.unit}`
                               : "-"}
                           </td>
-                          <td className="px-3 py-3 text-right font-medium text-gray-900">
+                          <td className="px-3 py-3 text-right font-medium text-stone-900 whitespace-nowrap">
                             {ing.track_stock ? formatMoney(stockValue) : "-"}
                           </td>
                           <td className="px-4 py-3 text-right">
@@ -803,51 +785,51 @@ export default function Stock() {
                               <Button
                                 size="sm"
                                 variant="outline"
-                                className="h-8 text-xs gap-1"
+                                className="h-8 text-xs gap-1 border-stone-200 text-stone-700 hover:bg-stone-50"
                                 onClick={() => openEntryModal(ing)}
                               >
-                                <ArrowUpCircle className="w-3.5 h-3.5 text-emerald-600" />
+                                <ArrowUpCircle className="w-3.5 h-3.5 text-stone-500" />
                                 Entrada
                               </Button>
                               <Button
                                 size="sm"
                                 variant="outline"
-                                className="h-8 text-xs gap-1"
+                                className="h-8 text-xs gap-1 border-stone-200 text-stone-700 hover:bg-stone-50"
                                 onClick={() => openAdjustModal(ing, "loss")}
                               >
-                                <SlidersHorizontal className="w-3.5 h-3.5 text-amber-600" />
+                                <SlidersHorizontal className="w-3.5 h-3.5 text-stone-500" />
                                 Ajuste
                               </Button>
                               <Button
                                 size="sm"
                                 variant="outline"
-                                className="h-8 text-xs gap-1"
+                                className="h-8 text-xs gap-1 border-stone-200 text-stone-700 hover:bg-stone-50"
                                 onClick={() => {
                                   setEditingIngredient(ing);
                                   setIngredientModalOpen(true);
                                 }}
                                 title="Editar insumo"
                               >
-                                <Pencil className="w-3.5 h-3.5 text-gray-600" />
+                                <Pencil className="w-3.5 h-3.5 text-stone-500" />
                                 Editar
                               </Button>
                               <Button
                                 size="sm"
                                 variant="outline"
-                                className="h-8 text-xs gap-1 text-blue-700 border-blue-200 hover:bg-blue-50"
+                                className="h-8 text-xs gap-1 border-stone-200 text-stone-700 hover:bg-stone-50"
                                 onClick={() => {
                                   setConvertSourceId(String(ing.id));
                                   setConvertModalOpen(true);
                                 }}
                                 title="Converter / Produzir outro insumo a partir deste"
                               >
-                                <ArrowRightLeft className="w-3.5 h-3.5" />
+                                <ArrowRightLeft className="w-3.5 h-3.5 text-stone-500" />
                                 Converter
                               </Button>
                               <Button
                                 size="icon"
                                 variant="ghost"
-                                className="h-8 w-8 text-rose-500 hover:text-rose-700 hover:bg-rose-50"
+                                className="h-8 w-8 text-stone-400 hover:text-rose-600 hover:bg-rose-50"
                                 onClick={() => handleDeleteIngredient(ing)}
                                 title="Remover insumo"
                               >
