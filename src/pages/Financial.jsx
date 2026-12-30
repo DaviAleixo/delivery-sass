@@ -36,6 +36,8 @@ import {
 } from "lucide-react";
 import FinancialOverviewTab from "@/components/admin/financial/FinancialOverviewTab";
 import FinancialDreTab from "@/components/admin/financial/FinancialDreTab";
+import FinancialReconciliationTab from "@/components/admin/financial/FinancialReconciliationTab";
+import FinancialRecurringModal from "@/components/admin/financial/FinancialRecurringModal";
 import { toast } from "sonner";
 import { parseBRLToNumber } from "@/utils/moneyMask";
 import { getBrasiliaParts } from "@/utils/dateTime";
@@ -124,6 +126,7 @@ export default function Financial() {
   });
 
   // Modal: Novo Lançamento / Conta a Pagar ou Receber
+  const [recurringModalOpen, setRecurringModalOpen] = useState(false);
   const [entryModalOpen, setEntryModalOpen] = useState(false);
   const [entryType, setEntryType] = useState("expense");
   const [entryStatus, setEntryStatus] = useState("paid");
@@ -574,6 +577,15 @@ export default function Financial() {
           <Button
             type="button"
             variant="outline"
+            onClick={() => setRecurringModalOpen(true)}
+            className="h-9 px-3 text-xs font-semibold bg-white border-stone-300 text-stone-800 hover:bg-stone-50 gap-1.5 cursor-pointer"
+          >
+            <CalendarClock className="w-3.5 h-3.5 text-[#047857]" />
+            Contas Fixas
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
             onClick={handleOpenTransferModal}
             className="h-9 px-3 text-xs font-semibold bg-white border-stone-300 text-stone-800 hover:bg-stone-50 gap-1.5 cursor-pointer"
           >
@@ -627,6 +639,13 @@ export default function Financial() {
           >
             <BarChart3 className="w-3.5 h-3.5 text-stone-600" />
             <span>DRE Gerencial</span>
+          </TabsTrigger>
+          <TabsTrigger
+            value="reconciliation"
+            className="flex-1 sm:flex-none rounded-lg text-xs font-semibold data-[state=active]:bg-white data-[state=active]:text-stone-900 data-[state=active]:shadow-xs px-4 gap-2 cursor-pointer"
+          >
+            <CheckCircle2 className="w-3.5 h-3.5 text-stone-600" />
+            <span>Conciliação &amp; Taxas</span>
           </TabsTrigger>
         </TabsList>
 
@@ -1125,7 +1144,20 @@ export default function Financial() {
         <TabsContent value="dre" className="space-y-5">
           <FinancialDreTab tenantId={tenantId} />
         </TabsContent>
+
+        <TabsContent value="reconciliation" className="space-y-5">
+          <FinancialReconciliationTab tenantId={tenantId} banksList={banksList} />
+        </TabsContent>
       </Tabs>
+
+      <FinancialRecurringModal
+        open={recurringModalOpen}
+        onOpenChange={setRecurringModalOpen}
+        tenantId={tenantId}
+        banksList={banksList}
+        todayKey={todayKey}
+        onSuccess={loadData}
+      />
 
       {/* Modal: Novo Lançamento */}
       <Dialog open={entryModalOpen} onOpenChange={setEntryModalOpen}>

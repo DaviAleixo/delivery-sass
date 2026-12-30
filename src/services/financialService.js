@@ -291,3 +291,192 @@ export async function updateFinancialAccountName({ tenantId, code, name }) {
   return data;
 }
 
+// --- FASE 2: CONCILIAÇÃO BANCÁRIA, TAXAS DE CARTÃO & RECORRÊNCIAS ---
+
+export async function fetchReconcilableEntries(tenantId, { startDate, endDate } = {}) {
+  assertSupabaseTenant(tenantId);
+  let query = supabase
+    .from("financial_entries")
+    .select(
+      "id, entry_type, status, description, category, amount, account_code, bank_account_id, due_date, paid_at, is_reconciled, reconciled_at, counterparty"
+    )
+    .eq("tenant_id", tenantId)
+    .eq("status", "paid")
+    .order("paid_at", { ascending: false })
+    .limit(500);
+
+  if (startDate) query = query.gte("due_date", startDate);
+  if (endDate) query = query.lte("due_date", endDate);
+
+  const { data, error } = await query;
+  if (error) throw error;
+  return data || [];
+}
+
+export async function toggleEntryReconciled({ tenantId, entryId, reconciled }) {
+  assertSupabaseTenant(tenantId);
+  const { data, error } = await supabase
+    .from("financial_entries")
+    .update({
+      is_reconciled: Boolean(reconciled),
+      reconciled_at: reconciled ? new Date().toISOString() : null,
+    })
+    .eq("id", entryId)
+    .eq("tenant_id", tenantId)
+    .select("id, is_reconciled, reconciled_at")
+    .single();
+  if (error) throw error;
+  return data;
+}
+
+export const DEFAULT_CARD_RULES = [
+  { method_key: "pix", label: "PIX (Maquininha / Online)", fee_percent: 0.99, settlement_days: 0 },
+  { method_key: "debito", label: "Cartão de Débito", fee_percent: 1.49, settlement_days: 1 },
+  { method_key: "credito", label: "Cartão de Crédito", fee_percent: 3.49, settlement_days: 30 },
+  { method_key: "vr", label: "Vale-Refeição / Alimentação", fee_percent: 6.5, settlement_days: 30 },
+];
+
+export async function fetchCardRules(tenantId) {
+  assertSupabaseTenant(tenantId);
+  const { data, error } = await supabase
+    .from("financial_card_rules")
+    .select("*")
+    .eq("tenant_id", tenantId)
+    .order("method_key", { ascending: true });
+  if (error) throw error;
+  return data || [];
+}
+
+export async function upsertCardRule({
+  tenantId,
+  methodKey,
+  label,
+  feePercent,
+  settlementDays,
+  targetAccountCode = "bank",
+}) {
+  assertSupabaseTenant(tenantId);
+  const { data, error } = await supabase
+    .from("financial_card_rules")
+    .upsert(
+      {
+        tenant_id: tenantId,
+        method_key: methodKey,
+        label,
+        fee_percent: Number(feePercent || 0),
+        settlement_days: Number(settlementDays || 0),
+        target_account_code: targetAccountCode,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: "tenant_id,method_key" }
+    )
+    .select("*")
+    .single();
+  if (error) throw error;
+  return data;
+}
+
+export async function fetchRecurringRules(tenantId) {
+  assertSupabaseTenant(tenantId);
+  const { data, error } = await supabase
+    .from("financial_recurring_rules")
+    .select("*")
+    .eq("tenant_id", tenantId)
+    .order("day_of_month", { ascending: true });
+  if (error) throw error;
+  return data || [];
+}
+
+export async function createRecurringRule({
+  tenantId,
+  entryType = "expense",
+  description,
+  category = "Outras Despesas",
+  amount,
+  accountCode = "bank",
+  bankAccountId = null,
+  dayOfMonth = 10,
+  counterparty = null,
+}) {
+  assertSupabaseTenant(tenantId);
+  const { data, error } = await supabase
+    .from("financial_recurring_rules")
+    .insert({
+      tenant_id: tenantId,
+      entry_type: entryType,
+      description: String(description || "").trim(),
+      category,
+      amount: Number(amount || 0),
+      account_code: accountCode,
+      bank_account_id: bankAccountId || null,
+      day_of_month: Math.min(28, Math.max(1, Number(dayOfMonth || 10))),
+      counterparty: counterparty || null,
+      is_active: true,
+    })
+    .select("*")
+    .single();
+  if (error) throw error;
+  return data;
+}
+
+export async function toggleRecurringRule({ tenantId, ruleId, isActive }) {
+  assertSupabaseTenant(tenantId);
+  const { data, error } = await supabase
+    .from("financial_recurring_rules")
+    .update({ is_active: Boolean(isActive), updated_at: new Date().toISOString() })
+    .eq("id", ruleId)
+    .eq("tenant_id", tenantId)
+    .select("*")
+    .single();
+  if (error) throw error;
+  return data;
+}
+
+export async function deleteRecurringRule({ tenantId, ruleId }) {
+  assertSupabaseTenant(tenantId);
+  const { error } = await supabase
+    .from("financial_recurring_rules")
+    .delete()
+    .eq("id", ruleId)
+    .eq("tenant_id", tenantId);
+  if (error) throw error;
+}
+
+export async function generateDueRecurringEntries(tenantId, targetMonthKey) {
+  assertSupabaseTenant(tenantId);
+  const rules = await fetchRecurringRules(tenantId);
+  const pendingRules = rules.filter(
+    (r) => r.is_active && r.last_generated_month !== targetMonthKey
+  );
+  if (pendingRules.length === 0) return { created: 0 };
+
+  let created = 0;
+  for (const r of pendingRules) {
+    const dayStr = String(Math.min(28, Math.max(1, Number(r.day_of_month || 10)))).padStart(2, "0");
+    const dueDate = `${targetMonthKey}-${dayStr}`;
+    await createFinancialEntry({
+      tenantId,
+      entryType: r.entry_type,
+      description: `${r.description} (Fixa ${targetMonthKey.split("-").reverse().join("/")})`,
+      category: r.category,
+      amount: Number(r.amount || 0),
+      accountCode: r.account_code || "bank",
+      bankAccountId: r.bank_account_id || null,
+      status: "pending",
+      dueDate,
+      counterparty: r.counterparty || null,
+      sourceType: "recurring",
+      sourceId: r.id,
+    });
+    await supabase
+      .from("financial_recurring_rules")
+      .update({ last_generated_month: targetMonthKey, updated_at: new Date().toISOString() })
+      .eq("id", r.id)
+      .eq("tenant_id", tenantId);
+    created += 1;
+  }
+
+  return { created };
+}
+
+
