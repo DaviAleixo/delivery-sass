@@ -32,8 +32,14 @@ const CATEGORIES = [
   "Outras Despesas",
 ];
 
+const brlFormatter = new Intl.NumberFormat("pt-BR", {
+  style: "currency",
+  currency: "BRL",
+});
+
 function formatMoney(val) {
-  return `R$ ${Number(val || 0).toFixed(2).replace(".", ",")}`;
+  const num = Number(val || 0);
+  return brlFormatter.format(Number.isFinite(num) ? num : 0);
 }
 
 export default function FinancialRecurringModal({
