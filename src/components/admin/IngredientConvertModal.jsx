@@ -103,8 +103,8 @@ export default function IngredientConvertModal({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <ArrowRightLeft className="w-5 h-5 text-blue-600" />
+          <DialogTitle className="flex items-center gap-2 text-stone-900">
+            <ArrowRightLeft className="w-5 h-5 text-stone-600" />
             Converter / Produzir Insumo
           </DialogTitle>
         </DialogHeader>
@@ -159,8 +159,8 @@ export default function IngredientConvertModal({
                 </div>
               </div>
 
-              <div className="rounded-lg border border-emerald-200 bg-emerald-50/60 p-3 space-y-2.5">
-                <div className="text-xs font-bold text-emerald-900 uppercase tracking-wide">
+              <div className="rounded-lg border border-stone-200 bg-stone-50 p-3 space-y-2.5">
+                <div className="text-xs font-bold text-stone-800 uppercase tracking-wide">
                   2. Entra no Estoque (Rendimento Real)
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
@@ -208,9 +208,9 @@ export default function IngredientConvertModal({
               </div>
 
               {preview.sQty > 0 && preview.tQty > 0 && (
-                <div className="rounded-lg bg-blue-50 border border-blue-200 p-3 text-xs text-blue-950 space-y-1">
+                <div className="rounded-lg bg-stone-50 border border-stone-200 p-3 text-xs text-stone-900 space-y-1">
                   <div className="flex items-center gap-1.5 font-semibold">
-                    <Sparkles className="w-3.5 h-3.5 text-blue-600" />
+                    <Sparkles className="w-3.5 h-3.5 text-stone-600" />
                     Resumo da Conversão
                   </div>
                   <div>
@@ -233,7 +233,7 @@ export default function IngredientConvertModal({
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
               Cancelar
             </Button>
-            <Button type="submit" disabled={saving || ingredients.length < 2}>
+            <Button type="submit" disabled={saving || ingredients.length < 2} className="bg-emerald-700 hover:bg-emerald-800 text-white">
               {saving ? "Convertendo..." : "Confirmar Conversão"}
             </Button>
           </DialogFooter>

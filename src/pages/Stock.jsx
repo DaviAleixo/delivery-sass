@@ -940,8 +940,8 @@ export default function Stock() {
       <Dialog open={entryModalOpen} onOpenChange={setEntryModalOpen}>
         <DialogContent className="max-w-lg">
           <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <ArrowUpCircle className="w-5 h-5 text-emerald-600" />
+            <DialogTitle className="flex items-center gap-2 text-stone-900">
+              <ArrowUpCircle className="w-5 h-5 text-stone-600" />
               Registrar Entrada de Estoque
             </DialogTitle>
           </DialogHeader>
@@ -982,8 +982,8 @@ export default function Stock() {
             </div>
 
             {selectedEntryProduct?.purchase_unit && selectedEntryProduct?.purchase_qty > 0 && (
-              <div className="flex flex-wrap items-center gap-2 rounded-lg bg-blue-50 border border-blue-200 p-2.5">
-                <span className="text-[11px] font-semibold text-blue-950">Modo de entrada:</span>
+              <div className="flex flex-wrap items-center gap-2 rounded-lg bg-stone-50 border border-stone-200 p-2.5">
+                <span className="text-[11px] font-semibold text-stone-700">Modo de entrada:</span>
                 <button
                   type="button"
                   onClick={() =>
@@ -998,8 +998,8 @@ export default function Stock() {
                   }
                   className={`px-2.5 py-1 rounded text-xs font-semibold border cursor-pointer transition-colors ${
                     Number(entryForm.conversionFactor) === Number(selectedEntryProduct.purchase_qty)
-                      ? "bg-blue-600 text-white border-blue-600"
-                      : "bg-white text-blue-900 border-blue-200 hover:bg-blue-100"
+                      ? "bg-stone-900 text-white border-stone-900"
+                      : "bg-white text-stone-700 border-stone-200 hover:bg-stone-100"
                   }`}
                 >
                   Por {selectedEntryProduct.purchase_unit} ({Number(selectedEntryProduct.purchase_qty).toLocaleString("pt-BR")} {selectedEntryProduct.unit})
@@ -1018,8 +1018,8 @@ export default function Stock() {
                   }
                   className={`px-2.5 py-1 rounded text-xs font-semibold border cursor-pointer transition-colors ${
                     Number(entryForm.conversionFactor) === 1
-                      ? "bg-blue-600 text-white border-blue-600"
-                      : "bg-white text-blue-900 border-blue-200 hover:bg-blue-100"
+                      ? "bg-stone-900 text-white border-stone-900"
+                      : "bg-white text-stone-700 border-stone-200 hover:bg-stone-100"
                   }`}
                 >
                   Avulso em {selectedEntryProduct.unit} (1x)
@@ -1081,8 +1081,8 @@ export default function Stock() {
                   onClick={() => setEntryForm((prev) => ({ ...prev, conversionFactor: chip.val }))}
                   className={`px-2 py-0.5 rounded text-[11px] font-medium border cursor-pointer transition-colors ${
                     String(entryForm.conversionFactor) === chip.val
-                      ? "bg-emerald-100 border-emerald-300 text-emerald-900"
-                      : "bg-gray-50 border-gray-200 text-gray-600 hover:bg-gray-100"
+                      ? "bg-stone-900 border-stone-900 text-white"
+                      : "bg-stone-50 border-stone-200 text-stone-600 hover:bg-stone-100"
                   }`}
                 >
                   {chip.label}
@@ -1090,7 +1090,7 @@ export default function Stock() {
               ))}
             </div>
 
-            <div className="rounded-lg bg-emerald-50 border border-emerald-200 p-3 text-xs text-emerald-900 space-y-1">
+            <div className="rounded-lg bg-stone-50 border border-stone-200 p-3 text-xs text-stone-900 space-y-1">
               <div className="flex justify-between">
                 <span>Entrada efetiva no estoque:</span>
                 <strong>

@@ -179,8 +179,8 @@ export default function IngredientFormModal({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <FlaskConical className="w-5 h-5 text-emerald-700" />
+          <DialogTitle className="flex items-center gap-2 text-stone-900">
+            <FlaskConical className="w-5 h-5 text-stone-600" />
             {isEditing
               ? `Editar Insumo: ${editIngredient?.name}`
               : "Novo Insumo / Matéria-Prima"}
@@ -222,18 +222,18 @@ export default function IngredientFormModal({
           </div>
 
           {/* Embalagem de Compra Automática */}
-          <div className="rounded-lg border border-blue-200 bg-blue-50/70 p-3 space-y-2.5">
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-blue-950">
-              <Package className="w-3.5 h-3.5 text-blue-700" />
+          <div className="rounded-lg border border-stone-200 bg-stone-50 p-3 space-y-2.5">
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-stone-900">
+              <Package className="w-3.5 h-3.5 text-stone-600" />
               Embalagem de Compra (automático na Entrada e no Saldo)
             </div>
-            <p className="text-[11px] text-blue-900">
+            <p className="text-[11px] text-stone-600">
               Ex.: Se você controla em <strong>{unit}</strong>, mas compra por pacote/garrafa (ex.:{" "}
               <strong>1 PCT = 1000 g</strong> ou <strong>1 GF = 1000 ml</strong>), preencha abaixo:
             </p>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               <div className="space-y-1">
-                <Label className="text-[11px] text-blue-950">Compro em (embalagem)</Label>
+                <Label className="text-[11px] text-stone-700">Compro em (embalagem)</Label>
                 <select
                   value={purchaseUnit}
                   onChange={(e) => setPurchaseUnit(e.target.value)}
@@ -247,7 +247,7 @@ export default function IngredientFormModal({
                 </select>
               </div>
               <div className="space-y-1">
-                <Label className="text-[11px] text-blue-950">
+                <Label className="text-[11px] text-stone-700">
                   Cada {purchaseUnit || "embalagem"} vem com ({unit})
                 </Label>
                 <Input
@@ -266,18 +266,18 @@ export default function IngredientFormModal({
 
           {!isEditing && (
             <>
-              <div className="rounded-lg border border-emerald-200 bg-emerald-50/70 p-3 space-y-2.5">
-                <div className="flex items-center gap-1.5 text-xs font-semibold text-emerald-950">
-                  <Calculator className="w-3.5 h-3.5 text-emerald-700" />
+              <div className="rounded-lg border border-stone-200 bg-stone-50 p-3 space-y-2.5">
+                <div className="flex items-center gap-1.5 text-xs font-semibold text-stone-900">
+                  <Calculator className="w-3.5 h-3.5 text-stone-600" />
                   Calculadora rápida de embalagem (opcional)
                 </div>
-                <p className="text-[11px] text-emerald-800">
+                <p className="text-[11px] text-stone-600">
                   Ex.: comprou <strong>{unitEx.hint}</strong>? Preencha abaixo para calcular o custo por{" "}
                   <strong>1 {unit}</strong>:
                 </p>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 items-end">
                   <div>
-                    <Label className="text-[11px] text-emerald-900">Qtd. na embalagem ({unit})</Label>
+                    <Label className="text-[11px] text-stone-700">Qtd. na embalagem ({unit})</Label>
                     <Input
                       type="number"
                       step="0.01"
@@ -289,7 +289,7 @@ export default function IngredientFormModal({
                     />
                   </div>
                   <div>
-                    <Label className="text-[11px] text-emerald-900">Valor pago (R$)</Label>
+                    <Label className="text-[11px] text-stone-700">Valor pago (R$)</Label>
                     <Input
                       type="number"
                       step="0.01"
@@ -305,7 +305,7 @@ export default function IngredientFormModal({
                     size="sm"
                     variant="outline"
                     onClick={handleApplyPackCalculator}
-                    className="h-8 text-xs border-emerald-300 bg-white text-emerald-800 hover:bg-emerald-100"
+                    className="h-8 text-xs border-stone-300 bg-white text-stone-800 hover:bg-stone-100"
                   >
                     Calcular
                   </Button>
@@ -383,7 +383,7 @@ export default function IngredientFormModal({
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
               Cancelar
             </Button>
-            <Button type="submit" disabled={saving}>
+            <Button type="submit" disabled={saving} className="bg-emerald-700 hover:bg-emerald-800 text-white">
               {saving
                 ? "Salvando..."
                 : isEditing
