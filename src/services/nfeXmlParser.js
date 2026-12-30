@@ -61,11 +61,29 @@ export function suggestConversionFactor(unit, productName) {
   return 1;
 }
 
+function normalizeXmlUnitAlias(unit) {
+  const u = String(unit || "").trim().toUpperCase();
+  if (["UNI", "UND", "UNID", "PC", "PCA", "PÇ", "PECA"].includes(u)) return "UN";
+  if (["PAC", "PCK", "PACK"].includes(u)) return "PCT";
+  if (["LAT", "LATA"].includes(u)) return "LT";
+  if (["GAR", "GARR", "GFA"].includes(u)) return "GF";
+  if (["GR", "GRS"].includes(u)) return "G";
+  if (["LIT", "LTS", "LITRO"].includes(u)) return "L";
+  if (/^CX\d+$/.test(u)) return "CX";
+  if (/^FD\d+$/.test(u)) return "FD";
+  return u;
+}
+
 function extractPackCount(xmlUnit, productName) {
   const upperUnit = String(xmlUnit || "").trim().toUpperCase();
   const upperName = String(productName || "").trim().toUpperCase();
 
   if (upperUnit === "DZ") return 12;
+
+  const directUnitNum = upperUnit.match(/^(?:CX|FD|PCT)(\d{1,4})$/);
+  if (directUnitNum && Number(directUnitNum[1]) > 1) {
+    return Number(directUnitNum[1]);
+  }
 
   const patterns = [
     /(?:C\/|COM|CX|FD|PCT|PACK|EMB)\s*(\d{1,4})\s*(?:UN|UNID|PCT|PACOTES?|GF|GARRAFAS?|LT|LATAS?|PC)?/i,
@@ -109,9 +127,9 @@ function extractItemMl(productName) {
  * a descricao do item (xProd) e a unidade/embalagem do produto/insumo de destino.
  */
 export function suggestConversionForTarget(xmlUnit, productName, targetProduct) {
-  const xUnit = String(xmlUnit || "").trim().toUpperCase();
-  const tUnit = String(targetProduct?.unit || "UN").trim().toUpperCase();
-  const pUnit = String(targetProduct?.purchase_unit || "").trim().toUpperCase();
+  const xUnit = normalizeXmlUnitAlias(xmlUnit);
+  const tUnit = normalizeXmlUnitAlias(targetProduct?.unit || "UN");
+  const pUnit = normalizeXmlUnitAlias(targetProduct?.purchase_unit || "");
   const pQty = Number(targetProduct?.purchase_qty || 0);
 
   if (!targetProduct) {

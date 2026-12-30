@@ -367,14 +367,43 @@ export default function NfeXmlImportModal({
                         </td>
 
                         <td className="px-3 py-3 text-right font-semibold text-emerald-700 whitespace-nowrap">
-                          +{Number.isInteger(effectiveQty) ? effectiveQty : effectiveQty.toFixed(2)}{" "}
-                          {linkedProduct?.unit || "UN"}
+                          {linkedProduct?.purchase_unit && linkedProduct?.purchase_qty > 0 ? (
+                            <div>
+                              <div>
+                                +{(effectiveQty / linkedProduct.purchase_qty).toLocaleString("pt-BR", { maximumFractionDigits: 2 })}{" "}
+                                {linkedProduct.purchase_unit}
+                              </div>
+                              <div className="text-[11px] font-normal text-stone-500">
+                                (+{effectiveQty.toLocaleString("pt-BR", { maximumFractionDigits: 2 })} {linkedProduct.unit})
+                              </div>
+                            </div>
+                          ) : (
+                            <span>
+                              +{effectiveQty.toLocaleString("pt-BR", { maximumFractionDigits: 2 })}{" "}
+                              {linkedProduct?.unit || "UN"}
+                            </span>
+                          )}
                         </td>
 
                         <td className="px-3 py-3 text-right text-gray-800 whitespace-nowrap">
-                          {effectiveUnitCost > 0 && effectiveUnitCost < 1
-                            ? `R$ ${effectiveUnitCost.toFixed(4).replace(".", ",")}`
-                            : formatMoney(effectiveUnitCost)}
+                          {linkedProduct?.purchase_unit && linkedProduct?.purchase_qty > 0 ? (
+                            <div>
+                              <div className="font-medium">
+                                {formatMoney(effectiveUnitCost * linkedProduct.purchase_qty)}/{linkedProduct.purchase_unit}
+                              </div>
+                              <div className="text-[11px] text-stone-500">
+                                {effectiveUnitCost > 0 && effectiveUnitCost < 1
+                                  ? `R$ ${effectiveUnitCost.toFixed(4).replace(".", ",")}/${linkedProduct.unit}`
+                                  : `${formatMoney(effectiveUnitCost)}/${linkedProduct.unit}`}
+                              </div>
+                            </div>
+                          ) : (
+                            <span>
+                              {effectiveUnitCost > 0 && effectiveUnitCost < 1
+                                ? `R$ ${effectiveUnitCost.toFixed(4).replace(".", ",")}`
+                                : formatMoney(effectiveUnitCost)}
+                            </span>
+                          )}
                         </td>
                       </tr>
                     );
