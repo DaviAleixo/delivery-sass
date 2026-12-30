@@ -114,6 +114,7 @@ export default function Stock() {
   const [recipes, setRecipes] = useState([]);
   const [recipeModalProduct, setRecipeModalProduct] = useState(null);
   const [ingredientModalOpen, setIngredientModalOpen] = useState(false);
+  const [editingIngredient, setEditingIngredient] = useState(null);
   const [convertModalOpen, setConvertModalOpen] = useState(false);
   const [convertSourceId, setConvertSourceId] = useState("");
 
@@ -236,11 +237,19 @@ export default function Stock() {
 
   const openEntryModal = (product = null) => {
     const defaultProd = product || products.find((p) => p.track_stock) || products[0] || null;
+    const hasPack = Boolean(defaultProd?.purchase_unit && defaultProd?.purchase_qty > 0);
+    const defaultFactor = hasPack ? String(defaultProd.purchase_qty) : "1";
+    const defaultCost =
+      defaultProd && defaultProd.cost_price > 0
+        ? hasPack
+          ? (defaultProd.cost_price * defaultProd.purchase_qty).toFixed(2)
+          : String(defaultProd.cost_price)
+        : "";
     setEntryForm({
       productId: defaultProd ? String(defaultProd.id) : "",
       quantity: "1",
-      conversionFactor: "1",
-      unitCost: defaultProd && defaultProd.cost_price > 0 ? String(defaultProd.cost_price) : "",
+      conversionFactor: defaultFactor,
+      unitCost: defaultCost,
       notes: "",
       updateCost: true,
       createFinancialEntry: false,
@@ -665,7 +674,10 @@ export default function Stock() {
                 Converter / Produzir
               </Button>
               <Button
-                onClick={() => setIngredientModalOpen(true)}
+                onClick={() => {
+                  setEditingIngredient(null);
+                  setIngredientModalOpen(true);
+                }}
                 className="gap-2 bg-emerald-700 hover:bg-emerald-800 text-white"
               >
                 <Plus className="w-4 h-4" />
@@ -715,9 +727,32 @@ export default function Stock() {
                               <Badge variant="outline" className="text-[10px] border-emerald-200 bg-emerald-50 text-emerald-800">
                                 {ing.unit}
                               </Badge>
+                              {ing.purchase_unit && ing.purchase_qty > 0 && (
+                                <Badge
+                                  variant="outline"
+                                  className="text-[10px] border-blue-200 bg-blue-50 text-blue-800 cursor-pointer hover:bg-blue-100"
+                                  onClick={() => {
+                                    setEditingIngredient(ing);
+                                    setIngredientModalOpen(true);
+                                  }}
+                                  title="Clique para editar embalagem de compra"
+                                >
+                                  1 {ing.purchase_unit} = {Number(ing.purchase_qty).toLocaleString("pt-BR")} {ing.unit}
+                                </Badge>
+                              )}
                             </div>
-                            <div className="text-xs text-gray-500 mt-0.5">
-                              Uso interno (não aparece no cardápio)
+                            <div className="text-xs text-gray-500 mt-0.5 flex items-center gap-2">
+                              <span>Uso interno (não aparece no cardápio)</span>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingIngredient(ing);
+                                  setIngredientModalOpen(true);
+                                }}
+                                className="text-blue-600 hover:underline font-medium cursor-pointer"
+                              >
+                                {ing.purchase_unit ? "Editar embalagem" : "+ Embalagem (PCT/GF)"}
+                              </button>
                             </div>
                           </td>
                           <td className="px-3 py-3 text-center">
@@ -728,17 +763,25 @@ export default function Stock() {
                           </td>
                           <td className="px-3 py-3 text-right font-semibold">
                             {ing.track_stock ? (
-                              <span
-                                className={
-                                  isZero
-                                    ? "text-red-600"
-                                    : isLow
-                                    ? "text-amber-600"
-                                    : "text-gray-900"
-                                }
-                              >
-                                {ing.stock_qty.toLocaleString("pt-BR")} {ing.unit}
-                              </span>
+                              <div>
+                                <span
+                                  className={
+                                    isZero
+                                      ? "text-red-600"
+                                      : isLow
+                                      ? "text-amber-600"
+                                      : "text-gray-900"
+                                  }
+                                >
+                                  {ing.stock_qty.toLocaleString("pt-BR")} {ing.unit}
+                                </span>
+                                {ing.purchase_unit && ing.purchase_qty > 0 && (
+                                  <div className="text-[11px] font-normal text-blue-700">
+                                    ≈ {(ing.stock_qty / ing.purchase_qty).toLocaleString("pt-BR", { maximumFractionDigits: 2 })}{" "}
+                                    {ing.purchase_unit}
+                                  </div>
+                                )}
+                              </div>
                             ) : (
                               <span className="text-gray-400 font-normal">Desativado</span>
                             )}
@@ -893,7 +936,24 @@ export default function Stock() {
               <select
                 className="w-full h-10 rounded-md border border-input bg-background px-3 py-2 text-sm"
                 value={entryForm.productId}
-                onChange={(e) => setEntryForm((prev) => ({ ...prev, productId: e.target.value }))}
+                onChange={(e) => {
+                  const nextId = e.target.value;
+                  const nextProd = productMap.get(String(nextId));
+                  const hasPack = Boolean(nextProd?.purchase_unit && nextProd?.purchase_qty > 0);
+                  const nextFactor = hasPack ? String(nextProd.purchase_qty) : "1";
+                  const nextCost =
+                    nextProd && nextProd.cost_price > 0
+                      ? hasPack
+                        ? (nextProd.cost_price * nextProd.purchase_qty).toFixed(2)
+                        : String(nextProd.cost_price)
+                      : "";
+                  setEntryForm((prev) => ({
+                    ...prev,
+                    productId: nextId,
+                    conversionFactor: nextFactor,
+                    unitCost: nextCost,
+                  }));
+                }}
                 required
               >
                 <option value="">Selecione um produto...</option>
@@ -904,6 +964,52 @@ export default function Stock() {
                 ))}
               </select>
             </div>
+
+            {selectedEntryProduct?.purchase_unit && selectedEntryProduct?.purchase_qty > 0 && (
+              <div className="flex flex-wrap items-center gap-2 rounded-lg bg-blue-50 border border-blue-200 p-2.5">
+                <span className="text-[11px] font-semibold text-blue-950">Modo de entrada:</span>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setEntryForm((prev) => ({
+                      ...prev,
+                      conversionFactor: String(selectedEntryProduct.purchase_qty),
+                      unitCost:
+                        selectedEntryProduct.cost_price > 0
+                          ? (selectedEntryProduct.cost_price * selectedEntryProduct.purchase_qty).toFixed(2)
+                          : prev.unitCost,
+                    }))
+                  }
+                  className={`px-2.5 py-1 rounded text-xs font-semibold border cursor-pointer transition-colors ${
+                    Number(entryForm.conversionFactor) === Number(selectedEntryProduct.purchase_qty)
+                      ? "bg-blue-600 text-white border-blue-600"
+                      : "bg-white text-blue-900 border-blue-200 hover:bg-blue-100"
+                  }`}
+                >
+                  Por {selectedEntryProduct.purchase_unit} ({Number(selectedEntryProduct.purchase_qty).toLocaleString("pt-BR")} {selectedEntryProduct.unit})
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setEntryForm((prev) => ({
+                      ...prev,
+                      conversionFactor: "1",
+                      unitCost:
+                        selectedEntryProduct.cost_price > 0
+                          ? String(selectedEntryProduct.cost_price)
+                          : prev.unitCost,
+                    }))
+                  }
+                  className={`px-2.5 py-1 rounded text-xs font-semibold border cursor-pointer transition-colors ${
+                    Number(entryForm.conversionFactor) === 1
+                      ? "bg-blue-600 text-white border-blue-600"
+                      : "bg-white text-blue-900 border-blue-200 hover:bg-blue-100"
+                  }`}
+                >
+                  Avulso em {selectedEntryProduct.unit} (1x)
+                </button>
+              </div>
+            )}
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div className="space-y-1.5">
@@ -1165,8 +1271,12 @@ export default function Stock() {
 
       <IngredientFormModal
         open={ingredientModalOpen}
-        onOpenChange={setIngredientModalOpen}
+        onOpenChange={(isOpen) => {
+          setIngredientModalOpen(isOpen);
+          if (!isOpen) setEditingIngredient(null);
+        }}
         tenantId={activeTenantId}
+        editIngredient={editingIngredient}
         onCreated={loadData}
       />
 

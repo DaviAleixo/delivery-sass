@@ -20,7 +20,7 @@ export async function fetchStockDashboardData(tenantId, { movementsLimit = 60 } 
     supabase
       .from("products")
       .select(
-        "id, name, category_id, price, cost_price, stock_qty, min_stock_qty, unit, track_stock, is_ingredient, ncm, cest, cfop, csosn, origin, barcode, updated_date"
+        "id, name, category_id, price, cost_price, stock_qty, min_stock_qty, unit, track_stock, is_ingredient, purchase_unit, purchase_qty, ncm, cest, cfop, csosn, origin, barcode, updated_date"
       )
       .eq("tenant_id", tenantId)
       .order("name", { ascending: true }),
@@ -48,6 +48,8 @@ export async function fetchStockDashboardData(tenantId, { movementsLimit = 60 } 
     unit: item.unit || "UN",
     track_stock: Boolean(item.track_stock),
     is_ingredient: Boolean(item.is_ingredient),
+    purchase_unit: item.purchase_unit || "",
+    purchase_qty: toNumber(item.purchase_qty, 0),
   }));
 
   const movements = (movementsRes.data || []).map((mov) => ({
@@ -507,6 +509,8 @@ export async function createIngredientProduct(tenantId, payload) {
   const initialQty = Math.max(0, toNumber(payload?.initialQty, 0));
   const minQty = Math.max(0, toNumber(payload?.minStockQty, 0));
   const unitCost = Math.max(0, toNumber(payload?.unitCost, 0));
+  const purchaseUnit = String(payload?.purchaseUnit || "").trim() || null;
+  const purchaseQty = toNumber(payload?.purchaseQty, 0) > 0 ? toNumber(payload.purchaseQty, 0) : null;
 
   const newId =
     typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
@@ -530,6 +534,8 @@ export async function createIngredientProduct(tenantId, payload) {
       track_stock: true,
       available: false,
       is_ingredient: true,
+      purchase_unit: purchaseUnit,
+      purchase_qty: purchaseQty,
       created_date: nowIso,
       updated_date: nowIso,
     })
@@ -563,7 +569,41 @@ export async function createIngredientProduct(tenantId, payload) {
     unit: data?.unit || unit,
     track_stock: true,
     is_ingredient: true,
+    purchase_unit: data?.purchase_unit || "",
+    purchase_qty: toNumber(data?.purchase_qty, 0),
   };
+}
+
+/**
+ * Atualiza a Embalagem de Compra (ex.: 1 PCT = 1000 g) e minimo de um insumo existente.
+ */
+export async function updateIngredientPackaging(tenantId, productId, payload) {
+  if (!tenantId || !productId) throw new Error("Parametros invalidos.");
+  const purchaseUnit = String(payload?.purchaseUnit || "").trim() || null;
+  const purchaseQty = toNumber(payload?.purchaseQty, 0) > 0 ? toNumber(payload.purchaseQty, 0) : null;
+  const minQty = payload?.minStockQty !== undefined ? Math.max(0, toNumber(payload.minStockQty, 0)) : undefined;
+
+  const updateData = {
+    purchase_unit: purchaseUnit,
+    purchase_qty: purchaseQty,
+    updated_date: new Date().toISOString(),
+  };
+  if (minQty !== undefined) updateData.min_stock_qty = minQty;
+  if (payload?.name && String(payload.name).trim()) updateData.name = String(payload.name).trim();
+
+  const { data, error } = await supabase
+    .from("products")
+    .update(updateData)
+    .eq("tenant_id", tenantId)
+    .eq("id", String(productId))
+    .select()
+    .single();
+
+  if (error) {
+    throw new Error(error.message || "Erro ao atualizar embalagem do insumo.");
+  }
+  invalidateCache("products");
+  return data;
 }
 
 /**

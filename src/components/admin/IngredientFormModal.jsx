@@ -9,9 +9,12 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { FlaskConical, Calculator } from "lucide-react";
+import { FlaskConical, Calculator, Package } from "lucide-react";
 import { toast } from "sonner";
-import { createIngredientProduct } from "@/services/stockService";
+import {
+  createIngredientProduct,
+  updateIngredientPackaging,
+} from "@/services/stockService";
 
 const UNIT_OPTIONS = [
   { value: "ml", label: "ml (Mililitros)" },
@@ -27,28 +30,45 @@ const UNIT_OPTIONS = [
   { value: "DZ", label: "DZ (Dúzia)" },
 ];
 
+const PURCHASE_PACK_OPTIONS = [
+  { value: "", label: "Mesma da ficha (sem conversão)" },
+  { value: "PCT", label: "PCT (Pacote)" },
+  { value: "GF", label: "GF (Garrafa)" },
+  { value: "CX", label: "CX (Caixa)" },
+  { value: "FD", label: "FD (Fardo)" },
+  { value: "LT", label: "LT (Lata)" },
+  { value: "UN", label: "UN (Unidade)" },
+  { value: "KG", label: "KG (Quilo)" },
+  { value: "L", label: "L (Litro)" },
+  { value: "DZ", label: "DZ (Dúzia)" },
+];
+
 const UNIT_EXAMPLES = {
-  ml: { hint: "1 garrafa de 965 ml por R$ 19,30", qty: "965", price: "19.30", cost: "0.0200", min: "300" },
-  g: { hint: "1 pacote de 1000 g (1 KG) por R$ 8,00", qty: "1000", price: "8.00", cost: "0.0080", min: "300" },
-  UN: { hint: "1 saco com 20 UN por R$ 15,00", qty: "20", price: "15.00", cost: "0.7500", min: "5" },
-  L: { hint: "1 barril de 30 L por R$ 450,00", qty: "30", price: "450.00", cost: "15.0000", min: "5" },
-  KG: { hint: "1 saco de 5 KG por R$ 25,00", qty: "5", price: "25.00", cost: "5.0000", min: "1" },
-  PCT: { hint: "1 fardo com 10 PCT por R$ 40,00", qty: "10", price: "40.00", cost: "4.0000", min: "2" },
-  CX: { hint: "1 lote com 5 CX por R$ 200,00", qty: "5", price: "200.00", cost: "40.0000", min: "1" },
-  FD: { hint: "1 lote com 4 FD por R$ 160,00", qty: "4", price: "160.00", cost: "40.0000", min: "1" },
-  GF: { hint: "1 caixa com 12 GF por R$ 180,00", qty: "12", price: "180.00", cost: "15.0000", min: "3" },
-  LT: { hint: "1 fardo com 12 LT por R$ 48,00", qty: "12", price: "48.00", cost: "4.0000", min: "6" },
-  DZ: { hint: "1 caixa com 30 DZ por R$ 300,00", qty: "30", price: "300.00", cost: "10.0000", min: "2" },
+  ml: { hint: "1 garrafa de 965 ml por R$ 19,30", qty: "965", price: "19.30", cost: "0.0200", min: "300", pack: "GF" },
+  g: { hint: "1 pacote de 1000 g (1 KG) por R$ 8,00", qty: "1000", price: "8.00", cost: "0.0080", min: "300", pack: "PCT" },
+  UN: { hint: "1 saco com 20 UN por R$ 15,00", qty: "20", price: "15.00", cost: "0.7500", min: "5", pack: "PCT" },
+  L: { hint: "1 barril de 30 L por R$ 450,00", qty: "30", price: "450.00", cost: "15.0000", min: "5", pack: "" },
+  KG: { hint: "1 saco de 5 KG por R$ 25,00", qty: "5", price: "25.00", cost: "5.0000", min: "1", pack: "" },
+  PCT: { hint: "1 fardo com 10 PCT por R$ 40,00", qty: "10", price: "40.00", cost: "4.0000", min: "2", pack: "FD" },
+  CX: { hint: "1 lote com 5 CX por R$ 200,00", qty: "5", price: "200.00", cost: "40.0000", min: "1", pack: "" },
+  FD: { hint: "1 lote com 4 FD por R$ 160,00", qty: "4", price: "160.00", cost: "40.0000", min: "1", pack: "" },
+  GF: { hint: "1 caixa com 12 GF por R$ 180,00", qty: "12", price: "180.00", cost: "15.0000", min: "3", pack: "CX" },
+  LT: { hint: "1 fardo com 12 LT por R$ 48,00", qty: "12", price: "48.00", cost: "4.0000", min: "6", pack: "FD" },
+  DZ: { hint: "1 caixa com 30 DZ por R$ 300,00", qty: "30", price: "300.00", cost: "10.0000", min: "2", pack: "CX" },
 };
 
 export default function IngredientFormModal({
   open,
   onOpenChange,
   tenantId,
+  editIngredient = null,
   onCreated,
 }) {
+  const isEditing = Boolean(editIngredient);
   const [name, setName] = useState("");
   const [unit, setUnit] = useState("ml");
+  const [purchaseUnit, setPurchaseUnit] = useState("");
+  const [purchaseQty, setPurchaseQty] = useState("");
   const [initialQty, setInitialQty] = useState("");
   const [unitCost, setUnitCost] = useState("");
   const [minStockQty, setMinStockQty] = useState("");
@@ -60,14 +80,32 @@ export default function IngredientFormModal({
 
   useEffect(() => {
     if (!open) return;
-    setName("");
-    setUnit("ml");
-    setInitialQty("");
-    setUnitCost("");
-    setMinStockQty("");
-    setPackQty("");
-    setPackPrice("");
-  }, [open]);
+    if (editIngredient) {
+      setName(editIngredient.name || "");
+      setUnit(editIngredient.unit || "ml");
+      setPurchaseUnit(editIngredient.purchase_unit || "");
+      setPurchaseQty(
+        editIngredient.purchase_qty > 0 ? String(editIngredient.purchase_qty) : ""
+      );
+      setMinStockQty(
+        editIngredient.min_stock_qty > 0 ? String(editIngredient.min_stock_qty) : ""
+      );
+      setInitialQty("");
+      setUnitCost("");
+      setPackQty("");
+      setPackPrice("");
+    } else {
+      setName("");
+      setUnit("ml");
+      setPurchaseUnit("");
+      setPurchaseQty("");
+      setInitialQty("");
+      setUnitCost("");
+      setMinStockQty("");
+      setPackQty("");
+      setPackPrice("");
+    }
+  }, [open, editIngredient]);
 
   const handleApplyPackCalculator = () => {
     const q = Number(packQty) || 0;
@@ -79,6 +117,12 @@ export default function IngredientFormModal({
     const calculatedUnitCost = p / q;
     setInitialQty(String(q));
     setUnitCost(calculatedUnitCost.toFixed(4));
+    if (!purchaseQty) {
+      setPurchaseQty(String(q));
+    }
+    if (!purchaseUnit && unitEx.pack) {
+      setPurchaseUnit(unitEx.pack);
+    }
     toast.success(`Calculado: R$ ${calculatedUnitCost.toFixed(4)} por ${unit}`);
   };
 
@@ -89,21 +133,39 @@ export default function IngredientFormModal({
       toast.error("Informe o nome do insumo.");
       return;
     }
+    if (purchaseUnit && !(Number(purchaseQty) > 0)) {
+      toast.error(`Informe quantos ${unit} vêm em 1 ${purchaseUnit}.`);
+      return;
+    }
 
     setSaving(true);
     try {
-      const created = await createIngredientProduct(tenantId, {
-        name: name.trim(),
-        unit,
-        initialQty: Number(initialQty) || 0,
-        unitCost: Number(unitCost) || 0,
-        minStockQty: Number(minStockQty) || 0,
-      });
-      toast.success(`Insumo "${created.name}" cadastrado (${created.unit})!`);
-      onOpenChange(false);
-      if (onCreated) await onCreated(created);
+      if (isEditing) {
+        const updated = await updateIngredientPackaging(tenantId, editIngredient.id, {
+          name: name.trim(),
+          purchaseUnit: purchaseUnit || null,
+          purchaseQty: purchaseUnit ? Number(purchaseQty) : null,
+          minStockQty: Number(minStockQty) || 0,
+        });
+        toast.success(`Embalagem de "${updated.name}" atualizada!`);
+        onOpenChange(false);
+        if (onCreated) await onCreated(updated);
+      } else {
+        const created = await createIngredientProduct(tenantId, {
+          name: name.trim(),
+          unit,
+          purchaseUnit: purchaseUnit || null,
+          purchaseQty: purchaseUnit ? Number(purchaseQty) : null,
+          initialQty: Number(initialQty) || 0,
+          unitCost: Number(unitCost) || 0,
+          minStockQty: Number(minStockQty) || 0,
+        });
+        toast.success(`Insumo "${created.name}" cadastrado (${created.unit})!`);
+        onOpenChange(false);
+        if (onCreated) await onCreated(created);
+      }
     } catch (err) {
-      toast.error(err?.message || "Erro ao cadastrar insumo.");
+      toast.error(err?.message || "Erro ao salvar insumo.");
     } finally {
       setSaving(false);
     }
@@ -115,15 +177,17 @@ export default function IngredientFormModal({
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <FlaskConical className="w-5 h-5 text-emerald-700" />
-            Novo Insumo / Matéria-Prima
+            {isEditing
+              ? `Configurar Embalagem: ${editIngredient?.name}`
+              : "Novo Insumo / Matéria-Prima"}
           </DialogTitle>
         </DialogHeader>
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <p className="text-xs text-gray-500">
-            Insumos ficam apenas no estoque interno para montar a{" "}
-            <strong>Ficha Técnica</strong> de drinks e pratos. Eles{" "}
-            <strong>não aparecem</strong> no cardápio de vendas.
+            {isEditing
+              ? "Configure como você compra este insumo para ver o saldo em pacotes/garrafas e dar entrada automática."
+              : "Insumos ficam apenas no estoque interno para montar a Ficha Técnica de drinks e pratos. Eles não aparecem no cardápio de vendas."}
           </p>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -138,11 +202,12 @@ export default function IngredientFormModal({
             </div>
 
             <div className="space-y-1.5">
-              <Label className="text-xs">Unidade de Uso *</Label>
+              <Label className="text-xs">Unidade na Ficha *</Label>
               <select
                 value={unit}
+                disabled={isEditing}
                 onChange={(e) => setUnit(e.target.value)}
-                className="w-full h-9 rounded-md border border-input bg-white px-2.5 text-sm"
+                className="w-full h-9 rounded-md border border-input bg-white px-2.5 text-sm disabled:opacity-60"
               >
                 {UNIT_OPTIONS.map((opt) => (
                   <option key={opt.value} value={opt.value}>
@@ -153,77 +218,138 @@ export default function IngredientFormModal({
             </div>
           </div>
 
-          <div className="rounded-lg border border-emerald-200 bg-emerald-50/70 p-3 space-y-2.5">
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-emerald-950">
-              <Calculator className="w-3.5 h-3.5 text-emerald-700" />
-              Calculadora rápida de embalagem (opcional)
+          {/* Embalagem de Compra Automática */}
+          <div className="rounded-lg border border-blue-200 bg-blue-50/70 p-3 space-y-2.5">
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-blue-950">
+              <Package className="w-3.5 h-3.5 text-blue-700" />
+              Embalagem de Compra (automático na Entrada e no Saldo)
             </div>
-            <p className="text-[11px] text-emerald-800">
-              Ex.: comprou <strong>{unitEx.hint}</strong>? Preencha abaixo para calcular o custo por{" "}
-              <strong>1 {unit}</strong>:
+            <p className="text-[11px] text-blue-900">
+              Ex.: Se você controla em <strong>{unit}</strong>, mas compra por pacote/garrafa (ex.:{" "}
+              <strong>1 PCT = 1000 g</strong> ou <strong>1 GF = 1000 ml</strong>), preencha abaixo:
             </p>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 items-end">
-              <div>
-                <Label className="text-[11px] text-emerald-900">Qtd. na embalagem ({unit})</Label>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <div className="space-y-1">
+                <Label className="text-[11px] text-blue-950">Compro em (embalagem)</Label>
+                <select
+                  value={purchaseUnit}
+                  onChange={(e) => setPurchaseUnit(e.target.value)}
+                  className="w-full h-8 rounded-md border border-input bg-white px-2 text-xs"
+                >
+                  {PURCHASE_PACK_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="space-y-1">
+                <Label className="text-[11px] text-blue-950">
+                  Cada {purchaseUnit || "embalagem"} vem com ({unit})
+                </Label>
                 <Input
                   type="number"
-                  step="0.01"
-                  min="0"
+                  step="0.0001"
+                  min="0.0001"
+                  disabled={!purchaseUnit}
                   placeholder={`Ex: ${unitEx.qty}`}
-                  className="h-8 text-xs bg-white"
-                  value={packQty}
-                  onChange={(e) => setPackQty(e.target.value)}
+                  className="h-8 text-xs bg-white disabled:opacity-50"
+                  value={purchaseQty}
+                  onChange={(e) => setPurchaseQty(e.target.value)}
                 />
               </div>
-              <div>
-                <Label className="text-[11px] text-emerald-900">Valor pago (R$)</Label>
-                <Input
-                  type="number"
-                  step="0.01"
-                  min="0"
-                  placeholder={`Ex: ${unitEx.price}`}
-                  className="h-8 text-xs bg-white"
-                  value={packPrice}
-                  onChange={(e) => setPackPrice(e.target.value)}
-                />
-              </div>
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                onClick={handleApplyPackCalculator}
-                className="h-8 text-xs border-emerald-300 bg-white text-emerald-800 hover:bg-emerald-100"
-              >
-                Calcular
-              </Button>
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div className="space-y-1.5">
-              <Label className="text-xs">Saldo Inicial ({unit})</Label>
-              <Input
-                type="number"
-                step="0.0001"
-                min="0"
-                placeholder={`Ex: ${unitEx.qty}`}
-                value={initialQty}
-                onChange={(e) => setInitialQty(e.target.value)}
-              />
-            </div>
+          {!isEditing && (
+            <>
+              <div className="rounded-lg border border-emerald-200 bg-emerald-50/70 p-3 space-y-2.5">
+                <div className="flex items-center gap-1.5 text-xs font-semibold text-emerald-950">
+                  <Calculator className="w-3.5 h-3.5 text-emerald-700" />
+                  Calculadora rápida de embalagem (opcional)
+                </div>
+                <p className="text-[11px] text-emerald-800">
+                  Ex.: comprou <strong>{unitEx.hint}</strong>? Preencha abaixo para calcular o custo por{" "}
+                  <strong>1 {unit}</strong>:
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 items-end">
+                  <div>
+                    <Label className="text-[11px] text-emerald-900">Qtd. na embalagem ({unit})</Label>
+                    <Input
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      placeholder={`Ex: ${unitEx.qty}`}
+                      className="h-8 text-xs bg-white"
+                      value={packQty}
+                      onChange={(e) => setPackQty(e.target.value)}
+                    />
+                  </div>
+                  <div>
+                    <Label className="text-[11px] text-emerald-900">Valor pago (R$)</Label>
+                    <Input
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      placeholder={`Ex: ${unitEx.price}`}
+                      className="h-8 text-xs bg-white"
+                      value={packPrice}
+                      onChange={(e) => setPackPrice(e.target.value)}
+                    />
+                  </div>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={handleApplyPackCalculator}
+                    className="h-8 text-xs border-emerald-300 bg-white text-emerald-800 hover:bg-emerald-100"
+                  >
+                    Calcular
+                  </Button>
+                </div>
+              </div>
 
-            <div className="space-y-1.5">
-              <Label className="text-xs">Custo por 1 {unit} (R$)</Label>
-              <Input
-                type="number"
-                step="0.0001"
-                min="0"
-                placeholder={`Ex: ${unitEx.cost}`}
-                value={unitCost}
-                onChange={(e) => setUnitCost(e.target.value)}
-              />
-            </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="space-y-1.5">
+                  <Label className="text-xs">Saldo Inicial ({unit})</Label>
+                  <Input
+                    type="number"
+                    step="0.0001"
+                    min="0"
+                    placeholder={`Ex: ${unitEx.qty}`}
+                    value={initialQty}
+                    onChange={(e) => setInitialQty(e.target.value)}
+                  />
+                </div>
 
+                <div className="space-y-1.5">
+                  <Label className="text-xs">Custo por 1 {unit} (R$)</Label>
+                  <Input
+                    type="number"
+                    step="0.0001"
+                    min="0"
+                    placeholder={`Ex: ${unitEx.cost}`}
+                    value={unitCost}
+                    onChange={(e) => setUnitCost(e.target.value)}
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <Label className="text-xs">Alerta Mínimo ({unit})</Label>
+                  <Input
+                    type="number"
+                    step="0.0001"
+                    min="0"
+                    placeholder={`Ex: ${unitEx.min}`}
+                    value={minStockQty}
+                    onChange={(e) => setMinStockQty(e.target.value)}
+                  />
+                </div>
+              </div>
+            </>
+          )}
+
+          {isEditing && (
             <div className="space-y-1.5">
               <Label className="text-xs">Alerta Mínimo ({unit})</Label>
               <Input
@@ -235,14 +361,18 @@ export default function IngredientFormModal({
                 onChange={(e) => setMinStockQty(e.target.value)}
               />
             </div>
-          </div>
+          )}
 
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
               Cancelar
             </Button>
             <Button type="submit" disabled={saving}>
-              {saving ? "Salvando..." : "Cadastrar Insumo"}
+              {saving
+                ? "Salvando..."
+                : isEditing
+                ? "Salvar Embalagem"
+                : "Cadastrar Insumo"}
             </Button>
           </DialogFooter>
         </form>
