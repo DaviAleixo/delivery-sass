@@ -158,6 +158,7 @@ export default function Layout({ children, currentPageName }) {
   const [user, setUser] = React.useState(null);
   const [settings, setSettings] = React.useState(null);
   const [isCheckingAuth, setIsCheckingAuth] = React.useState(true);
+  const [openNavGroup, setOpenNavGroup] = React.useState(null);
   const [pendingOrdersCount, setPendingOrdersCount] = React.useState(0);
   const [showBillingModal, setShowBillingModal] = React.useState(false);
   const [billingCpfCnpj, setBillingCpfCnpj] = React.useState("");
@@ -491,6 +492,31 @@ export default function Layout({ children, currentPageName }) {
         url: `/${activeSlug}/${item.pageKey}`
       }));
   }, [hasPermission, activeSlug, settings?.plan, settings?.salon_mode, settings?.accepts_dine_in]);
+
+  const sidebarGroups = React.useMemo(() => {
+    const byKey = new Map(allowedNavigationItems.map((it) => [it.pageKey, it]));
+    const pick = (keys) => keys.map((k) => byKey.get(k)).filter(Boolean);
+
+    return {
+      topItems: pick(["Dashboard", "Orders", "PDV"]),
+      groups: [
+        { id: "salao", label: "Salão & Operação", icon: UtensilsCrossed, items: pick(["Tables", "KDS", "DeliveryDrivers"]) },
+        { id: "catalogo", label: "Cardápio & Estoque", icon: Package, items: pick(["Products", "Stock", "Categories", "Complements"]) },
+        { id: "financeiro", label: "Financeiro & Gestão", icon: Wallet, items: pick(["CashManagement", "Financial", "Reports"]) },
+        { id: "marketing", label: "Marketing & Clientes", icon: Users, items: pick(["Clients", "Coupons", "Banners"]) },
+      ].filter((g) => g.items.length > 0),
+      bottomItems: pick(["Settings"]),
+    };
+  }, [allowedNavigationItems]);
+
+  React.useEffect(() => {
+    const activeGroup = sidebarGroups.groups.find((g) =>
+      g.items.some((item) => location.pathname === item.url)
+    );
+    if (activeGroup) {
+      setOpenNavGroup(activeGroup.id);
+    }
+  }, [location.pathname, sidebarGroups.groups]);
 
   // Se o usuário tentar acessar uma tela para a qual não tem permissão, redireciona
   React.useEffect(() => {
@@ -1009,41 +1035,120 @@ export default function Layout({ children, currentPageName }) {
               <SidebarGroup>
                 <SidebarGroupContent>
                   <SidebarMenu className="space-y-1">
-                    {allowedNavigationItems.map((item) => {
+                    {sidebarGroups.topItems.map((item) => {
                       const isActive = location.pathname === item.url;
                       const isOrdersItem = item.title === "Pedidos";
-                      const isSettingsItem = item.title === "Configurações";
-                      const showCount = isOrdersItem;
 
                       return (
                         <SidebarMenuItem key={item.title}>
-                          <SidebarMenuButton 
-                            asChild 
-                            className={`h-10.5 transition-all duration-150 rounded-2xl px-3.5 text-[13.5px] ${
-                              isActive 
-                                ? 'bg-[#E6F4EA] text-[#047857] font-bold shadow-none hover:bg-[#E6F4EA] hover:text-[#047857]' 
-                                : 'text-gray-600 hover:bg-gray-50/80 hover:text-gray-950 font-medium'
+                          <SidebarMenuButton
+                            asChild
+                            className={`h-10 transition-all duration-150 rounded-2xl px-3.5 text-[13.5px] ${
+                              isActive
+                                ? "bg-[#E6F4EA] text-[#047857] font-bold shadow-none hover:bg-[#E6F4EA] hover:text-[#047857]"
+                                : "text-gray-600 hover:bg-gray-50/80 hover:text-gray-950 font-medium"
                             }`}
                           >
                             <Link to={item.url} className="flex items-center justify-between w-full">
                               <div className="flex items-center gap-3 truncate">
-                                <item.icon className={`w-4 h-4 flex-shrink-0 ${isActive ? 'text-[#047857]' : 'text-gray-500'}`} />
+                                <item.icon className={`w-4 h-4 flex-shrink-0 ${isActive ? "text-[#047857]" : "text-gray-500"}`} />
                                 <span className="truncate">{item.title}</span>
                               </div>
-                              {showCount && (
-                                <span className={`ml-auto text-xs font-bold px-2 py-0.5 rounded-full flex items-center justify-center min-w-[20px] ${
-                                  isActive
-                                    ? 'bg-[#D1E9DF] text-[#047857]'
-                                    : pendingOrdersCount > 0
-                                    ? 'bg-[#047857] text-white animate-pulse'
-                                    : 'text-gray-400 bg-gray-100'
-                                }`}>
+                              {isOrdersItem && (
+                                <span
+                                  className={`ml-auto text-xs font-bold px-2 py-0.5 rounded-full flex items-center justify-center min-w-[20px] ${
+                                    isActive
+                                      ? "bg-[#D1E9DF] text-[#047857]"
+                                      : pendingOrdersCount > 0
+                                        ? "bg-[#047857] text-white animate-pulse"
+                                        : "text-gray-400 bg-gray-100"
+                                  }`}
+                                >
                                   {pendingOrdersCount}
                                 </span>
                               )}
-                              {isSettingsItem && (
-                                <ChevronRight className="w-4 h-4 text-gray-400 ml-auto shrink-0" />
-                              )}
+                            </Link>
+                          </SidebarMenuButton>
+                        </SidebarMenuItem>
+                      );
+                    })}
+
+                    {/* Pastas Retráteis (Árvore de Hierarquia) */}
+                    {sidebarGroups.groups.map((group) => {
+                      const isOpen = openNavGroup === group.id;
+                      const hasActiveChild = group.items.some((it) => location.pathname === it.url);
+                      const GroupIcon = group.icon;
+
+                      return (
+                        <SidebarMenuItem key={group.id} className="pt-0.5">
+                          <button
+                            type="button"
+                            onClick={() => setOpenNavGroup((prev) => (prev === group.id ? null : group.id))}
+                            className={`w-full h-10 flex items-center justify-between rounded-2xl px-3.5 text-[13.5px] transition-all duration-150 cursor-pointer ${
+                              hasActiveChild && !isOpen
+                                ? "bg-[#E6F4EA]/70 text-[#047857] font-semibold"
+                                : isOpen
+                                  ? "bg-stone-100/80 text-stone-900 font-semibold"
+                                  : "text-gray-600 hover:bg-gray-50/80 hover:text-gray-950 font-medium"
+                            }`}
+                          >
+                            <div className="flex items-center gap-3 truncate">
+                              <GroupIcon className={`w-4 h-4 flex-shrink-0 ${hasActiveChild ? "text-[#047857]" : "text-gray-500"}`} />
+                              <span className="truncate">{group.label}</span>
+                            </div>
+                            {isOpen ? (
+                              <ChevronDown className="w-4 h-4 text-gray-400 shrink-0" />
+                            ) : (
+                              <ChevronRight className="w-4 h-4 text-gray-400 shrink-0" />
+                            )}
+                          </button>
+
+                          {isOpen && (
+                            <div className="mt-1 ml-5 pl-2.5 border-l border-stone-200 space-y-0.5">
+                              {group.items.map((item) => {
+                                const isActive = location.pathname === item.url;
+                                return (
+                                  <SidebarMenuButton
+                                    key={item.title}
+                                    asChild
+                                    className={`h-9 transition-all duration-150 rounded-xl px-3 text-[13px] ${
+                                      isActive
+                                        ? "bg-[#E6F4EA] text-[#047857] font-bold shadow-none hover:bg-[#E6F4EA] hover:text-[#047857]"
+                                        : "text-gray-600 hover:bg-gray-50/80 hover:text-gray-950 font-medium"
+                                    }`}
+                                  >
+                                    <Link to={item.url} className="flex items-center gap-2.5 w-full truncate">
+                                      <item.icon className={`w-3.5 h-3.5 flex-shrink-0 ${isActive ? "text-[#047857]" : "text-gray-400"}`} />
+                                      <span className="truncate">{item.title}</span>
+                                    </Link>
+                                  </SidebarMenuButton>
+                                );
+                              })}
+                            </div>
+                          )}
+                        </SidebarMenuItem>
+                      );
+                    })}
+
+                    {/* Fixo no rodapé do menu (Configurações) */}
+                    {sidebarGroups.bottomItems.map((item) => {
+                      const isActive = location.pathname === item.url;
+                      return (
+                        <SidebarMenuItem key={item.title} className="pt-0.5">
+                          <SidebarMenuButton
+                            asChild
+                            className={`h-10 transition-all duration-150 rounded-2xl px-3.5 text-[13.5px] ${
+                              isActive
+                                ? "bg-[#E6F4EA] text-[#047857] font-bold shadow-none hover:bg-[#E6F4EA] hover:text-[#047857]"
+                                : "text-gray-600 hover:bg-gray-50/80 hover:text-gray-950 font-medium"
+                            }`}
+                          >
+                            <Link to={item.url} className="flex items-center justify-between w-full">
+                              <div className="flex items-center gap-3 truncate">
+                                <item.icon className={`w-4 h-4 flex-shrink-0 ${isActive ? "text-[#047857]" : "text-gray-500"}`} />
+                                <span className="truncate">{item.title}</span>
+                              </div>
+                              <ChevronRight className="w-4 h-4 text-gray-400 ml-auto shrink-0" />
                             </Link>
                           </SidebarMenuButton>
                         </SidebarMenuItem>
