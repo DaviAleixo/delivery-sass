@@ -27,6 +27,20 @@ const UNIT_OPTIONS = [
   { value: "DZ", label: "DZ (Dúzia)" },
 ];
 
+const UNIT_EXAMPLES = {
+  ml: { hint: "1 garrafa de 965 ml por R$ 19,30", qty: "965", price: "19.30", cost: "0.0200", min: "300" },
+  g: { hint: "1 pacote de 1000 g (1 KG) por R$ 8,00", qty: "1000", price: "8.00", cost: "0.0080", min: "300" },
+  UN: { hint: "1 saco com 20 UN por R$ 15,00", qty: "20", price: "15.00", cost: "0.7500", min: "5" },
+  L: { hint: "1 barril de 30 L por R$ 450,00", qty: "30", price: "450.00", cost: "15.0000", min: "5" },
+  KG: { hint: "1 saco de 5 KG por R$ 25,00", qty: "5", price: "25.00", cost: "5.0000", min: "1" },
+  PCT: { hint: "1 fardo com 10 PCT por R$ 40,00", qty: "10", price: "40.00", cost: "4.0000", min: "2" },
+  CX: { hint: "1 lote com 5 CX por R$ 200,00", qty: "5", price: "200.00", cost: "40.0000", min: "1" },
+  FD: { hint: "1 lote com 4 FD por R$ 160,00", qty: "4", price: "160.00", cost: "40.0000", min: "1" },
+  GF: { hint: "1 caixa com 12 GF por R$ 180,00", qty: "12", price: "180.00", cost: "15.0000", min: "3" },
+  LT: { hint: "1 fardo com 12 LT por R$ 48,00", qty: "12", price: "48.00", cost: "4.0000", min: "6" },
+  DZ: { hint: "1 caixa com 30 DZ por R$ 300,00", qty: "30", price: "300.00", cost: "10.0000", min: "2" },
+};
+
 export default function IngredientFormModal({
   open,
   onOpenChange,
@@ -41,6 +55,8 @@ export default function IngredientFormModal({
   const [packQty, setPackQty] = useState("");
   const [packPrice, setPackPrice] = useState("");
   const [saving, setSaving] = useState(false);
+
+  const unitEx = UNIT_EXAMPLES[unit] || UNIT_EXAMPLES.UN;
 
   useEffect(() => {
     if (!open) return;
@@ -143,8 +159,7 @@ export default function IngredientFormModal({
               Calculadora rápida de embalagem (opcional)
             </div>
             <p className="text-[11px] text-emerald-800">
-              Ex.: comprou 1 garrafa de <strong>965 {unit}</strong> por{" "}
-              <strong>R$ 19,30</strong>? Preencha abaixo para calcular o custo por{" "}
+              Ex.: comprou <strong>{unitEx.hint}</strong>? Preencha abaixo para calcular o custo por{" "}
               <strong>1 {unit}</strong>:
             </p>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 items-end">
@@ -154,7 +169,7 @@ export default function IngredientFormModal({
                   type="number"
                   step="0.01"
                   min="0"
-                  placeholder="Ex: 965"
+                  placeholder={`Ex: ${unitEx.qty}`}
                   className="h-8 text-xs bg-white"
                   value={packQty}
                   onChange={(e) => setPackQty(e.target.value)}
@@ -166,7 +181,7 @@ export default function IngredientFormModal({
                   type="number"
                   step="0.01"
                   min="0"
-                  placeholder="Ex: 19.30"
+                  placeholder={`Ex: ${unitEx.price}`}
                   className="h-8 text-xs bg-white"
                   value={packPrice}
                   onChange={(e) => setPackPrice(e.target.value)}
@@ -191,7 +206,7 @@ export default function IngredientFormModal({
                 type="number"
                 step="0.0001"
                 min="0"
-                placeholder="Ex: 965"
+                placeholder={`Ex: ${unitEx.qty}`}
                 value={initialQty}
                 onChange={(e) => setInitialQty(e.target.value)}
               />
@@ -203,7 +218,7 @@ export default function IngredientFormModal({
                 type="number"
                 step="0.0001"
                 min="0"
-                placeholder="Ex: 0.0200"
+                placeholder={`Ex: ${unitEx.cost}`}
                 value={unitCost}
                 onChange={(e) => setUnitCost(e.target.value)}
               />
@@ -215,7 +230,7 @@ export default function IngredientFormModal({
                 type="number"
                 step="0.0001"
                 min="0"
-                placeholder="Ex: 300"
+                placeholder={`Ex: ${unitEx.min}`}
                 value={minStockQty}
                 onChange={(e) => setMinStockQty(e.target.value)}
               />

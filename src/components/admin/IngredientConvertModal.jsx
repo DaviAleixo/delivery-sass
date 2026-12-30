@@ -38,8 +38,7 @@ export default function IngredientConvertModal({
       defaultSourceId || (ingredients.length > 0 ? String(ingredients[0].id) : "");
     setSourceId(initialSource);
     setSourceQty("");
-    const firstDifferent = ingredients.find((i) => String(i.id) !== initialSource);
-    setTargetId(firstDifferent ? String(firstDifferent.id) : "");
+    setTargetId("");
     setTargetQty("");
     setNotes("");
   }, [open, defaultSourceId, ingredients]);

@@ -926,7 +926,7 @@ export default function Stock() {
                   min="0.001"
                   value={entryForm.conversionFactor}
                   onChange={(e) => setEntryForm((prev) => ({ ...prev, conversionFactor: e.target.value }))}
-                  title="Ex.: 12 se você comprou 1 caixa com 12 unidades"
+                  title="Ex.: 1000 para converter KG em g (ou L em ml), 12 para caixa com 12"
                   required
                 />
               </div>
@@ -944,6 +944,30 @@ export default function Stock() {
               </div>
             </div>
 
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-[11px] text-gray-500 mr-1">Atalhos de embalagem:</span>
+              {[
+                { label: "1x", val: "1" },
+                { label: "1000x (KG→g / L→ml)", val: "1000" },
+                { label: "965x (Garrafa)", val: "965" },
+                { label: "750x (Garrafa)", val: "750" },
+                { label: "12x (Cx/Dz)", val: "12" },
+              ].map((chip) => (
+                <button
+                  key={chip.val}
+                  type="button"
+                  onClick={() => setEntryForm((prev) => ({ ...prev, conversionFactor: chip.val }))}
+                  className={`px-2 py-0.5 rounded text-[11px] font-medium border cursor-pointer transition-colors ${
+                    String(entryForm.conversionFactor) === chip.val
+                      ? "bg-emerald-100 border-emerald-300 text-emerald-900"
+                      : "bg-gray-50 border-gray-200 text-gray-600 hover:bg-gray-100"
+                  }`}
+                >
+                  {chip.label}
+                </button>
+              ))}
+            </div>
+
             <div className="rounded-lg bg-emerald-50 border border-emerald-200 p-3 text-xs text-emerald-900 space-y-1">
               <div className="flex justify-between">
                 <span>Entrada efetiva no estoque:</span>
@@ -953,7 +977,11 @@ export default function Stock() {
               </div>
               <div className="flex justify-between">
                 <span>Custo unitário por {selectedEntryProduct?.unit || "UN"}:</span>
-                <strong>{formatMoney(entryPreview.effectiveUnitCost)}</strong>
+                <strong>
+                  {entryPreview.effectiveUnitCost > 0 && entryPreview.effectiveUnitCost < 1
+                    ? `R$ ${entryPreview.effectiveUnitCost.toFixed(4).replace(".", ",")}`
+                    : formatMoney(entryPreview.effectiveUnitCost)}
+                </strong>
               </div>
               <div className="flex justify-between">
                 <span>Total da compra:</span>
