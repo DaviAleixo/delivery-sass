@@ -479,4 +479,138 @@ export async function generateDueRecurringEntries(tenantId, targetMonthKey) {
   return { created };
 }
 
+// --- FASE 3: CENTROS DE CUSTO, PLANO DE CONTAS, ORÇAMENTO & AUDITORIA ---
+
+export async function fetchCostCenters(tenantId) {
+  assertSupabaseTenant(tenantId);
+  const { data, error } = await supabase
+    .from("financial_cost_centers")
+    .select("*")
+    .eq("tenant_id", tenantId)
+    .order("name", { ascending: true });
+  if (error) throw error;
+  return data || [];
+}
+
+export async function createCostCenter({ tenantId, name }) {
+  assertSupabaseTenant(tenantId);
+  const trimmed = String(name || "").trim();
+  if (!trimmed) throw new Error("Informe o nome do centro de custo.");
+  const { data, error } = await supabase
+    .from("financial_cost_centers")
+    .insert({ tenant_id: tenantId, name: trimmed, is_active: true })
+    .select("*")
+    .single();
+  if (error) throw error;
+  return data;
+}
+
+export async function deleteCostCenter({ tenantId, id }) {
+  assertSupabaseTenant(tenantId);
+  const { error } = await supabase
+    .from("financial_cost_centers")
+    .delete()
+    .eq("id", id)
+    .eq("tenant_id", tenantId);
+  if (error) throw error;
+}
+
+export async function assignEntryCostCenter({ tenantId, entryId, costCenterId }) {
+  assertSupabaseTenant(tenantId);
+  if (!entryId || !costCenterId) return;
+  const { error } = await supabase
+    .from("financial_entries")
+    .update({ cost_center_id: costCenterId })
+    .eq("id", entryId)
+    .eq("tenant_id", tenantId);
+  if (error) throw error;
+}
+
+export async function fetchCustomCategories(tenantId) {
+  assertSupabaseTenant(tenantId);
+  const { data, error } = await supabase
+    .from("financial_categories")
+    .select("*")
+    .eq("tenant_id", tenantId)
+    .order("name", { ascending: true });
+  if (error) throw error;
+  return data || [];
+}
+
+export async function createCustomCategory({ tenantId, name, entryType = "expense" }) {
+  assertSupabaseTenant(tenantId);
+  const trimmed = String(name || "").trim();
+  if (!trimmed) throw new Error("Informe o nome da categoria.");
+  const { data, error } = await supabase
+    .from("financial_categories")
+    .insert({ tenant_id: tenantId, name: trimmed, entry_type: entryType })
+    .select("*")
+    .single();
+  if (error) throw error;
+  return data;
+}
+
+export async function deleteCustomCategory({ tenantId, id }) {
+  assertSupabaseTenant(tenantId);
+  const { error } = await supabase
+    .from("financial_categories")
+    .delete()
+    .eq("id", id)
+    .eq("tenant_id", tenantId);
+  if (error) throw error;
+}
+
+export async function fetchBudgets(tenantId) {
+  assertSupabaseTenant(tenantId);
+  const { data, error } = await supabase
+    .from("financial_budgets")
+    .select("*")
+    .eq("tenant_id", tenantId)
+    .order("category", { ascending: true });
+  if (error) throw error;
+  return data || [];
+}
+
+export async function upsertBudget({ tenantId, category, monthlyLimit }) {
+  assertSupabaseTenant(tenantId);
+  const { data, error } = await supabase
+    .from("financial_budgets")
+    .upsert(
+      {
+        tenant_id: tenantId,
+        category,
+        monthly_limit: Math.max(0, Number(monthlyLimit || 0)),
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: "tenant_id,category" }
+    )
+    .select("*")
+    .single();
+  if (error) throw error;
+  return data;
+}
+
+export async function deleteBudget({ tenantId, id }) {
+  assertSupabaseTenant(tenantId);
+  const { error } = await supabase
+    .from("financial_budgets")
+    .delete()
+    .eq("id", id)
+    .eq("tenant_id", tenantId);
+  if (error) throw error;
+}
+
+export async function fetchFinancialAuditLogs(tenantId, limit = 100) {
+  assertSupabaseTenant(tenantId);
+  const { data, error } = await supabase
+    .from("financial_audit_logs")
+    .select("*")
+    .eq("tenant_id", tenantId)
+    .order("created_at", { ascending: false })
+    .limit(limit);
+  if (error) throw error;
+  return data || [];
+}
+
+
 

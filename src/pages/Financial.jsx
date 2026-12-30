@@ -33,11 +33,13 @@ import {
   Archive,
   BarChart3,
   LayoutDashboard,
+  ShieldCheck,
 } from "lucide-react";
 import FinancialOverviewTab from "@/components/admin/financial/FinancialOverviewTab";
 import FinancialDreTab from "@/components/admin/financial/FinancialDreTab";
 import FinancialReconciliationTab from "@/components/admin/financial/FinancialReconciliationTab";
 import FinancialRecurringModal from "@/components/admin/financial/FinancialRecurringModal";
+import FinancialGovernanceTab from "@/components/admin/financial/FinancialGovernanceTab";
 import { toast } from "sonner";
 import { parseBRLToNumber } from "@/utils/moneyMask";
 import { getBrasiliaParts } from "@/utils/dateTime";
@@ -51,6 +53,9 @@ import {
   createBankAccount,
   updateBankAccount,
   archiveBankAccount,
+  fetchCostCenters,
+  fetchCustomCategories,
+  assignEntryCostCenter,
   BANK_ACCOUNT_KINDS,
   FINANCIAL_CATEGORIES,
   ACCOUNT_LABELS,
@@ -127,6 +132,9 @@ export default function Financial() {
 
   // Modal: Novo Lançamento / Conta a Pagar ou Receber
   const [recurringModalOpen, setRecurringModalOpen] = useState(false);
+  const [costCenters, setCostCenters] = useState([]);
+  const [customCategories, setCustomCategories] = useState([]);
+  const [entryCostCenterId, setEntryCostCenterId] = useState("");
   const [entryModalOpen, setEntryModalOpen] = useState(false);
   const [entryType, setEntryType] = useState("expense");
   const [entryStatus, setEntryStatus] = useState("paid");
@@ -165,12 +173,16 @@ export default function Financial() {
     setIsLoading(true);
     try {
       const range = getDateRange(periodPreset);
-      const [overviewRes, prRes] = await Promise.all([
+      const [overviewRes, prRes, ccRes, catRes] = await Promise.all([
         fetchFinancialOverview(tenantId, range),
         fetchPayablesReceivablesOverview(tenantId),
+        fetchCostCenters(tenantId).catch(() => []),
+        fetchCustomCategories(tenantId).catch(() => []),
       ]);
       setOverview(overviewRes);
       setPrData(prRes);
+      setCostCenters(ccRes || []);
+      setCustomCategories(catRes || []);
     } catch (err) {
       console.error("[Financial] Erro ao carregar financeiro:", err);
       toast.error(err?.message || "Erro ao carregar dados financeiros.");
@@ -350,7 +362,7 @@ export default function Financial() {
           count > 1 ? `${count} parcelas registradas com sucesso!` : "Conta registrada com sucesso!"
         );
       } else {
-        await createFinancialEntry({
+        const createdRes = await createFinancialEntry({
           tenantId,
           entryType,
           description: entryDesc.trim(),
@@ -362,8 +374,17 @@ export default function Financial() {
           dueDate: entryDueDate,
           sourceType: "manual",
         });
+        const createdId = createdRes?.id || createdRes?.entry?.id;
+        if (entryCostCenterId && createdId) {
+          await assignEntryCostCenter({
+            tenantId,
+            entryId: createdId,
+            costCenterId: entryCostCenterId,
+          }).catch(() => {});
+        }
         toast.success("Lançamento registrado!");
       }
+      setEntryCostCenterId("");
       setEntryModalOpen(false);
       await loadData();
     } catch (err) {
@@ -646,6 +667,13 @@ export default function Financial() {
           >
             <CheckCircle2 className="w-3.5 h-3.5 text-stone-600" />
             <span>Conciliação &amp; Taxas</span>
+          </TabsTrigger>
+          <TabsTrigger
+            value="governance"
+            className="flex-1 sm:flex-none rounded-lg text-xs font-semibold data-[state=active]:bg-white data-[state=active]:text-stone-900 data-[state=active]:shadow-xs px-4 gap-2 cursor-pointer"
+          >
+            <ShieldCheck className="w-3.5 h-3.5 text-stone-600" />
+            <span>Orçamento &amp; Auditoria</span>
           </TabsTrigger>
         </TabsList>
 
@@ -1148,6 +1176,20 @@ export default function Financial() {
         <TabsContent value="reconciliation" className="space-y-5">
           <FinancialReconciliationTab tenantId={tenantId} banksList={banksList} />
         </TabsContent>
+
+        <TabsContent value="governance" className="space-y-5">
+          <FinancialGovernanceTab
+            tenantId={tenantId}
+            allCategories={[
+              ...FINANCIAL_CATEGORIES,
+              ...customCategories
+                .map((c) => c.name)
+                .filter((n) => !FINANCIAL_CATEGORIES.includes(n)),
+            ]}
+            entries={overview.entries}
+            onStructureChanged={loadData}
+          />
+        </TabsContent>
       </Tabs>
 
       <FinancialRecurringModal
@@ -1259,7 +1301,12 @@ export default function Financial() {
                   onChange={(e) => setEntryCategory(e.target.value)}
                   className="w-full h-9 rounded-md border border-stone-200 bg-white px-2 text-xs text-stone-800"
                 >
-                  {FINANCIAL_CATEGORIES.map((cat) => (
+                  {[
+                    ...FINANCIAL_CATEGORIES,
+                    ...customCategories
+                      .map((c) => c.name)
+                      .filter((n) => !FINANCIAL_CATEGORIES.includes(n)),
+                  ].map((cat) => (
                     <option key={cat} value={cat}>
                       {cat}
                     </option>
@@ -1281,6 +1328,26 @@ export default function Financial() {
                 </select>
               </div>
             </div>
+
+            {costCenters.length > 0 && (
+              <div className="space-y-1">
+                <Label className="text-xs font-semibold text-stone-700">
+                  Centro de Custo (Opcional)
+                </Label>
+                <select
+                  value={entryCostCenterId}
+                  onChange={(e) => setEntryCostCenterId(e.target.value)}
+                  className="w-full h-9 rounded-md border border-stone-200 bg-white px-2 text-xs text-stone-800"
+                >
+                  <option value="">Sem centro de custo</option>
+                  {costCenters.map((cc) => (
+                    <option key={cc.id} value={cc.id}>
+                      {cc.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
 
             <div className="grid grid-cols-2 gap-2 pt-1">
               <button
