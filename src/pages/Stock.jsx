@@ -43,6 +43,7 @@ import {
   MoreHorizontal,
   ClipboardList,
   ClipboardCheck,
+  ChevronDown,
 } from "lucide-react";
 import { toast } from "sonner";
 import { useTenant } from "@/lib/TenantContext";
@@ -389,51 +390,78 @@ export default function Stock() {
   return (
     <div className="p-4 md:p-6 max-w-7xl mx-auto space-y-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-gray-900 flex items-center gap-2">
-            <Boxes className="w-6 h-6 text-emerald-600" />
-            Estoque &amp; Custos (CMV)
+      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="text-xl sm:text-2xl font-bold text-stone-900 flex items-center gap-2">
+            <Boxes className="w-6 h-6 text-stone-700 shrink-0" />
+            <span>Estoque &amp; Custos (CMV)</span>
           </h1>
-          <p className="text-sm text-gray-500 mt-0.5">
-            Saldos em tempo real, entrada com fator de conversão, perdas e vínculo automático ao Financeiro.
+          <p className="text-xs sm:text-sm text-stone-500 mt-0.5">
+            Controle de saldos, insumos, fichas técnicas e CMV em tempo real.
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Button variant="outline" onClick={loadData} disabled={loading} className="border-stone-200 text-stone-700">
-            <RefreshCw className={`w-4 h-4 mr-2 ${loading ? "animate-spin" : ""}`} />
-            Atualizar
-          </Button>
+        <div className="flex items-center gap-2 shrink-0 flex-wrap">
           <Button
+            size="icon"
             variant="outline"
-            className="border-stone-200 text-stone-700 hover:bg-stone-50"
-            onClick={() => setShoppingListModalOpen(true)}
+            onClick={loadData}
+            disabled={loading}
+            className="h-9 w-9 border-stone-200 text-stone-600 hover:bg-stone-50"
+            title="Atualizar dados"
           >
-            <ClipboardList className="w-4 h-4 mr-2 text-stone-500" />
-            Lista de Compras
+            <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
           </Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                variant="outline"
+                className="h-9 border-stone-200 text-stone-700 hover:bg-stone-50 gap-1.5"
+              >
+                <span>Ferramentas</span>
+                <ChevronDown className="w-3.5 h-3.5 text-stone-400" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-52">
+              <DropdownMenuItem
+                onClick={() => setShoppingListModalOpen(true)}
+                className="cursor-pointer gap-2 text-xs"
+              >
+                <ClipboardList className="w-3.5 h-3.5 text-stone-500" />
+                Lista de Compras
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                onClick={() => setInventoryCountModalOpen(true)}
+                className="cursor-pointer gap-2 text-xs"
+              >
+                <ClipboardCheck className="w-3.5 h-3.5 text-stone-500" />
+                Balanço / Inventário
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                onClick={() => {
+                  setConvertSourceId("");
+                  setConvertModalOpen(true);
+                }}
+                className="cursor-pointer gap-2 text-xs"
+              >
+                <ArrowRightLeft className="w-3.5 h-3.5 text-stone-500" />
+                Converter / Produzir Insumo
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
           <Button
             variant="outline"
-            className="border-stone-200 text-stone-700 hover:bg-stone-50"
-            onClick={() => setInventoryCountModalOpen(true)}
-          >
-            <ClipboardCheck className="w-4 h-4 mr-2 text-stone-500" />
-            Balanço
-          </Button>
-          <Button
-            variant="outline"
-            className="border-stone-200 text-stone-700 hover:bg-stone-50"
+            className="h-9 border-stone-200 text-stone-700 hover:bg-stone-50"
             onClick={() => setXmlModalOpen(true)}
           >
-            <FileCode2 className="w-4 h-4 mr-2 text-stone-500" />
+            <FileCode2 className="w-4 h-4 mr-1.5 text-stone-500" />
             Importar XML
           </Button>
           <Button
-            className="bg-emerald-600 hover:bg-emerald-700 text-white"
+            className="h-9 bg-emerald-700 hover:bg-emerald-800 text-white"
             onClick={() => openEntryModal(null)}
             disabled={products.length === 0}
           >
-            <Plus className="w-4 h-4 mr-2" />
+            <Plus className="w-4 h-4 mr-1.5" />
             Nova Entrada
           </Button>
         </div>
