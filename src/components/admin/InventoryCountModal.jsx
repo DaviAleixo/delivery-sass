@@ -16,6 +16,31 @@ function formatMoney(val) {
   return `R$ ${Number(val || 0).toFixed(2).replace(".", ",")}`;
 }
 
+function getCountUnitOptions(item) {
+  const baseUnit = String(item.unit || "UN").trim();
+  const options = [{ key: baseUnit, label: baseUnit, factor: 1 }];
+
+  if (item.purchase_unit && Number(item.purchase_qty) > 0) {
+    const pUnit = String(item.purchase_unit).trim();
+    if (pUnit.toUpperCase() !== baseUnit.toUpperCase()) {
+      options.unshift({
+        key: `pkg:${pUnit}`,
+        label: pUnit,
+        factor: Number(item.purchase_qty),
+      });
+    }
+  }
+
+  if (baseUnit.toLowerCase() === "g" && !options.some((o) => o.label.toUpperCase() === "KG")) {
+    options.push({ key: "KG", label: "KG", factor: 1000 });
+  }
+  if (baseUnit.toLowerCase() === "ml" && !options.some((o) => o.label.toUpperCase() === "L")) {
+    options.push({ key: "L", label: "L", factor: 1000 });
+  }
+
+  return options;
+}
+
 export default function InventoryCountModal({
   open,
   onOpenChange,
@@ -25,6 +50,7 @@ export default function InventoryCountModal({
   onSuccess,
 }) {
   const [counts, setCounts] = useState({});
+  const [unitKeys, setUnitKeys] = useState({});
   const [search, setSearch] = useState("");
   const [notes, setNotes] = useState("");
   const [saving, setSaving] = useState(false);
@@ -38,11 +64,17 @@ export default function InventoryCountModal({
     if (!open) return;
     setSearch("");
     setNotes("");
-    const init = {};
+    const initCounts = {};
+    const initUnits = {};
     for (const item of trackedItems) {
-      init[item.id] = String(item.stock_qty ?? 0);
+      const opts = getCountUnitOptions(item);
+      const defaultOpt = opts[0];
+      initUnits[item.id] = defaultOpt.key;
+      const converted = Number(item.stock_qty ?? 0) / defaultOpt.factor;
+      initCounts[item.id] = String(Number(converted.toFixed(4)));
     }
-    setCounts(init);
+    setUnitKeys(initUnits);
+    setCounts(initCounts);
   }, [open, trackedItems]);
 
   const filtered = useMemo(() => {
@@ -51,23 +83,45 @@ export default function InventoryCountModal({
     return trackedItems.filter((p) => (p.name || "").toLowerCase().includes(t));
   }, [trackedItems, search]);
 
+  const getItemFactor = (item) => {
+    const opts = getCountUnitOptions(item);
+    const selectedKey = unitKeys[item.id];
+    return (opts.find((o) => o.key === selectedKey) || opts[0]).factor;
+  };
+
+  const handleUnitChange = (item, newKey) => {
+    const opts = getCountUnitOptions(item);
+    const oldFactor = getItemFactor(item);
+    const newOpt = opts.find((o) => o.key === newKey) || opts[0];
+    const raw = counts[item.id];
+    const currentNum = Number(raw);
+    if (raw !== "" && Number.isFinite(currentNum)) {
+      const baseVal = currentNum * oldFactor;
+      const nextVal = Number((baseVal / newOpt.factor).toFixed(4));
+      setCounts((prev) => ({ ...prev, [item.id]: String(nextVal) }));
+    }
+    setUnitKeys((prev) => ({ ...prev, [item.id]: newOpt.key }));
+  };
+
   const diffs = useMemo(() => {
     const changed = [];
     let totalDiffCost = 0;
     for (const item of trackedItems) {
       const raw = counts[item.id];
       if (raw === undefined || raw === "") continue;
-      const counted = Number(raw);
-      if (!Number.isFinite(counted) || counted < 0) continue;
-      const delta = Number((counted - item.stock_qty).toFixed(4));
+      const typed = Number(raw);
+      if (!Number.isFinite(typed) || typed < 0) continue;
+      const factor = getItemFactor(item);
+      const countedBase = Number((typed * factor).toFixed(4));
+      const delta = Number((countedBase - item.stock_qty).toFixed(4));
       if (Math.abs(delta) >= 0.0001) {
         const valueImpact = delta * Math.max(0, Number(item.cost_price) || 0);
         totalDiffCost += valueImpact;
-        changed.push({ item, counted, delta, valueImpact });
+        changed.push({ item, counted: countedBase, delta, valueImpact });
       }
     }
     return { changed, totalDiffCost };
-  }, [trackedItems, counts]);
+  }, [trackedItems, counts, unitKeys]);
 
   const handleConfirm = async () => {
     if (diffs.changed.length === 0) {
@@ -155,9 +209,12 @@ export default function InventoryCountModal({
                 </thead>
                 <tbody className="divide-y">
                   {filtered.map((item) => {
-                    const counted = Number(counts[item.id]);
-                    const hasValid = counts[item.id] !== "" && Number.isFinite(counted);
-                    const delta = hasValid ? Number((counted - item.stock_qty).toFixed(4)) : 0;
+                    const opts = getCountUnitOptions(item);
+                    const activeOpt = opts.find((o) => o.key === unitKeys[item.id]) || opts[0];
+                    const typed = Number(counts[item.id]);
+                    const hasValid = counts[item.id] !== "" && Number.isFinite(typed);
+                    const countedBase = hasValid ? Number((typed * activeOpt.factor).toFixed(4)) : 0;
+                    const delta = hasValid ? Number((countedBase - item.stock_qty).toFixed(4)) : 0;
 
                     return (
                       <tr key={item.id} className="bg-white">
@@ -165,10 +222,20 @@ export default function InventoryCountModal({
                           <div className="font-medium text-stone-900">{item.name}</div>
                           <div className="text-[11px] text-stone-500">
                             {item.is_ingredient ? "Insumo" : "Produto"} • {item.unit}
+                            {activeOpt.factor !== 1 && hasValid && (
+                              <span className="ml-1.5 text-emerald-700 font-medium">
+                                (= {countedBase.toLocaleString("pt-BR")} {item.unit})
+                              </span>
+                            )}
                           </div>
                         </td>
                         <td className="px-3 py-2 text-right text-stone-600 whitespace-nowrap">
-                          {Number(item.stock_qty).toLocaleString("pt-BR")} {item.unit}
+                          <div>{Number(item.stock_qty).toLocaleString("pt-BR")} {item.unit}</div>
+                          {activeOpt.factor !== 1 && (
+                            <div className="text-[10px] text-stone-400">
+                              ≈ {(Number(item.stock_qty) / activeOpt.factor).toLocaleString("pt-BR", { maximumFractionDigits: 2 })} {activeOpt.label}
+                            </div>
+                          )}
                         </td>
                         <td className="px-3 py-2">
                           <div className="flex items-center justify-end gap-1.5">
@@ -182,7 +249,21 @@ export default function InventoryCountModal({
                                 setCounts((prev) => ({ ...prev, [item.id]: e.target.value }))
                               }
                             />
-                            <span className="text-stone-500 w-7">{item.unit}</span>
+                            {opts.length > 1 ? (
+                              <select
+                                value={activeOpt.key}
+                                onChange={(e) => handleUnitChange(item, e.target.value)}
+                                className="h-8 rounded-md border border-stone-200 bg-stone-50 px-1.5 text-[11px] font-semibold text-stone-700 focus:outline-none focus:ring-1 focus:ring-emerald-600 cursor-pointer"
+                              >
+                                {opts.map((o) => (
+                                  <option key={o.key} value={o.key}>
+                                    {o.label}
+                                  </option>
+                                ))}
+                              </select>
+                            ) : (
+                              <span className="text-stone-500 w-7">{item.unit}</span>
+                            )}
                           </div>
                         </td>
                         <td className="px-3 py-2 text-right font-semibold whitespace-nowrap">
