@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback } from "react";
+import React, { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -11,10 +11,13 @@ import {
   RefreshCw,
   Save,
   Search,
+  Upload,
+  X,
 } from "lucide-react";
 import { toast } from "sonner";
 import { startOfMonth, endOfMonth } from "date-fns";
 import { supabase, isSupabaseConfigured } from "@/lib/supabase";
+import { parseBankStatementFile } from "@/utils/bankStatementParser";
 import {
   DEFAULT_CARD_RULES,
   fetchReconcilableEntries,
@@ -36,6 +39,9 @@ export default function FinancialReconciliationTab({ tenantId, banksList = [] })
   const [statusFilter, setStatusFilter] = useState("all"); // "all" | "pending" | "reconciled"
   const [searchTerm, setSearchTerm] = useState("");
   const [togglingId, setTogglingId] = useState(null);
+  const [statementResult, setStatementResult] = useState(null); // { fileName, totalTx, matchedIds }
+  const [batchReconciling, setBatchReconciling] = useState(false);
+  const fileInputRef = useRef(null);
 
   // Taxas de Cartão & Repasse
   const [cardRules, setCardRules] = useState(DEFAULT_CARD_RULES);
@@ -115,6 +121,77 @@ export default function FinancialReconciliationTab({ tenantId, banksList = [] })
       toast.error(err?.message || "Erro ao atualizar conciliação.");
     } finally {
       setTogglingId(null);
+    }
+  };
+
+  const handleStatementFile = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    try {
+      const content = await file.text();
+      const txs = parseBankStatementFile(file.name, content);
+      if (txs.length === 0) {
+        toast.warning("Nenhuma transação encontrada no arquivo. Verifique se é um .OFX ou .CSV válido.");
+        return;
+      }
+
+      const usedEntryIds = new Set();
+      const matchedIds = [];
+      for (const tx of txs) {
+        const txMs = new Date(`${tx.date}T12:00:00`).getTime();
+        const match = entries.find((entry) => {
+          if (entry.is_reconciled || usedEntryIds.has(entry.id)) return false;
+          if (entry.entry_type !== tx.type) return false;
+          if (Math.abs(Number(entry.amount || 0) - tx.amount) >= 0.02) return false;
+          const entryDate = (entry.paid_at || entry.due_date || "").slice(0, 10);
+          if (!entryDate) return true;
+          const entryMs = new Date(`${entryDate}T12:00:00`).getTime();
+          const diffDays = Math.abs(txMs - entryMs) / (1000 * 60 * 60 * 24);
+          return diffDays <= 4;
+        });
+        if (match) {
+          usedEntryIds.add(match.id);
+          matchedIds.push(match.id);
+        }
+      }
+
+      setStatementResult({
+        fileName: file.name,
+        totalTx: txs.length,
+        matchedIds,
+      });
+
+      if (matchedIds.length > 0) {
+        toast.success(`${matchedIds.length} lançamento(s) encontrado(s) no extrato para conciliar!`);
+      } else {
+        toast.info(`Extrato lido (${txs.length} linhas), mas nenhuma pendência bateu automaticamente.`);
+      }
+    } catch (err) {
+      toast.error(err?.message || "Erro ao ler arquivo de extrato.");
+    }
+  };
+
+  const handleBatchReconcile = async () => {
+    if (!statementResult?.matchedIds?.length) return;
+    setBatchReconciling(true);
+    try {
+      for (const entryId of statementResult.matchedIds) {
+        await toggleEntryReconciled({ tenantId, entryId, reconciled: true });
+      }
+      const matchedSet = new Set(statementResult.matchedIds);
+      const nowIso = new Date().toISOString();
+      setEntries((prev) =>
+        prev.map((it) =>
+          matchedSet.has(it.id) ? { ...it, is_reconciled: true, reconciled_at: nowIso } : it
+        )
+      );
+      toast.success(`${statementResult.matchedIds.length} lançamento(s) conciliado(s) com o extrato!`);
+      setStatementResult(null);
+    } catch (err) {
+      toast.error(err?.message || "Erro ao conciliar em lote.");
+    } finally {
+      setBatchReconciling(false);
     }
   };
 
@@ -235,17 +312,73 @@ export default function FinancialReconciliationTab({ tenantId, banksList = [] })
           </button>
         </div>
 
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={loadReconciliationData}
-          className="h-8 text-xs gap-1.5 cursor-pointer"
-        >
-          <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? "animate-spin" : ""}`} />
-          Atualizar
-        </Button>
+        <div className="flex items-center gap-2">
+          {subMode === "bank" && (
+            <>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".ofx,.csv,.txt"
+                onChange={handleStatementFile}
+                className="hidden"
+              />
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => fileInputRef.current?.click()}
+                className="h-8 text-xs gap-1.5 border-emerald-200 bg-emerald-50/70 text-[#047857] hover:bg-emerald-100 cursor-pointer"
+              >
+                <Upload className="w-3.5 h-3.5" />
+                Importar Extrato (.OFX / .CSV)
+              </Button>
+            </>
+          )}
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={loadReconciliationData}
+            className="h-8 text-xs gap-1.5 cursor-pointer"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? "animate-spin" : ""}`} />
+            Atualizar
+          </Button>
+        </div>
       </div>
+
+      {subMode === "bank" && statementResult && (
+        <div className="rounded-xl border border-emerald-200 bg-emerald-50/80 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="text-xs text-emerald-950">
+            <strong>Extrato {statementResult.fileName}:</strong> {statementResult.totalTx} movimentação(ões) lidas •{" "}
+            <strong>{statementResult.matchedIds.length}</strong> correspondência(s) encontrada(s) para conciliar.
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            {statementResult.matchedIds.length > 0 && (
+              <Button
+                type="button"
+                size="sm"
+                disabled={batchReconciling}
+                onClick={handleBatchReconcile}
+                className="h-8 px-3 text-xs font-semibold bg-[#047857] hover:bg-[#036348] text-white cursor-pointer"
+              >
+                {batchReconciling
+                  ? "Conciliando..."
+                  : `Conciliar ${statementResult.matchedIds.length} item(ns)`}
+              </Button>
+            )}
+            <Button
+              type="button"
+              size="icon"
+              variant="ghost"
+              onClick={() => setStatementResult(null)}
+              className="h-7 w-7 text-emerald-800 cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+            </Button>
+          </div>
+        </div>
+      )}
 
       {subMode === "bank" ? (
         <>

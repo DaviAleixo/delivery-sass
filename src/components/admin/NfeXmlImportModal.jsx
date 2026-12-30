@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useEffect } from "react";
 import {
   Dialog,
   DialogContent,
@@ -11,10 +11,14 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
-import { FileCode2, Upload, CheckCircle2, AlertCircle, Link2, Receipt } from "lucide-react";
+import { FileCode2, Upload, CheckCircle2, AlertCircle, Link2, Receipt, TrendingUp } from "lucide-react";
 import { toast } from "sonner";
 import { parseNfeXml, suggestConversionForTarget } from "@/services/nfeXmlParser";
-import { fetchSupplierMappings, importNfeStockAndPayables } from "@/services/stockService";
+import {
+  fetchSupplierMappings,
+  importNfeStockAndPayables,
+  fetchProductRecipes,
+} from "@/services/stockService";
 
 function formatMoney(val) {
   return `R$ ${Number(val || 0).toFixed(2).replace(".", ",")}`;
@@ -46,12 +50,89 @@ export default function NfeXmlImportModal({
   const [updateMissingFiscalFields, setUpdateMissingFiscalFields] = useState(true);
   const [createPayables, setCreatePayables] = useState(true);
   const [accountCode, setAccountCode] = useState("bank");
+  const [recipes, setRecipes] = useState([]);
+
+  useEffect(() => {
+    if (!open || !tenantId) return;
+    fetchProductRecipes(tenantId)
+      .then((res) => setRecipes(res || []))
+      .catch(() => setRecipes([]));
+  }, [open, tenantId]);
 
   const productsById = useMemo(() => {
     const map = {};
     for (const p of products) map[String(p.id)] = p;
     return map;
   }, [products]);
+
+  // Detector de Aumento de Fornecedor + Alerta de Margem no Cardápio
+  const priceHikeAlerts = useMemo(() => {
+    if (!parsedNfe || itemSelections.length === 0) return { itemHikes: {}, menuImpacts: [] };
+    const itemHikes = {};
+    const deltaByIngredient = {};
+
+    for (const row of itemSelections) {
+      if (!row.include || !row.productId) continue;
+      const prod = productsById[String(row.productId)];
+      if (!prod) continue;
+      const factor = Math.max(0.0001, Number(row.conversionFactor) || 1);
+      const effectiveQty = row.xmlQty * factor;
+      const newUnitCost = effectiveQty > 0 ? row.xmlTotal / effectiveQty : 0;
+      const prevUnitCost = Number(prod.cost_price || 0);
+
+      if (prevUnitCost > 0 && newUnitCost > prevUnitCost * 1.02) {
+        const pctIncrease = ((newUnitCost - prevUnitCost) / prevUnitCost) * 100;
+        itemHikes[row.xmlIndex] = {
+          pctIncrease,
+          prevUnitCost,
+          newUnitCost,
+        };
+        deltaByIngredient[String(prod.id)] = {
+          ingredientName: prod.name,
+          pctIncrease,
+          unitDelta: newUnitCost - prevUnitCost,
+        };
+      }
+    }
+
+    const impactMap = {};
+    for (const rec of recipes) {
+      const ingDelta = deltaByIngredient[String(rec.ingredient_product_id)];
+      if (!ingDelta) continue;
+      const parent = productsById[String(rec.parent_product_id)];
+      if (!parent || parent.is_ingredient) continue;
+      const key = String(parent.id);
+      if (!impactMap[key]) {
+        impactMap[key] = {
+          id: key,
+          name: parent.name,
+          salePrice: Number(parent.price || 0),
+          oldCost: Number(parent.cost_price || 0),
+          costDelta: 0,
+        };
+      }
+      impactMap[key].costDelta += Number(rec.quantity || 0) * ingDelta.unitDelta;
+    }
+
+    const menuImpacts = Object.values(impactMap)
+      .filter((m) => m.costDelta > 0.005 && m.salePrice > 0)
+      .map((m) => {
+        const newCost = m.oldCost + m.costDelta;
+        const oldMarginPct = ((m.salePrice - m.oldCost) / m.salePrice) * 100;
+        const newMarginPct = ((m.salePrice - newCost) / m.salePrice) * 100;
+        const targetFactor = oldMarginPct > 0 && oldMarginPct < 100 ? 1 - oldMarginPct / 100 : 0.3;
+        const suggestedPrice = targetFactor > 0 ? newCost / targetFactor : m.salePrice;
+        return {
+          ...m,
+          newCost,
+          oldMarginPct,
+          newMarginPct,
+          suggestedPrice,
+        };
+      });
+
+    return { itemHikes, menuImpacts };
+  }, [parsedNfe, itemSelections, productsById, recipes]);
 
   const resetState = () => {
     setFileName("");
@@ -404,6 +485,12 @@ export default function NfeXmlImportModal({
                                 : formatMoney(effectiveUnitCost)}
                             </span>
                           )}
+                          {priceHikeAlerts.itemHikes[row.xmlIndex] && (
+                            <div className="mt-1 inline-flex items-center gap-1 text-[10px] font-bold text-rose-700 bg-rose-50 border border-rose-200 px-1.5 py-0.5 rounded">
+                              <TrendingUp className="w-2.5 h-2.5" />
+                              +{priceHikeAlerts.itemHikes[row.xmlIndex].pctIncrease.toFixed(1)}% vs anterior
+                            </div>
+                          )}
                         </td>
                       </tr>
                     );
@@ -411,6 +498,38 @@ export default function NfeXmlImportModal({
                 </tbody>
               </table>
             </div>
+
+            {/* Detector de Aumento & Impacto na Margem do Cardápio */}
+            {(Object.keys(priceHikeAlerts.itemHikes).length > 0 ||
+              priceHikeAlerts.menuImpacts.length > 0) && (
+              <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-3.5 space-y-2">
+                <div className="flex items-center gap-2 text-xs font-bold text-amber-900">
+                  <TrendingUp className="w-4 h-4 text-rose-600 shrink-0" />
+                  <span>Alerta de Aumento do Fornecedor &amp; Impacto no Cardápio</span>
+                </div>
+                {priceHikeAlerts.menuImpacts.length > 0 ? (
+                  <div className="space-y-1">
+                    {priceHikeAlerts.menuImpacts.map((m) => (
+                      <p key={m.id} className="text-xs text-amber-950">
+                        • <strong>{m.name}</strong>: custo sobe +{formatMoney(m.costDelta)}/un • Margem cai de{" "}
+                        <strong>{m.oldMarginPct.toFixed(1)}%</strong> para{" "}
+                        <strong className="text-rose-700">{m.newMarginPct.toFixed(1)}%</strong>
+                        {m.suggestedPrice > m.salePrice + 0.2 && (
+                          <span>
+                            {" "}
+                            (preço sugerido para manter margem: <strong>{formatMoney(m.suggestedPrice)}</strong>)
+                          </span>
+                        )}
+                      </p>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-xs text-amber-900">
+                    Um ou mais itens vieram mais caros que o último custo cadastrado. Confira o destaque em vermelho acima.
+                  </p>
+                )}
+              </div>
+            )}
 
             {/* Parcelas / Duplicatas e Opções */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
