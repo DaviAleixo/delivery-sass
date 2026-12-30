@@ -41,6 +41,8 @@ import {
   ArrowRightLeft,
   Pencil,
   MoreHorizontal,
+  ClipboardList,
+  ClipboardCheck,
 } from "lucide-react";
 import { toast } from "sonner";
 import { useTenant } from "@/lib/TenantContext";
@@ -49,6 +51,8 @@ import NfeXmlImportModal from "@/components/admin/NfeXmlImportModal";
 import ProductRecipeModal from "@/components/admin/ProductRecipeModal";
 import IngredientFormModal from "@/components/admin/IngredientFormModal";
 import IngredientConvertModal from "@/components/admin/IngredientConvertModal";
+import ShoppingListModal from "@/components/admin/ShoppingListModal";
+import InventoryCountModal from "@/components/admin/InventoryCountModal";
 import {
   fetchStockDashboardData,
   fetchProductRecipes,
@@ -127,6 +131,8 @@ export default function Stock() {
   const [editingIngredient, setEditingIngredient] = useState(null);
   const [convertModalOpen, setConvertModalOpen] = useState(false);
   const [convertSourceId, setConvertSourceId] = useState("");
+  const [shoppingListModalOpen, setShoppingListModalOpen] = useState(false);
+  const [inventoryCountModalOpen, setInventoryCountModalOpen] = useState(false);
 
   // Modal de Entrada
   const [entryModalOpen, setEntryModalOpen] = useState(false);
@@ -376,17 +382,33 @@ export default function Stock() {
             Saldos em tempo real, entrada com fator de conversão, perdas e vínculo automático ao Financeiro.
           </p>
         </div>
-        <div className="flex items-center gap-2">
-          <Button variant="outline" onClick={loadData} disabled={loading}>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button variant="outline" onClick={loadData} disabled={loading} className="border-stone-200 text-stone-700">
             <RefreshCw className={`w-4 h-4 mr-2 ${loading ? "animate-spin" : ""}`} />
             Atualizar
           </Button>
           <Button
             variant="outline"
-            className="border-emerald-200 text-emerald-700 hover:bg-emerald-50"
+            className="border-stone-200 text-stone-700 hover:bg-stone-50"
+            onClick={() => setShoppingListModalOpen(true)}
+          >
+            <ClipboardList className="w-4 h-4 mr-2 text-stone-500" />
+            Lista de Compras
+          </Button>
+          <Button
+            variant="outline"
+            className="border-stone-200 text-stone-700 hover:bg-stone-50"
+            onClick={() => setInventoryCountModalOpen(true)}
+          >
+            <ClipboardCheck className="w-4 h-4 mr-2 text-stone-500" />
+            Balanço
+          </Button>
+          <Button
+            variant="outline"
+            className="border-stone-200 text-stone-700 hover:bg-stone-50"
             onClick={() => setXmlModalOpen(true)}
           >
-            <FileCode2 className="w-4 h-4 mr-2" />
+            <FileCode2 className="w-4 h-4 mr-2 text-stone-500" />
             Importar XML
           </Button>
           <Button
@@ -1307,6 +1329,21 @@ export default function Stock() {
         tenantId={activeTenantId}
         ingredients={ingredientProducts}
         defaultSourceId={convertSourceId}
+        onSuccess={loadData}
+      />
+
+      <ShoppingListModal
+        open={shoppingListModalOpen}
+        onOpenChange={setShoppingListModalOpen}
+        products={products}
+      />
+
+      <InventoryCountModal
+        open={inventoryCountModalOpen}
+        onOpenChange={setInventoryCountModalOpen}
+        tenantId={activeTenantId}
+        products={products}
+        operatorName={user?.email || user?.name || "Admin"}
         onSuccess={loadData}
       />
     </div>

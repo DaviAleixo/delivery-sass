@@ -450,7 +450,12 @@ export async function fetchProductRecipes(tenantId) {
 /**
  * Salva (substitui) os insumos da Ficha Tecnica de um produto vendido.
  */
-export async function saveProductRecipe(tenantId, parentProductId, ingredients = []) {
+export async function saveProductRecipe(
+  tenantId,
+  parentProductId,
+  ingredients = [],
+  { estimatedCost = null } = {}
+) {
   if (!tenantId) throw new Error("tenantId obrigatorio.");
   if (!parentProductId) throw new Error("parentProductId obrigatorio.");
 
@@ -492,6 +497,19 @@ export async function saveProductRecipe(tenantId, parentProductId, ingredients =
 
   if (insertError) {
     throw new Error(insertError.message || "Erro ao salvar insumos da ficha tecnica.");
+  }
+
+  // Sincroniza o CMV calculado da Ficha Técnica no cost_price do produto pai
+  if (estimatedCost !== null && Number.isFinite(Number(estimatedCost)) && Number(estimatedCost) > 0) {
+    await supabase
+      .from("products")
+      .update({
+        cost_price: Number(Number(estimatedCost).toFixed(4)),
+        updated_date: new Date().toISOString(),
+      })
+      .eq("tenant_id", tenantId)
+      .eq("id", parentId);
+    invalidateCache("products");
   }
 
   return data || [];

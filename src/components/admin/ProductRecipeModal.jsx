@@ -119,7 +119,9 @@ export default function ProductRecipeModal({
     if (!tenantId || !product) return;
     setSaving(true);
     try {
-      await saveProductRecipe(tenantId, product.id, rows);
+      await saveProductRecipe(tenantId, product.id, rows, {
+        estimatedCost: estimatedCmv,
+      });
       toast.success(`Ficha técnica salva para "${product.name}".`);
       onOpenChange(false);
       if (onSuccess) await onSuccess();
