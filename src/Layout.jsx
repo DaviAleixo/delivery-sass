@@ -158,7 +158,14 @@ export default function Layout({ children, currentPageName }) {
   const [user, setUser] = React.useState(null);
   const [settings, setSettings] = React.useState(null);
   const [isCheckingAuth, setIsCheckingAuth] = React.useState(true);
-  const [openNavGroup, setOpenNavGroup] = React.useState(null);
+  const [openNavGroups, setOpenNavGroups] = React.useState(() => {
+    try {
+      const saved = localStorage.getItem("pedemuleke_sidebar_open_groups");
+      return saved ? JSON.parse(saved) : {};
+    } catch {
+      return {};
+    }
+  });
   const [pendingOrdersCount, setPendingOrdersCount] = React.useState(0);
   const [showBillingModal, setShowBillingModal] = React.useState(false);
   const [billingCpfCnpj, setBillingCpfCnpj] = React.useState("");
@@ -514,9 +521,22 @@ export default function Layout({ children, currentPageName }) {
       g.items.some((item) => location.pathname === item.url)
     );
     if (activeGroup) {
-      setOpenNavGroup(activeGroup.id);
+      setOpenNavGroups((prev) => {
+        if (prev[activeGroup.id]) return prev;
+        const next = { ...prev, [activeGroup.id]: true };
+        try { localStorage.setItem("pedemuleke_sidebar_open_groups", JSON.stringify(next)); } catch {}
+        return next;
+      });
     }
   }, [location.pathname, sidebarGroups.groups]);
+
+  const toggleNavGroup = (groupId) => {
+    setOpenNavGroups((prev) => {
+      const next = { ...prev, [groupId]: !prev[groupId] };
+      try { localStorage.setItem("pedemuleke_sidebar_open_groups", JSON.stringify(next)); } catch {}
+      return next;
+    });
+  };
 
   // Se o usuário tentar acessar uma tela para a qual não tem permissão, redireciona
   React.useEffect(() => {
@@ -1098,7 +1118,7 @@ export default function Layout({ children, currentPageName }) {
                       </div>
                       <SidebarMenu className="space-y-0.5">
                         {sidebarGroups.groups.map((group) => {
-                          const isOpen = openNavGroup === group.id;
+                          const isOpen = Boolean(openNavGroups[group.id]);
                           const hasActiveChild = group.items.some((it) => location.pathname === it.url);
                           const GroupIcon = group.icon;
 
@@ -1106,7 +1126,7 @@ export default function Layout({ children, currentPageName }) {
                             <SidebarMenuItem key={group.id}>
                               <button
                                 type="button"
-                                onClick={() => setOpenNavGroup((prev) => (prev === group.id ? null : group.id))}
+                                onClick={() => toggleNavGroup(group.id)}
                                 className={`w-full h-10 flex items-center justify-between rounded-xl px-2.5 text-[13.5px] transition-all duration-150 cursor-pointer focus:outline-none ${
                                   hasActiveChild && !isOpen
                                     ? "bg-[#E6F4EA]/90 text-[#047857] font-semibold ring-1 ring-[#047857]/15"
