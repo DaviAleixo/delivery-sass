@@ -693,6 +693,7 @@ export default function Stock() {
                 <thead className="bg-gray-50 border-b text-gray-600 text-xs uppercase">
                   <tr>
                     <th className="text-left px-4 py-3 font-semibold">Insumo / Matéria-Prima</th>
+                    <th className="text-left px-3 py-3 font-semibold">Embalagem</th>
                     <th className="text-center px-3 py-3 font-semibold">Controlar</th>
                     <th className="text-right px-3 py-3 font-semibold">Saldo Atual</th>
                     <th className="text-right px-3 py-3 font-semibold">Mínimo</th>
@@ -704,7 +705,7 @@ export default function Stock() {
                 <tbody className="divide-y">
                   {filteredIngredients.length === 0 ? (
                     <tr>
-                      <td colSpan={7} className="text-center py-10 text-gray-500">
+                      <td colSpan={8} className="text-center py-10 text-gray-500">
                         {loading
                           ? "Carregando insumos..."
                           : "Nenhum insumo cadastrado ainda. Clique em \"Novo Insumo\" para cadastrar Cachaça, Limão, Açúcar, Gelo, etc."}
@@ -723,20 +724,24 @@ export default function Stock() {
                       return (
                         <tr key={ing.id} className="hover:bg-stone-50/70">
                           <td className="px-4 py-3">
-                            <div className="font-medium text-stone-900 flex flex-wrap items-center gap-1.5">
+                            <div className="font-medium text-stone-900 flex items-center gap-1.5">
                               <span>{ing.name}</span>
                               <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[11px] font-medium bg-stone-100 text-stone-700 border border-stone-200">
                                 {ing.unit}
                               </span>
-                              {ing.purchase_unit && ing.purchase_qty > 0 && (
-                                <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[11px] font-medium bg-stone-50 text-stone-600 border border-stone-200">
-                                  1 {ing.purchase_unit} = {Number(ing.purchase_qty).toLocaleString("pt-BR")} {ing.unit}
-                                </span>
-                              )}
                             </div>
                             <div className="text-xs text-stone-500 mt-0.5">
                               Uso interno (não aparece no cardápio)
                             </div>
+                          </td>
+                          <td className="px-3 py-3 whitespace-nowrap">
+                            {ing.purchase_unit && ing.purchase_qty > 0 ? (
+                              <span className="text-xs text-stone-700 font-medium">
+                                1 {ing.purchase_unit} = {Number(ing.purchase_qty).toLocaleString("pt-BR")} {ing.unit}
+                              </span>
+                            ) : (
+                              <span className="text-xs text-stone-400">-</span>
+                            )}
                           </td>
                           <td className="px-3 py-3 text-center">
                             <Switch
@@ -781,55 +786,54 @@ export default function Stock() {
                             {ing.track_stock ? formatMoney(stockValue) : "-"}
                           </td>
                           <td className="px-4 py-3 text-right">
-                            <div className="flex justify-end gap-1.5">
+                            <div className="inline-flex items-center justify-end gap-1">
                               <Button
                                 size="sm"
                                 variant="outline"
-                                className="h-8 text-xs gap-1 border-stone-200 text-stone-700 hover:bg-stone-50"
+                                className="h-7 px-2.5 text-xs gap-1 border-stone-200 text-stone-700 hover:bg-stone-50 mr-1"
                                 onClick={() => openEntryModal(ing)}
+                                title="Registrar entrada de compra"
                               >
                                 <ArrowUpCircle className="w-3.5 h-3.5 text-stone-500" />
                                 Entrada
                               </Button>
                               <Button
-                                size="sm"
-                                variant="outline"
-                                className="h-8 text-xs gap-1 border-stone-200 text-stone-700 hover:bg-stone-50"
+                                size="icon"
+                                variant="ghost"
+                                className="h-7 w-7 text-stone-400 hover:text-stone-700 hover:bg-stone-100"
                                 onClick={() => openAdjustModal(ing, "loss")}
+                                title="Ajustar saldo / perda"
                               >
-                                <SlidersHorizontal className="w-3.5 h-3.5 text-stone-500" />
-                                Ajuste
-                              </Button>
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                className="h-8 text-xs gap-1 border-stone-200 text-stone-700 hover:bg-stone-50"
-                                onClick={() => {
-                                  setEditingIngredient(ing);
-                                  setIngredientModalOpen(true);
-                                }}
-                                title="Editar insumo"
-                              >
-                                <Pencil className="w-3.5 h-3.5 text-stone-500" />
-                                Editar
-                              </Button>
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                className="h-8 text-xs gap-1 border-stone-200 text-stone-700 hover:bg-stone-50"
-                                onClick={() => {
-                                  setConvertSourceId(String(ing.id));
-                                  setConvertModalOpen(true);
-                                }}
-                                title="Converter / Produzir outro insumo a partir deste"
-                              >
-                                <ArrowRightLeft className="w-3.5 h-3.5 text-stone-500" />
-                                Converter
+                                <SlidersHorizontal className="w-3.5 h-3.5" />
                               </Button>
                               <Button
                                 size="icon"
                                 variant="ghost"
-                                className="h-8 w-8 text-stone-400 hover:text-rose-600 hover:bg-rose-50"
+                                className="h-7 w-7 text-stone-400 hover:text-stone-700 hover:bg-stone-100"
+                                onClick={() => {
+                                  setEditingIngredient(ing);
+                                  setIngredientModalOpen(true);
+                                }}
+                                title="Editar insumo e embalagem"
+                              >
+                                <Pencil className="w-3.5 h-3.5" />
+                              </Button>
+                              <Button
+                                size="icon"
+                                variant="ghost"
+                                className="h-7 w-7 text-stone-400 hover:text-stone-700 hover:bg-stone-100"
+                                onClick={() => {
+                                  setConvertSourceId(String(ing.id));
+                                  setConvertModalOpen(true);
+                                }}
+                                title="Converter / Produzir"
+                              >
+                                <ArrowRightLeft className="w-3.5 h-3.5" />
+                              </Button>
+                              <Button
+                                size="icon"
+                                variant="ghost"
+                                className="h-7 w-7 text-stone-400 hover:text-rose-600 hover:bg-rose-50"
                                 onClick={() => handleDeleteIngredient(ing)}
                                 title="Remover insumo"
                               >
