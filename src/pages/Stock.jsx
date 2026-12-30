@@ -121,6 +121,7 @@ export default function Stock() {
 
   const [searchTerm, setSearchTerm] = useState("");
   const [filterMode, setFilterMode] = useState("all"); // all | tracked | alert | untracked
+  const [movementFilter, setMovementFilter] = useState("all"); // all | entries | sales | losses
   const [activeTab, setActiveTab] = useState("balances");
 
   // Modal de Importacao XML
@@ -241,6 +242,27 @@ export default function Stock() {
       );
     });
   }, [ingredientProducts, searchTerm]);
+
+  const filteredMovements = useMemo(() => {
+    const term = searchTerm.trim().toLowerCase();
+    return movements.filter((mov) => {
+      if (movementFilter === "entries" && !["xml_entry", "manual_entry"].includes(mov.movement_type)) {
+        return false;
+      }
+      if (movementFilter === "sales" && mov.movement_type !== "sale") {
+        return false;
+      }
+      if (movementFilter === "losses" && !["loss", "adjustment"].includes(mov.movement_type)) {
+        return false;
+      }
+      if (!term) return true;
+      const prod = productMap.get(String(mov.product_id));
+      return (
+        (prod?.name || "").toLowerCase().includes(term) ||
+        (mov.notes || "").toLowerCase().includes(term)
+      );
+    });
+  }, [movements, movementFilter, searchTerm, productMap]);
 
   const handleDeleteIngredient = async (ing) => {
     if (!activeTenantId || !ing) return;
@@ -949,7 +971,36 @@ export default function Stock() {
           </Card>
         </TabsContent>
 
-        <TabsContent value="movements">
+        <TabsContent value="movements" className="space-y-4">
+          <div className="flex flex-col md:flex-row gap-3 justify-between">
+            <div className="relative flex-1 max-w-md">
+              <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <Input
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                placeholder="Buscar por produto ou observação..."
+                className="pl-9"
+              />
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {[
+                { key: "all", label: "Todas" },
+                { key: "entries", label: "Compras / Entradas" },
+                { key: "sales", label: "Vendas / Saídas" },
+                { key: "losses", label: "Perdas / Ajustes" },
+              ].map((opt) => (
+                <Button
+                  key={opt.key}
+                  size="sm"
+                  variant={movementFilter === opt.key ? "default" : "outline"}
+                  onClick={() => setMovementFilter(opt.key)}
+                >
+                  {opt.label}
+                </Button>
+              ))}
+            </div>
+          </div>
+
           <Card>
             <CardContent className="p-0 overflow-x-auto">
               <table className="w-full text-sm">
@@ -965,14 +1016,14 @@ export default function Stock() {
                   </tr>
                 </thead>
                 <tbody className="divide-y">
-                  {movements.length === 0 ? (
+                  {filteredMovements.length === 0 ? (
                     <tr>
                       <td colSpan={7} className="text-center py-10 text-gray-500">
-                        Nenhuma movimentação registrada ainda.
+                        Nenhuma movimentação encontrada para este filtro.
                       </td>
                     </tr>
                   ) : (
-                    movements.map((mov) => {
+                    filteredMovements.map((mov) => {
                       const prod = productMap.get(String(mov.product_id));
                       const badge = MOVEMENT_BADGE[mov.movement_type] || MOVEMENT_BADGE.adjustment;
                       const isPositive = mov.quantity > 0;

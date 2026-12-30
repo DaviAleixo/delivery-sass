@@ -455,6 +455,9 @@ export default function Layout({ children, currentPageName }) {
     if (!pageKey) return true;
     if (userPermissions.includes("*")) return true;
     if (userPermissions.includes(pageKey)) return true;
+    if (pageKey === "PDVOrders") {
+      return hasPermission("PDV");
+    }
     if (pageKey === "DeliveryDrivers" && (userPermissions.includes("Orders") || userPermissions.includes("Settings") || userPermissions.includes("PDV"))) {
       return true;
     }
@@ -492,7 +495,8 @@ export default function Layout({ children, currentPageName }) {
   // Se o usuário tentar acessar uma tela para a qual não tem permissão, redireciona
   React.useEffect(() => {
     if (!isPublicPage && isAdminAuthenticated && user && allowedNavigationItems.length > 0) {
-      const isAllowedByPlan = allowedNavigationItems.some(item => item.pageKey === currentPageName);
+      const effectivePageKey = currentPageName === "PDVOrders" ? "PDV" : currentPageName;
+      const isAllowedByPlan = allowedNavigationItems.some(item => item.pageKey === effectivePageKey);
       if (!hasPermission(currentPageName) || !isAllowedByPlan) {
         const firstAllowed = allowedNavigationItems[0];
         if (firstAllowed) {
