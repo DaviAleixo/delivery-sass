@@ -1041,12 +1041,12 @@ export default function Layout({ children, currentPageName }) {
             )}
             
             {/* Header da Sidebar com a Logo PedeMuleke Oficial */}
-            <SidebarHeader className="border-b border-gray-100 p-4 bg-white flex items-center justify-center">
+            <SidebarHeader className="border-b border-stone-100 px-4 py-2.5 bg-white flex items-center justify-center">
               <div className="flex items-center justify-center w-full">
                 <img
                   src="/imgs/logo-painel.png"
                   alt="PedeMuleke"
-                  className="w-full max-w-[210px] h-auto object-contain object-center select-none mx-auto"
+                  className="h-10 w-auto max-w-[160px] object-contain object-center select-none mx-auto"
                 />
               </div>
             </SidebarHeader>
