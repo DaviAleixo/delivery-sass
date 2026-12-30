@@ -336,6 +336,7 @@ export default function ReportDocumentPreviewModal({
                         <th className="text-left py-2 px-2">Data/Hora</th>
                         <th className="text-left py-2 px-2">Cliente</th>
                         <th className="text-left py-2 px-2">Canal</th>
+                        <th className="text-left py-2 px-2">Itens</th>
                         <th className="text-left py-2 px-2">Pagamento</th>
                         <th className="text-right py-2 px-2">Subtotal</th>
                         <th className="text-right py-2 px-2">Taxa</th>
@@ -346,10 +347,13 @@ export default function ReportDocumentPreviewModal({
                       {ordersDetailedList.slice(0, 100).map((o) => (
                         <tr key={o.id} className="border-b border-stone-200">
                           <td className="py-1.5 px-2 font-mono font-bold text-stone-900">{o.orderNumber}</td>
-                          <td className="py-1.5 px-2 font-mono text-stone-600">{o.dateTimeFormatted}</td>
-                          <td className="py-1.5 px-2 font-medium text-stone-800 truncate max-w-[120px]">{o.customerName}</td>
-                          <td className="py-1.5 px-2 text-stone-700">{o.channel}</td>
-                          <td className="py-1.5 px-2 font-semibold text-stone-700 capitalize">{o.paymentMethod}</td>
+                          <td className="py-1.5 px-2 font-mono text-stone-600 whitespace-nowrap">{o.dateTimeFormatted}</td>
+                          <td className="py-1.5 px-2 font-medium text-stone-800 truncate max-w-[110px]">{o.customerName}</td>
+                          <td className="py-1.5 px-2 text-stone-700 whitespace-nowrap">{o.channel}</td>
+                          <td className="py-1.5 px-2 text-stone-700 max-w-[200px] truncate" title={o.itemsSummary || "—"}>
+                            {o.itemsSummary || "—"}
+                          </td>
+                          <td className="py-1.5 px-2 font-semibold text-stone-700 capitalize whitespace-nowrap">{o.paymentMethod}</td>
                           <td className="py-1.5 px-2 text-right font-mono">{formatMoney(o.subtotal)}</td>
                           <td className="py-1.5 px-2 text-right font-mono text-stone-500">{formatMoney(o.fee)}</td>
                           <td className="py-1.5 px-2 text-right font-mono font-bold text-stone-900">{formatMoney(o.total)}</td>
@@ -358,7 +362,7 @@ export default function ReportDocumentPreviewModal({
                     </tbody>
                     <tfoot>
                       <tr className="border-t-2 border-stone-900 font-bold bg-stone-50">
-                        <td colSpan={5} className="py-2 px-2 uppercase">Total Consolidado ({ordersDetailedList.length} pedidos)</td>
+                        <td colSpan={6} className="py-2 px-2 uppercase">Total Consolidado ({ordersDetailedList.length} pedidos)</td>
                         <td className="py-2 px-2 text-right font-mono">
                           {formatMoney(ordersDetailedList.reduce((s, o) => s + o.subtotal, 0))}
                         </td>

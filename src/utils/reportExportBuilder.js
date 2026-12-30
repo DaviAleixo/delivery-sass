@@ -134,15 +134,27 @@ export function buildReportData({
     table: { label: "Consumo no Salão / Mesas", count: 0, revenue: 0 },
   };
 
+  const isBalcaoOrder = (o) => {
+    const ot = String(o.order_type || "").toLowerCase();
+    const dt = String(o.delivery_type || "").toLowerCase();
+    const tn = String(o.table_number || "").trim().toLowerCase();
+    return (
+      tn === "balcão" ||
+      tn === "balcao" ||
+      ["takeaway", "retirada", "pickup", "balcao", "balcão", "counter"].includes(ot) ||
+      ["takeaway", "retirada", "pickup"].includes(dt)
+    );
+  };
+
   validOrders.forEach((o) => {
     const amt = Number(o.total_amount ?? o.total ?? 0) || 0;
-    const isMesa = Boolean(o.table_number || o.table_session_id || o.order_type === "table" || o.order_type === "mesa");
-    const isRetirada = Boolean(o.order_type === "takeaway" || o.delivery_type === "takeaway" || o.order_type === "retirada");
+    const isBalcao = isBalcaoOrder(o);
+    const isMesa = !isBalcao && Boolean(o.table_number || o.table_session_id || o.order_type === "table" || o.order_type === "mesa");
 
     if (isMesa) {
       channelMap.table.revenue += amt;
       channelMap.table.count += 1;
-    } else if (isRetirada) {
+    } else if (isBalcao) {
       channelMap.takeaway.revenue += amt;
       channelMap.takeaway.count += 1;
     } else {
@@ -202,12 +214,22 @@ export function buildReportData({
   const ordersDetailedList = validOrders
     .map((o) => {
       const dt = new Date(o.created_date || o.created_at || Date.now());
-      const isMesa = Boolean(o.table_number || o.table_session_id);
-      const canal = isMesa ? `Mesa ${String(o.table_number || "").replace(/^Mesa\s*/i, "")}` : (o.order_type === "takeaway" ? "Balcão" : "Delivery");
+      const isBalcao = isBalcaoOrder(o);
+      const isMesa = !isBalcao && Boolean(o.table_number || o.table_session_id || o.order_type === "table" || o.order_type === "mesa");
+      const canal = isBalcao
+        ? "Balcão"
+        : isMesa
+          ? `Mesa ${String(o.table_number || "").replace(/^Mesa\s*/i, "")}`
+          : "Delivery";
       const orderNum = o.order_number || o.id?.slice(-6) || "—";
       const total = Number(o.total_amount ?? o.total ?? 0);
       const taxa = Number(o.delivery_fee ?? o.service_fee ?? 0);
       const subtotal = Math.max(0, total - taxa);
+      const rawItems = Array.isArray(o.items) ? o.items : [];
+      const itemsSummary =
+        rawItems
+          .map((it) => `${Number(it.quantity ?? it.qty ?? 1)}x ${it.product_name || it.name || it.title || "Item"}`)
+          .join(", ") || "—";
 
       return {
         id: o.id,
@@ -216,6 +238,7 @@ export function buildReportData({
         customerName: o.customer_name || "Cliente Balcão",
         customerPhone: o.customer_phone || "",
         channel: canal,
+        itemsSummary,
         paymentMethod: o.payment_method || "Dinheiro",
         subtotal,
         fee: taxa,
@@ -330,7 +353,7 @@ export function exportReportToCSV(reportData, customFilename = null) {
 
   if (reportType === "orders" || reportType === "all") {
     lines.push('"EXTRATO OPERACIONAL DE PEDIDOS"');
-    lines.push('"Pedido #";"Data / Hora";"Cliente";"Canal";"Forma de Pagamento";"Subtotal (R$)";"Taxa (R$)";"Total Líquido (R$)"');
+    lines.push('"Pedido #";"Data / Hora";"Cliente";"Canal";"Itens do Pedido";"Forma de Pagamento";"Subtotal (R$)";"Taxa (R$)";"Total Líquido (R$)"');
     ordersDetailedList.forEach((o) => {
       lines.push(
         [
@@ -338,6 +361,7 @@ export function exportReportToCSV(reportData, customFilename = null) {
           sanitizeCsvCell(o.dateTimeFormatted),
           sanitizeCsvCell(o.customerName),
           sanitizeCsvCell(o.channel),
+          sanitizeCsvCell(o.itemsSummary || "—"),
           sanitizeCsvCell(o.paymentMethod),
           sanitizeCsvCell(`R$ ${o.subtotal.toFixed(2).replace(".", ",")}`),
           sanitizeCsvCell(`R$ ${o.fee.toFixed(2).replace(".", ",")}`),

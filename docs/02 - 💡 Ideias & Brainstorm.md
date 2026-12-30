@@ -1549,6 +1549,17 @@
   - **Receber / Fechar Mesa e Desconto / Isenção de 10%** (opcional: lojas podem deixar o garçom normal apenas lançando pedidos e pedir pré-conta, enquanto o Garçom Chefe fecha e recebe).
   - **Juntar Mesas / Fila de Espera** (fase futura).
 
+### 📊 30. Suíte Completa de Relatórios ERP (Estoque, Vendas, Auditoria & DRE)
+* **Já existentes hoje**: Balancete Financeiro (Pagamentos & Canais), Extrato Operacional de Pedidos (com itens), Ranking do Cardápio & Curva ABC, Relatório Contábil de CMV por Produto (Excel/CSV), Inventário Valorizado Bloco H (Excel/CSV), Relatório de 10% dos Garçons e Aba de Movimentações no Estoque.
+* **Relatórios ERP importantes para adicionar em sequência**:
+  1. **Kardex / Extrato de Movimentações por Item (A4/PDF & CSV)**: Filtro por produto/insumo e período mostrando Saldo Anterior → Entradas → Saídas → Quebras → Saldo Final.
+  2. **Consumo de Insumos por Período**: Quanto gastou de cada insumo (`g`, `ml`, `UN`) em receitas vs compras no mês.
+  3. **Relatório de Quebras, Perdas & Ajustes (Balanço)**: Itens com divergência no inventário e impacto financeiro em R$.
+  4. **Compras por Fornecedor / Notas Fiscais (NF-e)**: Histórico de XMLs importados, total comprado por fornecedor e evolução do preço pago por insumo.
+  5. **DRE Gerencial Mensal**: Faturamento Líquido - CMV - Taxas/Impostos - Despesas Financeiras = Lucro Líquido Real.
+  6. **Auditoria de Cancelamentos, Estornos & Descontos**: Pedidos cancelados, itens removidos de mesa e descontos aplicados por operador.
+  7. **Mapa de Calor / Vendas por Hora e Dia da Semana**: Identificar horários de pico para escala de equipe e Happy Hour.
+
 ---
 
 ## 🔗 Links Relacionados
