@@ -83,6 +83,17 @@ BEGIN
       AND sm.reference_type = 'order_sale'
     GROUP BY sm.reference_id, sm.product_id
   ),
+  recipe_unit_costs AS (
+    SELECT
+      rec.parent_product_id,
+      SUM(rec.quantity * GREATEST(COALESCE(ing.cost_price, 0), 0)) AS recipe_cost
+    FROM public.product_stock_recipes rec
+    JOIN public.products ing
+      ON ing.id = rec.ingredient_product_id
+     AND ing.tenant_id = p_tenant_id
+    WHERE rec.tenant_id = p_tenant_id
+    GROUP BY rec.parent_product_id
+  ),
   aggregated AS (
     SELECT
       COALESCE(r.item_product_id, 'sem-id:' || r.item_name) AS agg_product_id,
@@ -97,14 +108,14 @@ BEGIN
       MAX(COALESCE(p.unit, 'UN')) AS agg_unit,
       BOOL_OR(COALESCE(p.track_stock, false)) AS agg_track_stock,
       MAX(COALESCE(p.stock_qty, 0)) AS agg_current_stock,
-      MAX(COALESCE(p.cost_price, 0)) AS fallback_unit_cost,
+      MAX(COALESCE(NULLIF(p.cost_price, 0), rc.recipe_cost, 0)) AS fallback_unit_cost,
       SUM(r.item_qty) AS agg_qty_sold,
       SUM(r.item_revenue) AS agg_gross_revenue,
       SUM(
         CASE
           WHEN sm.moved_qty IS NOT NULL AND sm.moved_qty > 0
             THEN (sm.moved_cost / sm.moved_qty) * r.item_qty
-          ELSE r.item_qty * GREATEST(COALESCE(p.cost_price, 0), 0)
+          ELSE r.item_qty * GREATEST(COALESCE(NULLIF(p.cost_price, 0), rc.recipe_cost, 0), 0)
         END
       ) AS agg_total_cmv
     FROM order_items_raw r
@@ -114,6 +125,8 @@ BEGIN
     LEFT JOIN sale_movements sm
       ON sm.order_id = r.order_id::TEXT
      AND sm.product_id = r.item_product_id
+    LEFT JOIN recipe_unit_costs rc
+      ON rc.parent_product_id = r.item_product_id
     GROUP BY COALESCE(r.item_product_id, 'sem-id:' || r.item_name)
   )
   SELECT

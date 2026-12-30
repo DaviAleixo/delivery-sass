@@ -764,7 +764,7 @@ export default function ReportDocumentPreviewModal({
                           <td className="py-1.5 px-2 font-semibold text-stone-900">{r.product_name}</td>
                           <td className="py-1.5 px-2 font-mono text-stone-500">{r.ncm || "—"}</td>
                           <td className="py-1.5 px-2 text-right font-mono">{Number(r.stock_qty || 0)} {r.unit || "UN"}</td>
-                          <td className="py-1.5 px-2 text-right font-mono">R$ {Number(r.cost_price || 0).toFixed(4).replace(".", ",")}</td>
+                          <td className="py-1.5 px-2 text-right font-mono">R$ {Number(r.unit_cost || 0).toFixed(4).replace(".", ",")}</td>
                           <td className="py-1.5 px-2 text-right font-mono font-bold">{formatMoney(r.total_cost_value)}</td>
                           <td className="py-1.5 px-2 text-right font-mono text-emerald-800">{formatMoney(r.total_retail_value)}</td>
                         </tr>

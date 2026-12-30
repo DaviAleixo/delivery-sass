@@ -243,7 +243,7 @@ export default function ReportsCenterTab({
             const { data: chunk, error } = await supabase
               .from("orders")
               .select(
-                "id, tenant_id, order_number, customer_name, customer_phone, total_amount, total, subtotal, delivery_fee, discount_amount, discount, cashback_discount, coupon_code, cancellation_reason, notes, waiter_name, status, payment_method, order_type, delivery_type, table_number, table_session_id, items, created_date"
+                "id, tenant_id, order_number, customer_name, customer_phone, total_amount, total, subtotal, delivery_fee, discount_amount, discount, cashback_discount, coupon_code, cancel_reason, notes, waiter_name, status, payment_method, order_type, table_number, table_session_id, items, created_date"
               )
               .eq("tenant_id", activeTenantId)
               .gte("created_date", start.toISOString())

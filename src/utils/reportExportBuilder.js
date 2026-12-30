@@ -263,7 +263,7 @@ export function buildReportData({
         dateTimeFormatted: dtStr,
         customerName: o.customer_name || "Cliente Balcão",
         auditType: "Cancelamento",
-        reason: o.cancellation_reason || o.notes || "Sem motivo registrado",
+        reason: o.cancel_reason || o.cancellation_reason || o.notes || "Sem motivo registrado",
         operator: o.waiter_name || "Painel / Caixa",
         amount: total,
       });
