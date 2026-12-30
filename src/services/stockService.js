@@ -20,7 +20,7 @@ export async function fetchStockDashboardData(tenantId, { movementsLimit = 60 } 
     supabase
       .from("products")
       .select(
-        "id, name, category_id, price, cost_price, stock_qty, min_stock_qty, unit, track_stock, is_ingredient, purchase_unit, purchase_qty, ncm, cest, cfop, csosn, origin, barcode, updated_date"
+        "id, name, category_id, price, cost_price, stock_qty, min_stock_qty, unit, track_stock, is_ingredient, auto_pause_when_zero, purchase_unit, purchase_qty, ncm, cest, cfop, csosn, origin, barcode, updated_date"
       )
       .eq("tenant_id", tenantId)
       .order("name", { ascending: true }),
@@ -48,6 +48,7 @@ export async function fetchStockDashboardData(tenantId, { movementsLimit = 60 } 
     unit: item.unit || "UN",
     track_stock: Boolean(item.track_stock),
     is_ingredient: Boolean(item.is_ingredient),
+    auto_pause_when_zero: Boolean(item.auto_pause_when_zero),
     purchase_unit: item.purchase_unit || "",
     purchase_qty: toNumber(item.purchase_qty, 0),
   }));
@@ -376,7 +377,7 @@ export async function importNfeStockAndPayables({
         operatorName: operatorName || "Importação XML",
         notes: `Importação XML NF-e ${nfNumber} | CNPJ: ${supplierCnpj || "-"} | Chave: ${parsedNfe.accessKey || "-"}`,
         sourceType: "nfe_xml",
-        sourceId: refId,
+        sourceId: null,
         idempotencyKey: `nfe:${refId}:dup:${dup.number}`,
       });
       payablesCreated += 1;
@@ -673,4 +674,24 @@ export async function convertStockIngredient({
 
   invalidateCache("products");
   return data;
+}
+
+/**
+ * Ativa ou desativa a pausa automatica no cardapio quando o estoque do produto zerar.
+ */
+export async function toggleProductAutoPause(tenantId, productId, autoPauseWhenZero) {
+  if (!tenantId || !productId) throw new Error("Parametros invalidos.");
+  const { error } = await supabase
+    .from("products")
+    .update({
+      auto_pause_when_zero: Boolean(autoPauseWhenZero),
+      updated_date: new Date().toISOString(),
+    })
+    .eq("tenant_id", tenantId)
+    .eq("id", String(productId));
+
+  if (error) {
+    throw new Error(error.message || "Erro ao alterar pausa automática.");
+  }
+  invalidateCache("products");
 }

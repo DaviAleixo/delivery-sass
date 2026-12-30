@@ -59,6 +59,7 @@ import {
   registerStockEntry,
   registerStockAdjustment,
   toggleProductStockTracking,
+  toggleProductAutoPause,
   deleteIngredientProduct,
 } from "@/services/stockService";
 
@@ -284,6 +285,22 @@ export default function Stock() {
       notes: "",
     });
     setAdjustModalOpen(true);
+  };
+
+  const handleToggleAutoPause = async (product) => {
+    if (!activeTenantId) return;
+    const nextValue = !product.auto_pause_when_zero;
+    try {
+      await toggleProductAutoPause(activeTenantId, product.id, nextValue);
+      toast.success(
+        nextValue
+          ? `"${product.name}" será pausado automaticamente se zerar.`
+          : `Pausa automática desativada para "${product.name}".`
+      );
+      await loadData();
+    } catch (err) {
+      toast.error(err.message || "Erro ao alterar pausa automática.");
+    }
   };
 
   const handleToggleTracking = async (product) => {
@@ -571,10 +588,24 @@ export default function Stock() {
                         <tr key={product.id} className="hover:bg-gray-50/70">
                           <td className="px-4 py-3">
                             <div className="font-medium text-gray-900">{product.name}</div>
-                            <div className="text-xs text-gray-500 flex flex-wrap gap-2 mt-0.5">
+                            <div className="text-xs text-gray-500 flex flex-wrap items-center gap-2 mt-0.5">
                               <span>Unidade: {product.unit}</span>
                               {product.barcode && <span>• EAN: {product.barcode}</span>}
                               {product.ncm && <span>• NCM: {product.ncm}</span>}
+                              {product.track_stock && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleToggleAutoPause(product)}
+                                  className={`px-1.5 py-0.5 rounded text-[10px] font-medium border cursor-pointer transition-colors ${
+                                    product.auto_pause_when_zero
+                                      ? "bg-stone-900 text-white border-stone-900"
+                                      : "bg-stone-50 text-stone-500 border-stone-200 hover:bg-stone-100"
+                                  }`}
+                                  title="Oculta automaticamente do cardápio digital quando o saldo chegar a 0"
+                                >
+                                  {product.auto_pause_when_zero ? "Pausa ao zerar: ON" : "Pausar ao zerar"}
+                                </button>
+                              )}
                             </div>
                           </td>
 
