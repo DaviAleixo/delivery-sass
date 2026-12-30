@@ -513,16 +513,6 @@ export default function Stock() {
                     </tr>
                   ) : (
                     filteredProducts.map((product) => {
-                      const productRecipes = recipesByProduct.get(String(product.id)) || [];
-                      const hasRecipe = productRecipes.length > 0;
-                      const recipeCost = hasRecipe
-                        ? productRecipes.reduce((sum, r) => {
-                            const ing = productMap.get(String(r.ingredient_product_id));
-                            return sum + Math.max(0, Number(r.quantity) || 0) * Math.max(0, Number(ing?.cost_price) || 0);
-                          }, 0)
-                        : 0;
-                      const effectiveCost = hasRecipe ? recipeCost : product.cost_price;
-
                       const isZero = product.track_stock && product.stock_qty <= 0;
                       const isLow =
                         product.track_stock &&
@@ -532,8 +522,8 @@ export default function Stock() {
 
                       const stockValue = Math.max(0, product.stock_qty) * Math.max(0, product.cost_price);
                       const marginPct =
-                        product.price > 0 && effectiveCost > 0
-                          ? ((product.price - effectiveCost) / product.price) * 100
+                        product.price > 0 && product.cost_price > 0
+                          ? ((product.price - product.cost_price) / product.price) * 100
                           : null;
 
                       return (
@@ -568,14 +558,6 @@ export default function Stock() {
                               >
                                 {formatQty(product.stock_qty, product.unit)}
                               </Badge>
-                            ) : hasRecipe ? (
-                              <Badge
-                                variant="outline"
-                                className="bg-blue-50 text-blue-700 border-blue-200"
-                                title="Baixa automática dos insumos da Ficha Técnica a cada venda"
-                              >
-                                Via Ficha ({productRecipes.length})
-                              </Badge>
                             ) : (
                               <span className="text-xs text-gray-400">Não controlado</span>
                             )}
@@ -586,7 +568,7 @@ export default function Stock() {
                           </td>
 
                           <td className="px-3 py-3 text-right font-medium text-gray-800">
-                            {effectiveCost > 0 ? formatMoney(effectiveCost) : "-"}
+                            {product.cost_price > 0 ? formatMoney(product.cost_price) : "-"}
                           </td>
 
                           <td className="px-3 py-3 text-right text-gray-700">
