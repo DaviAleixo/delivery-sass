@@ -14,6 +14,13 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import {
   Boxes,
   Plus,
   RefreshCw,
@@ -32,6 +39,7 @@ import {
   Trash2,
   ArrowRightLeft,
   Pencil,
+  MoreHorizontal,
 } from "lucide-react";
 import { toast } from "sonner";
 import { useTenant } from "@/lib/TenantContext";
@@ -790,55 +798,63 @@ export default function Stock() {
                               <Button
                                 size="sm"
                                 variant="outline"
-                                className="h-7 px-2.5 text-xs gap-1 border-stone-200 text-stone-700 hover:bg-stone-50 mr-1"
+                                className="h-7 px-2.5 text-xs gap-1 border-stone-200 text-stone-700 hover:bg-stone-50"
                                 onClick={() => openEntryModal(ing)}
                                 title="Registrar entrada de compra"
                               >
                                 <ArrowUpCircle className="w-3.5 h-3.5 text-stone-500" />
                                 Entrada
                               </Button>
-                              <Button
-                                size="icon"
-                                variant="ghost"
-                                className="h-7 w-7 text-stone-400 hover:text-stone-700 hover:bg-stone-100"
-                                onClick={() => openAdjustModal(ing, "loss")}
-                                title="Ajustar saldo / perda"
-                              >
-                                <SlidersHorizontal className="w-3.5 h-3.5" />
-                              </Button>
-                              <Button
-                                size="icon"
-                                variant="ghost"
-                                className="h-7 w-7 text-stone-400 hover:text-stone-700 hover:bg-stone-100"
-                                onClick={() => {
-                                  setEditingIngredient(ing);
-                                  setIngredientModalOpen(true);
-                                }}
-                                title="Editar insumo e embalagem"
-                              >
-                                <Pencil className="w-3.5 h-3.5" />
-                              </Button>
-                              <Button
-                                size="icon"
-                                variant="ghost"
-                                className="h-7 w-7 text-stone-400 hover:text-stone-700 hover:bg-stone-100"
-                                onClick={() => {
-                                  setConvertSourceId(String(ing.id));
-                                  setConvertModalOpen(true);
-                                }}
-                                title="Converter / Produzir"
-                              >
-                                <ArrowRightLeft className="w-3.5 h-3.5" />
-                              </Button>
-                              <Button
-                                size="icon"
-                                variant="ghost"
-                                className="h-7 w-7 text-stone-400 hover:text-rose-600 hover:bg-rose-50"
-                                onClick={() => handleDeleteIngredient(ing)}
-                                title="Remover insumo"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </Button>
+
+                              <DropdownMenu>
+                                <DropdownMenuTrigger asChild>
+                                  <Button
+                                    size="icon"
+                                    variant="ghost"
+                                    className="h-7 w-7 text-stone-500 hover:text-stone-900 hover:bg-stone-100"
+                                    title="Mais opções"
+                                  >
+                                    <MoreHorizontal className="w-4 h-4" />
+                                  </Button>
+                                </DropdownMenuTrigger>
+                                <DropdownMenuContent align="end" className="w-48">
+                                  <DropdownMenuItem
+                                    onClick={() => {
+                                      setEditingIngredient(ing);
+                                      setIngredientModalOpen(true);
+                                    }}
+                                    className="cursor-pointer gap-2 text-xs"
+                                  >
+                                    <Pencil className="w-3.5 h-3.5 text-stone-500" />
+                                    Editar insumo e embalagem
+                                  </DropdownMenuItem>
+                                  <DropdownMenuItem
+                                    onClick={() => openAdjustModal(ing, "loss")}
+                                    className="cursor-pointer gap-2 text-xs"
+                                  >
+                                    <SlidersHorizontal className="w-3.5 h-3.5 text-stone-500" />
+                                    Ajustar saldo / perda
+                                  </DropdownMenuItem>
+                                  <DropdownMenuItem
+                                    onClick={() => {
+                                      setConvertSourceId(String(ing.id));
+                                      setConvertModalOpen(true);
+                                    }}
+                                    className="cursor-pointer gap-2 text-xs"
+                                  >
+                                    <ArrowRightLeft className="w-3.5 h-3.5 text-stone-500" />
+                                    Converter / Produzir
+                                  </DropdownMenuItem>
+                                  <DropdownMenuSeparator />
+                                  <DropdownMenuItem
+                                    onClick={() => handleDeleteIngredient(ing)}
+                                    className="cursor-pointer gap-2 text-xs text-rose-600 focus:text-rose-600 focus:bg-rose-50"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                    Remover insumo
+                                  </DropdownMenuItem>
+                                </DropdownMenuContent>
+                              </DropdownMenu>
                             </div>
                           </td>
                         </tr>
