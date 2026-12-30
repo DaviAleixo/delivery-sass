@@ -51,7 +51,6 @@ import { useAuth } from "@/lib/AuthContext";
 import NfeXmlImportModal from "@/components/admin/NfeXmlImportModal";
 import ProductRecipeModal from "@/components/admin/ProductRecipeModal";
 import IngredientFormModal from "@/components/admin/IngredientFormModal";
-import IngredientConvertModal from "@/components/admin/IngredientConvertModal";
 import ShoppingListModal from "@/components/admin/ShoppingListModal";
 import InventoryCountModal from "@/components/admin/InventoryCountModal";
 import {
@@ -132,8 +131,6 @@ export default function Stock() {
   const [recipeModalProduct, setRecipeModalProduct] = useState(null);
   const [ingredientModalOpen, setIngredientModalOpen] = useState(false);
   const [editingIngredient, setEditingIngredient] = useState(null);
-  const [convertModalOpen, setConvertModalOpen] = useState(false);
-  const [convertSourceId, setConvertSourceId] = useState("");
   const [shoppingListModalOpen, setShoppingListModalOpen] = useState(false);
   const [inventoryCountModalOpen, setInventoryCountModalOpen] = useState(false);
 
@@ -458,16 +455,6 @@ export default function Stock() {
                 <ClipboardCheck className="w-3.5 h-3.5 text-stone-500" />
                 Balanço / Inventário
               </DropdownMenuItem>
-              <DropdownMenuItem
-                onClick={() => {
-                  setConvertSourceId("");
-                  setConvertModalOpen(true);
-                }}
-                className="cursor-pointer gap-2 text-xs"
-              >
-                <ArrowRightLeft className="w-3.5 h-3.5 text-stone-500" />
-                Converter / Produzir Insumo
-              </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
           <Button
@@ -776,17 +763,6 @@ export default function Stock() {
             </div>
             <div className="flex flex-wrap gap-2">
               <Button
-                variant="outline"
-                onClick={() => {
-                  setConvertSourceId("");
-                  setConvertModalOpen(true);
-                }}
-                className="gap-2 border-stone-200 text-stone-700 bg-white hover:bg-stone-50"
-              >
-                <ArrowRightLeft className="w-4 h-4 text-stone-500" />
-                Converter / Produzir
-              </Button>
-              <Button
                 onClick={() => {
                   setEditingIngredient(null);
                   setIngredientModalOpen(true);
@@ -938,16 +914,6 @@ export default function Stock() {
                                   >
                                     <SlidersHorizontal className="w-3.5 h-3.5 text-stone-500" />
                                     Ajustar saldo / perda
-                                  </DropdownMenuItem>
-                                  <DropdownMenuItem
-                                    onClick={() => {
-                                      setConvertSourceId(String(ing.id));
-                                      setConvertModalOpen(true);
-                                    }}
-                                    className="cursor-pointer gap-2 text-xs"
-                                  >
-                                    <ArrowRightLeft className="w-3.5 h-3.5 text-stone-500" />
-                                    Converter / Produzir
                                   </DropdownMenuItem>
                                   <DropdownMenuSeparator />
                                   <DropdownMenuItem
@@ -1431,15 +1397,6 @@ export default function Stock() {
         tenantId={activeTenantId}
         editIngredient={editingIngredient}
         onCreated={loadData}
-      />
-
-      <IngredientConvertModal
-        open={convertModalOpen}
-        onOpenChange={setConvertModalOpen}
-        tenantId={activeTenantId}
-        ingredients={ingredientProducts}
-        defaultSourceId={convertSourceId}
-        onSuccess={loadData}
       />
 
       <ShoppingListModal
