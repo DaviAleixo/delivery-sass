@@ -69,8 +69,9 @@
   - [ ] **Regras de Acesso (`planPermissions.js` + `Layout.jsx`)**: Liberar módulos conforme o plano (Delivery: cardápio/kanban/cupons/cashback delivery/1 impressora; Salão & PDV: + PDV/Mesas/QR Code/Múltiplos Setores/Clientes; Completo: + KDS/Gestão de Caixa/Fechamento Cego/Financeiro), exibindo cadeado/tela de upgrade nos bloqueados.
   - [ ] **Asaas & SuperAdmin**: Exibir os 3 cards de planos em [[01 - 🗺️ Roadmap & Backlog|SubscriptionTab.jsx]] / tela de bloqueio com assinatura/upgrade automático via `asaas`, e seletor manual de plano no Drawer do [[01 - 🗺️ Roadmap & Backlog|SuperAdmin.jsx]].
 
-- [ ] 📊 **DRE Gerencial Completo (`Reports.jsx`, `financial_entries`, `get_accounting_cmv_report`)**:
-  - [ ] Cruzar em uma única visão mensal: Faturamento Líquido - Impostos - CMV das Vendas (`stock_movements` / `product_stock_recipes`) - Despesas Operacionais do Financeiro = **Lucro Líquido Real do Mês**.
+- [x] 📊 **Suíte Completa de Relatórios ERP & DRE Gerencial (`ReportsCenterTab.jsx`, `erpReportsService.js`, `reportExportBuilder.js`, `ReportDocumentPreviewModal.jsx`)**:
+  - [x] Central de Relatórios redesenhada em diretório limpo por categorias (**Vendas & Operação**, **Estoque, Compras & CMV**, **Financeiro & Resultado**) com busca rápida, filtro de período e pré-visualização A4/PDF + Excel/CSV em todos os relatórios.
+  - [x] Novos relatórios implementados com dados reais: **DRE Gerencial Mensal**, **Kardex (Movimentações)**, **Consumo de Insumos & Compras**, **Quebras/Perdas & Divergências**, **Histórico de Compras & NF-e**, **Horários de Pico & Dias da Semana** e **Auditoria de Cancelamentos & Descontos**, além de pré-visualização A4 para **CMV por Produto** e **Inventário / Bloco H**.
 
 - [ ] 🛒 **Bipador de Código de Barras & Balança no PDV (`PDV.jsx`, `products.barcode`)**:
   - [ ] Leitura rápida por leitor USB (EAN-13) direto no PDV Balcão e suporte a etiquetas de balança (peso/preço) para restaurantes por quilo, açaí e empórios/bares.

@@ -11,7 +11,12 @@ import {
   FileText,
   Building2,
 } from "lucide-react";
-import { triggerA4Print, exportReportToCSV } from "@/utils/reportExportBuilder";
+import {
+  triggerA4Print,
+  exportReportToCSV,
+  exportAccountingCmvToCSV,
+  exportStockInventoryToCSV,
+} from "@/utils/reportExportBuilder";
 
 export default function ReportDocumentPreviewModal({
   isOpen,
@@ -32,16 +37,49 @@ export default function ReportDocumentPreviewModal({
     channelsList = [],
     productsList = [],
     ordersDetailedList = [],
+    cancellationsList = [],
+    peakHoursList = [],
+    dayOfWeekList = [],
+    kardexList = [],
+    ingredientsConsumptionList = [],
+    lossesList = [],
+    purchasesNfeList = [],
+    dreData = null,
+    cmvRows = [],
+    inventoryRows = [],
   } = reportData;
 
   const formatMoney = (val) =>
     `R$ ${Number(val || 0).toFixed(2).replace(".", ",")}`;
 
   const getReportTitle = () => {
-    if (reportType === "financial") return "BALANÇO FINANCEIRO & CONTÁBIL DE FATURAMENTO";
-    if (reportType === "orders") return "EXTRATO OPERACIONAL DE PEDIDOS CONSOLIDADOS";
-    if (reportType === "products") return "CURVA ABC DE VENDAS & RANKING DE PRODUTOS";
-    return "RELATÓRIO GERENCIAL CONSOLIDADO";
+    const titles = {
+      financial: "BALANÇO FINANCEIRO & CONTÁBIL DE FATURAMENTO",
+      orders: "EXTRATO OPERACIONAL DE PEDIDOS CONSOLIDADOS",
+      products: "CURVA ABC DE VENDAS & RANKING DE PRODUTOS",
+      cancellations: "AUDITORIA DE CANCELAMENTOS, ESTORNOS & DESCONTOS",
+      peak_hours: "MAPA DE HORÁRIOS DE PICO & DIAS DA SEMANA",
+      kardex: "KARDEX — EXTRATO DE MOVIMENTAÇÕES DE ESTOQUE",
+      ingredients_consumption: "CONSUMO DE INSUMOS & COMPRAS NO PERÍODO",
+      losses: "RELATÓRIO DE QUEBRAS, PERDAS & DIVERGÊNCIAS DE BALANÇO",
+      purchases_nfe: "HISTÓRICO DE COMPRAS & NOTAS FISCAIS (NF-e)",
+      dre: "DRE GERENCIAL — DEMONSTRATIVO DE RESULTADO DO EXERCÍCIO",
+      accounting_cmv: "RELATÓRIO CONTÁBIL DE CMV POR PRODUTO",
+      stock_inventory: "POSIÇÃO VALORIZADA DE ESTOQUE / INVENTÁRIO (BLOCO H)",
+    };
+    return titles[reportType] || "RELATÓRIO GERENCIAL CONSOLIDADO";
+  };
+
+  const handleCsvExport = () => {
+    if (reportType === "accounting_cmv") {
+      exportAccountingCmvToCSV(cmvRows, { storeName });
+      return;
+    }
+    if (reportType === "stock_inventory") {
+      exportStockInventoryToCSV(inventoryRows, { storeName });
+      return;
+    }
+    exportReportToCSV(reportData);
   };
 
   return (
@@ -66,7 +104,7 @@ export default function ReportDocumentPreviewModal({
           <div className="flex items-center gap-2">
             <Button
               type="button"
-              onClick={() => exportReportToCSV(reportData)}
+              onClick={handleCsvExport}
               variant="outline"
               className="h-8 px-3 text-xs font-semibold bg-stone-800 hover:bg-stone-700 text-stone-200 border-stone-700 rounded-lg gap-1.5 cursor-pointer shadow-2xs"
               title="Baixar planilha compatível com Microsoft Excel"
@@ -380,6 +418,359 @@ export default function ReportDocumentPreviewModal({
                       Exibindo os primeiros 100 pedidos na visualização impressa. A exportação em planilha (.CSV) contém 100% dos registros.
                     </p>
                   )}
+                </div>
+              )}
+
+              {/* MODELO: AUDITORIA DE CANCELAMENTOS & DESCONTOS */}
+              {reportType === "cancellations" && (
+                <div className="space-y-4">
+                  <h2 className="text-[11px] font-extrabold uppercase tracking-widest text-stone-700 border-b border-stone-200 pb-1">
+                    2. Ocorrências de Cancelamento e Descontos ({cancellationsList.length})
+                  </h2>
+                  <table className="w-full text-[10px]">
+                    <thead>
+                      <tr className="border-b border-stone-300">
+                        <th className="text-left py-2 px-2">Pedido #</th>
+                        <th className="text-left py-2 px-2">Data/Hora</th>
+                        <th className="text-left py-2 px-2">Tipo</th>
+                        <th className="text-left py-2 px-2">Cliente</th>
+                        <th className="text-left py-2 px-2">Responsável</th>
+                        <th className="text-left py-2 px-2">Motivo / Cupom</th>
+                        <th className="text-right py-2 px-2">Valor</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {cancellationsList.length === 0 ? (
+                        <tr>
+                          <td colSpan={7} className="py-4 text-center text-stone-400 italic">
+                            Nenhum cancelamento ou desconto registrado no período.
+                          </td>
+                        </tr>
+                      ) : (
+                        cancellationsList.slice(0, 120).map((c) => (
+                          <tr key={c.id} className="border-b border-stone-200">
+                            <td className="py-1.5 px-2 font-mono font-bold text-stone-900">{c.orderNumber}</td>
+                            <td className="py-1.5 px-2 font-mono text-stone-600 whitespace-nowrap">{c.dateTimeFormatted}</td>
+                            <td className="py-1.5 px-2 font-semibold text-stone-800">{c.auditType}</td>
+                            <td className="py-1.5 px-2 text-stone-700 truncate max-w-[120px]">{c.customerName}</td>
+                            <td className="py-1.5 px-2 text-stone-600">{c.operator}</td>
+                            <td className="py-1.5 px-2 text-stone-600 truncate max-w-[180px]">{c.reason}</td>
+                            <td className="py-1.5 px-2 text-right font-mono font-bold text-rose-700">{formatMoney(c.amount)}</td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+
+              {/* MODELO: HORÁRIOS DE PICO & DIAS DA SEMANA */}
+              {reportType === "peak_hours" && (
+                <div className="space-y-6">
+                  <div>
+                    <h2 className="text-[11px] font-extrabold uppercase tracking-widest text-stone-700 border-b border-stone-200 pb-1 mb-2">
+                      2. Faturamento por Dia da Semana
+                    </h2>
+                    <table className="w-full text-[11px]">
+                      <thead>
+                        <tr className="border-b border-stone-300">
+                          <th className="text-left py-2 px-2">Dia da Semana</th>
+                          <th className="text-right py-2 px-2">Pedidos</th>
+                          <th className="text-right py-2 px-2">Faturamento</th>
+                          <th className="text-right py-2 px-2">Ticket Médio</th>
+                          <th className="text-right py-2 px-2">% Part.</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {dayOfWeekList.map((d) => (
+                          <tr key={d.dayIndex} className="border-b border-stone-200">
+                            <td className="py-1.5 px-2 font-semibold text-stone-800">{d.label}</td>
+                            <td className="py-1.5 px-2 text-right font-mono">{d.count}</td>
+                            <td className="py-1.5 px-2 text-right font-mono font-bold">{formatMoney(d.revenue)}</td>
+                            <td className="py-1.5 px-2 text-right font-mono text-stone-600">{formatMoney(d.averageTicket)}</td>
+                            <td className="py-1.5 px-2 text-right font-mono">{d.percentage}%</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  <div>
+                    <h2 className="text-[11px] font-extrabold uppercase tracking-widest text-stone-700 border-b border-stone-200 pb-1 mb-2">
+                      3. Distribuição por Faixa Horária
+                    </h2>
+                    <table className="w-full text-[11px]">
+                      <thead>
+                        <tr className="border-b border-stone-300">
+                          <th className="text-left py-2 px-2">Horário</th>
+                          <th className="text-right py-2 px-2">Pedidos</th>
+                          <th className="text-right py-2 px-2">Faturamento</th>
+                          <th className="text-right py-2 px-2">Ticket Médio</th>
+                          <th className="text-right py-2 px-2">% Part.</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {peakHoursList.length === 0 ? (
+                          <tr><td colSpan={5} className="py-4 text-center text-stone-400 italic">Sem vendas no período.</td></tr>
+                        ) : (
+                          peakHoursList.map((h) => (
+                            <tr key={h.hour} className="border-b border-stone-200">
+                              <td className="py-1.5 px-2 font-mono font-semibold text-stone-800">{h.label}</td>
+                              <td className="py-1.5 px-2 text-right font-mono">{h.count}</td>
+                              <td className="py-1.5 px-2 text-right font-mono font-bold">{formatMoney(h.revenue)}</td>
+                              <td className="py-1.5 px-2 text-right font-mono text-stone-600">{formatMoney(h.averageTicket)}</td>
+                              <td className="py-1.5 px-2 text-right font-mono">{h.percentage}%</td>
+                            </tr>
+                          ))
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+
+              {/* MODELO: KARDEX / QUEBRAS / COMPRAS NF-e */}
+              {(reportType === "kardex" || reportType === "losses" || reportType === "purchases_nfe") && (() => {
+                const rows =
+                  reportType === "kardex"
+                    ? kardexList
+                    : reportType === "losses"
+                      ? lossesList
+                      : purchasesNfeList;
+                const totalVal = rows.reduce((s, r) => s + Number(r.total_cost || 0), 0);
+                return (
+                  <div className="space-y-4">
+                    <h2 className="text-[11px] font-extrabold uppercase tracking-widest text-stone-700 border-b border-stone-200 pb-1">
+                      2. Registros de Movimentação ({rows.length})
+                    </h2>
+                    <table className="w-full text-[10px]">
+                      <thead>
+                        <tr className="border-b border-stone-300">
+                          <th className="text-left py-2 px-2">Data/Hora</th>
+                          <th className="text-left py-2 px-2">Item / Insumo</th>
+                          <th className="text-left py-2 px-2">Tipo</th>
+                          <th className="text-right py-2 px-2">Qtd.</th>
+                          <th className="text-right py-2 px-2">Custo Unit.</th>
+                          <th className="text-right py-2 px-2">Total</th>
+                          <th className="text-left py-2 px-2">Observação</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {rows.length === 0 ? (
+                          <tr>
+                            <td colSpan={7} className="py-4 text-center text-stone-400 italic">
+                              Nenhuma movimentação encontrada neste período.
+                            </td>
+                          </tr>
+                        ) : (
+                          rows.slice(0, 150).map((m) => (
+                            <tr key={m.id} className="border-b border-stone-200">
+                              <td className="py-1.5 px-2 font-mono text-stone-600 whitespace-nowrap">{m.dateTimeFormatted}</td>
+                              <td className="py-1.5 px-2 font-semibold text-stone-900">{m.product_name}</td>
+                              <td className="py-1.5 px-2 text-stone-700">{m.movement_label}</td>
+                              <td className="py-1.5 px-2 text-right font-mono font-bold">
+                                {Number(m.quantity || 0) > 0 ? `+${m.quantity}` : m.quantity} {m.unit}
+                              </td>
+                              <td className="py-1.5 px-2 text-right font-mono text-stone-600">
+                                R$ {Number(m.unit_cost || 0).toFixed(4).replace(".", ",")}
+                              </td>
+                              <td className="py-1.5 px-2 text-right font-mono font-bold">{formatMoney(m.total_cost)}</td>
+                              <td className="py-1.5 px-2 text-stone-600 truncate max-w-[180px]">{m.notes || "—"}</td>
+                            </tr>
+                          ))
+                        )}
+                      </tbody>
+                      <tfoot>
+                        <tr className="border-t-2 border-stone-900 font-bold bg-stone-50">
+                          <td colSpan={5} className="py-2 px-2 uppercase">Valor Total Movimentado</td>
+                          <td className="py-2 px-2 text-right font-mono">{formatMoney(totalVal)}</td>
+                          <td />
+                        </tr>
+                      </tfoot>
+                    </table>
+                  </div>
+                );
+              })()}
+
+              {/* MODELO: CONSUMO DE INSUMOS & COMPRAS */}
+              {reportType === "ingredients_consumption" && (
+                <div className="space-y-4">
+                  <h2 className="text-[11px] font-extrabold uppercase tracking-widest text-stone-700 border-b border-stone-200 pb-1">
+                    2. Resumo por Insumo / Produto ({ingredientsConsumptionList.length})
+                  </h2>
+                  <table className="w-full text-[10px]">
+                    <thead>
+                      <tr className="border-b border-stone-300">
+                        <th className="text-left py-2 px-2">Item / Insumo</th>
+                        <th className="text-left py-2 px-2">Categoria</th>
+                        <th className="text-right py-2 px-2">Entradas (+)</th>
+                        <th className="text-right py-2 px-2">Consumido (-)</th>
+                        <th className="text-right py-2 px-2">Ajustes</th>
+                        <th className="text-right py-2 px-2">Custo Consumido</th>
+                        <th className="text-right py-2 px-2">Saldo Atual</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {ingredientsConsumptionList.length === 0 ? (
+                        <tr><td colSpan={7} className="py-4 text-center text-stone-400 italic">Sem movimentações no período.</td></tr>
+                      ) : (
+                        ingredientsConsumptionList.map((it) => (
+                          <tr key={it.productId} className="border-b border-stone-200">
+                            <td className="py-1.5 px-2 font-semibold text-stone-900">{it.name}</td>
+                            <td className="py-1.5 px-2 text-stone-600">{it.isIngredient ? "Insumo" : "Produto"}</td>
+                            <td className="py-1.5 px-2 text-right font-mono text-emerald-700">+{Number(it.entriesQty).toFixed(2)} {it.unit}</td>
+                            <td className="py-1.5 px-2 text-right font-mono text-rose-700">-{Number(it.salesQty).toFixed(2)} {it.unit}</td>
+                            <td className="py-1.5 px-2 text-right font-mono">{Number(it.lossQty).toFixed(2)} {it.unit}</td>
+                            <td className="py-1.5 px-2 text-right font-mono font-bold">{formatMoney(it.consumedCost)}</td>
+                            <td className="py-1.5 px-2 text-right font-mono font-semibold">{Number(it.currentStock).toFixed(2)} {it.unit}</td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+
+              {/* MODELO: DRE GERENCIAL MENSAL */}
+              {reportType === "dre" && dreData && (
+                <div className="space-y-4">
+                  <h2 className="text-[11px] font-extrabold uppercase tracking-widest text-stone-700 border-b border-stone-200 pb-1">
+                    2. Demonstrativo de Resultado do Exercício (DRE)
+                  </h2>
+                  <table className="w-full text-xs">
+                    <thead>
+                      <tr className="border-b border-stone-300">
+                        <th className="text-left py-2 px-2">Descrição da Conta</th>
+                        <th className="text-right py-2 px-2">Valor (R$)</th>
+                        <th className="text-right py-2 px-2">AV (%)</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr className="border-b border-stone-200">
+                        <td className="py-2 px-2 font-semibold text-stone-800">(+) Receita Bruta de Vendas ({dreData.ordersCount} pedidos)</td>
+                        <td className="py-2 px-2 text-right font-mono">{formatMoney(dreData.grossRevenue)}</td>
+                        <td className="py-2 px-2 text-right font-mono">—</td>
+                      </tr>
+                      <tr className="border-b border-stone-200 text-amber-800">
+                        <td className="py-2 px-2">(-) Descontos, Cupons & Cashback</td>
+                        <td className="py-2 px-2 text-right font-mono">-{formatMoney(dreData.discounts)}</td>
+                        <td className="py-2 px-2 text-right font-mono">—</td>
+                      </tr>
+                      <tr className="border-b-2 border-stone-300 bg-stone-50 font-bold">
+                        <td className="py-2 px-2">(=) Receita Líquida Operacional</td>
+                        <td className="py-2 px-2 text-right font-mono">{formatMoney(dreData.netSalesRevenue)}</td>
+                        <td className="py-2 px-2 text-right font-mono">100,0%</td>
+                      </tr>
+                      <tr className="border-b border-stone-200 text-rose-800">
+                        <td className="py-2 px-2">(-) CMV (Custo da Mercadoria Vendida)</td>
+                        <td className="py-2 px-2 text-right font-mono">-{formatMoney(dreData.totalCmv)}</td>
+                        <td className="py-2 px-2 text-right font-mono">
+                          {dreData.netSalesRevenue > 0 ? `${((dreData.totalCmv / dreData.netSalesRevenue) * 100).toFixed(1)}%` : "0,0%"}
+                        </td>
+                      </tr>
+                      <tr className="border-b-2 border-stone-300 bg-stone-50 font-bold">
+                        <td className="py-2 px-2">(=) Lucro Bruto</td>
+                        <td className="py-2 px-2 text-right font-mono">{formatMoney(dreData.grossProfit)}</td>
+                        <td className="py-2 px-2 text-right font-mono">{dreData.grossMarginPct}%</td>
+                      </tr>
+                      {dreData.otherIncomes > 0 && (
+                        <tr className="border-b border-stone-200 text-emerald-800">
+                          <td className="py-2 px-2">(+) Outras Entradas / Receitas (Financeiro)</td>
+                          <td className="py-2 px-2 text-right font-mono">+{formatMoney(dreData.otherIncomes)}</td>
+                          <td className="py-2 px-2 text-right font-mono">—</td>
+                        </tr>
+                      )}
+                      <tr className="border-b border-stone-200 font-semibold text-rose-800">
+                        <td className="py-2 px-2">(-) Despesas Operacionais (Financeiro)</td>
+                        <td className="py-2 px-2 text-right font-mono">-{formatMoney(dreData.totalExpenses)}</td>
+                        <td className="py-2 px-2 text-right font-mono">
+                          {dreData.netSalesRevenue > 0 ? `${((dreData.totalExpenses / dreData.netSalesRevenue) * 100).toFixed(1)}%` : "0,0%"}
+                        </td>
+                      </tr>
+                      {dreData.expensesByCategory.map((cat) => (
+                        <tr key={cat.category} className="border-b border-stone-100 text-[11px] text-stone-600">
+                          <td className="py-1.5 pl-6 pr-2">• {cat.category}</td>
+                          <td className="py-1.5 px-2 text-right font-mono">-{formatMoney(cat.amount)}</td>
+                          <td className="py-1.5 px-2 text-right font-mono">{cat.percentage}%</td>
+                        </tr>
+                      ))}
+                      <tr className="border-t-2 border-stone-900 bg-emerald-50 font-black text-sm">
+                        <td className="py-3 px-2 text-emerald-950">(=) LUCRO LÍQUIDO DO PERÍODO</td>
+                        <td className={`py-3 px-2 text-right font-mono ${dreData.netProfit >= 0 ? "text-emerald-900" : "text-rose-700"}`}>
+                          {formatMoney(dreData.netProfit)}
+                        </td>
+                        <td className="py-3 px-2 text-right font-mono text-emerald-900">{dreData.netMarginPct}%</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              )}
+
+              {/* MODELO: CONTABILIDADE CMV POR PRODUTO */}
+              {reportType === "accounting_cmv" && (
+                <div className="space-y-4">
+                  <h2 className="text-[11px] font-extrabold uppercase tracking-widest text-stone-700 border-b border-stone-200 pb-1">
+                    2. CMV & Margem por Produto ({cmvRows.length} itens)
+                  </h2>
+                  <table className="w-full text-[10px]">
+                    <thead>
+                      <tr className="border-b border-stone-300">
+                        <th className="text-left py-2 px-2">Produto</th>
+                        <th className="text-left py-2 px-2">NCM</th>
+                        <th className="text-right py-2 px-2">Qtd.</th>
+                        <th className="text-right py-2 px-2">Receita</th>
+                        <th className="text-right py-2 px-2">CMV Total</th>
+                        <th className="text-right py-2 px-2">Lucro Bruto</th>
+                        <th className="text-right py-2 px-2">Margem</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {cmvRows.map((r, idx) => (
+                        <tr key={r.product_id || idx} className="border-b border-stone-200">
+                          <td className="py-1.5 px-2 font-semibold text-stone-900">{r.product_name}</td>
+                          <td className="py-1.5 px-2 font-mono text-stone-500">{r.ncm || "—"}</td>
+                          <td className="py-1.5 px-2 text-right font-mono">{Number(r.qty_sold || 0)} {r.unit || "UN"}</td>
+                          <td className="py-1.5 px-2 text-right font-mono">{formatMoney(r.gross_revenue)}</td>
+                          <td className="py-1.5 px-2 text-right font-mono text-rose-700">{formatMoney(r.total_cmv)}</td>
+                          <td className="py-1.5 px-2 text-right font-mono font-bold text-emerald-800">{formatMoney(r.gross_profit)}</td>
+                          <td className="py-1.5 px-2 text-right font-mono">{Number(r.margin_pct || 0).toFixed(1)}%</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+
+              {/* MODELO: INVENTÁRIO VALORIZADO / BLOCO H */}
+              {reportType === "stock_inventory" && (
+                <div className="space-y-4">
+                  <h2 className="text-[11px] font-extrabold uppercase tracking-widest text-stone-700 border-b border-stone-200 pb-1">
+                    2. Posição Valorizada de Estoque — Bloco H ({inventoryRows.length} itens)
+                  </h2>
+                  <table className="w-full text-[10px]">
+                    <thead>
+                      <tr className="border-b border-stone-300">
+                        <th className="text-left py-2 px-2">Item / Produto</th>
+                        <th className="text-left py-2 px-2">NCM</th>
+                        <th className="text-right py-2 px-2">Saldo</th>
+                        <th className="text-right py-2 px-2">Custo Unit.</th>
+                        <th className="text-right py-2 px-2">Valor Custo</th>
+                        <th className="text-right py-2 px-2">Potencial Venda</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {inventoryRows.map((r, idx) => (
+                        <tr key={r.product_id || idx} className="border-b border-stone-200">
+                          <td className="py-1.5 px-2 font-semibold text-stone-900">{r.product_name}</td>
+                          <td className="py-1.5 px-2 font-mono text-stone-500">{r.ncm || "—"}</td>
+                          <td className="py-1.5 px-2 text-right font-mono">{Number(r.stock_qty || 0)} {r.unit || "UN"}</td>
+                          <td className="py-1.5 px-2 text-right font-mono">R$ {Number(r.cost_price || 0).toFixed(4).replace(".", ",")}</td>
+                          <td className="py-1.5 px-2 text-right font-mono font-bold">{formatMoney(r.total_cost_value)}</td>
+                          <td className="py-1.5 px-2 text-right font-mono text-emerald-800">{formatMoney(r.total_retail_value)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
                 </div>
               )}
             </div>

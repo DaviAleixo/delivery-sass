@@ -13,7 +13,7 @@ import { getBrasiliaParts, formatInBrasilia } from "./dateTime";
 export function buildReportData({
   orders = [],
   sessions = [],
-  reportType = "financial", // "financial" | "orders" | "products"
+  reportType = "financial", // "financial" | "orders" | "products" | "cancellations" | "peak_hours" | "kardex" | "ingredients_consumption" | "losses" | "purchases_nfe" | "dre" | "accounting_cmv" | "stock_inventory"
   dateRange = { start: new Date(), end: new Date() },
   options = {
     includePayments: true,
@@ -23,6 +23,7 @@ export function buildReportData({
   },
   tenantSettings = {},
   storeName = "PedeMuleke",
+  extraData = {},
 }) {
   const startMs = new Date(dateRange.start).getTime();
   const endMs = new Date(dateRange.end).getTime();
@@ -247,6 +248,134 @@ export function buildReportData({
     })
     .sort((a, b) => b.dateTimeFormatted.localeCompare(a.dateTimeFormatted));
 
+  // 5. Auditoria de Cancelamentos & Descontos
+  const cancellationsList = [];
+  periodOrders.forEach((o) => {
+    const dt = new Date(o.created_date || o.created_at || Date.now());
+    const orderNum = String(o.order_number || o.id?.slice(-6) || "—");
+    const dtStr = formatInBrasilia(dt, { includeSeconds: false });
+    const disc = Number(o.discount_amount || 0) + Number(o.cashback_discount || 0);
+    const total = Number(o.total_amount ?? o.total ?? 0);
+    if (o.status === "cancelado" || o.status === "canceled") {
+      cancellationsList.push({
+        id: `${o.id}-cancel`,
+        orderNumber: orderNum,
+        dateTimeFormatted: dtStr,
+        customerName: o.customer_name || "Cliente Balcão",
+        auditType: "Cancelamento",
+        reason: o.cancellation_reason || o.notes || "Sem motivo registrado",
+        operator: o.waiter_name || "Painel / Caixa",
+        amount: total,
+      });
+    } else if (disc > 0) {
+      cancellationsList.push({
+        id: `${o.id}-disc`,
+        orderNumber: orderNum,
+        dateTimeFormatted: dtStr,
+        customerName: o.customer_name || "Cliente Balcão",
+        auditType: "Desconto / Cupom",
+        reason: o.coupon_code ? `Cupom: ${o.coupon_code}` : Number(o.cashback_discount || 0) > 0 ? "Cashback aplicado" : "Desconto manual",
+        operator: o.waiter_name || "Painel / Caixa",
+        amount: disc,
+      });
+    }
+  });
+  cancellationsList.sort((a, b) => b.dateTimeFormatted.localeCompare(a.dateTimeFormatted));
+
+  // 6. Mapa de Horários de Pico & Dias da Semana
+  const hourBuckets = Array.from({ length: 24 }, (_, h) => ({
+    hour: h,
+    label: `${String(h).padStart(2, "0")}:00 - ${String(h).padStart(2, "0")}:59`,
+    count: 0,
+    revenue: 0,
+  }));
+  const DAY_NAMES = ["Domingo", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado"];
+  const dayBuckets = DAY_NAMES.map((name, idx) => ({
+    dayIndex: idx,
+    label: name,
+    count: 0,
+    revenue: 0,
+  }));
+
+  validOrders.forEach((o) => {
+    const dt = new Date(o.created_date || o.created_at || Date.now());
+    const parts = getBrasiliaParts(dt);
+    const amt = Number(o.total_amount ?? o.total ?? 0) || 0;
+    const h = Number(parts.hour ?? dt.getHours());
+    if (hourBuckets[h]) {
+      hourBuckets[h].count += 1;
+      hourBuckets[h].revenue += amt;
+    }
+    const dow = new Date(parts.year, parts.month - 1, parts.day).getDay();
+    if (dayBuckets[dow]) {
+      dayBuckets[dow].count += 1;
+      dayBuckets[dow].revenue += amt;
+    }
+  });
+
+  const peakHoursList = hourBuckets
+    .filter((b) => b.count > 0)
+    .map((b) => ({
+      ...b,
+      averageTicket: b.count > 0 ? b.revenue / b.count : 0,
+      percentage: totalNetRevenue > 0 ? Number(((b.revenue / totalNetRevenue) * 100).toFixed(1)) : 0,
+    }));
+
+  const dayOfWeekList = dayBuckets.map((b) => ({
+    ...b,
+    averageTicket: b.count > 0 ? b.revenue / b.count : 0,
+    percentage: totalNetRevenue > 0 ? Number(((b.revenue / totalNetRevenue) * 100).toFixed(1)) : 0,
+  }));
+
+  // 7. Relatórios ERP de Estoque (Kardex, Consumo, Quebras, Compras NF-e)
+  const stockMovements = Array.isArray(extraData.stockMovements) ? extraData.stockMovements : [];
+  const productsMap = extraData.productsMap || {};
+
+  const kardexList = stockMovements;
+  const lossesList = stockMovements.filter((m) =>
+    ["adjustment", "loss"].includes(String(m.movement_type || "").toLowerCase())
+  );
+  const purchasesNfeList = stockMovements.filter((m) =>
+    ["entry", "nfe_entry"].includes(String(m.movement_type || "").toLowerCase())
+  );
+
+  const consumptionMap = {};
+  stockMovements.forEach((m) => {
+    const pid = m.product_id;
+    if (!pid) return;
+    if (!consumptionMap[pid]) {
+      const prod = productsMap[pid] || {};
+      consumptionMap[pid] = {
+        productId: pid,
+        name: m.product_name || prod.name || "Item",
+        unit: m.unit || prod.unit || "UN",
+        isIngredient: Boolean(m.is_ingredient ?? prod.is_ingredient),
+        entriesQty: 0,
+        salesQty: 0,
+        lossQty: 0,
+        consumedCost: 0,
+        purchasedCost: 0,
+        currentStock: Number(prod.stock_qty ?? 0),
+      };
+    }
+    const mt = String(m.movement_type || "").toLowerCase();
+    const qty = Number(m.quantity || 0);
+    const cost = Number(m.total_cost || 0);
+    if (mt === "entry" || mt === "nfe_entry" || mt === "conversion_in") {
+      consumptionMap[pid].entriesQty += Math.abs(qty);
+      consumptionMap[pid].purchasedCost += cost;
+    } else if (mt === "sale" || mt === "recipe_sale" || mt === "conversion_out") {
+      consumptionMap[pid].salesQty += Math.abs(qty);
+      consumptionMap[pid].consumedCost += cost;
+    } else if (mt === "adjustment" || mt === "loss") {
+      consumptionMap[pid].lossQty += qty;
+    }
+  });
+
+  const ingredientsConsumptionList = Object.values(consumptionMap).sort(
+    (a, b) => b.consumedCost - a.consumedCost || b.salesQty - a.salesQty
+  );
+
   const generatedAtFormatted = formatInBrasilia(new Date(), { includeSeconds: true });
   const periodLabel = `De ${formatInBrasilia(dateRange.start, { includeTime: false })} até ${formatInBrasilia(dateRange.end, { includeTime: false })}`;
 
@@ -273,6 +402,16 @@ export function buildReportData({
     channelsList,
     productsList,
     ordersDetailedList,
+    cancellationsList,
+    peakHoursList,
+    dayOfWeekList,
+    kardexList,
+    ingredientsConsumptionList,
+    lossesList,
+    purchasesNfeList,
+    dreData: extraData.dreData || null,
+    cmvRows: Array.isArray(extraData.cmvRows) ? extraData.cmvRows : [],
+    inventoryRows: Array.isArray(extraData.inventoryRows) ? extraData.inventoryRows : [],
   };
 }
 
@@ -293,7 +432,23 @@ function sanitizeCsvCell(value) {
 export function exportReportToCSV(reportData, customFilename = null) {
   if (!reportData) return;
 
-  const { storeName, reportType, periodLabel, summary, paymentMethodsList, productsList, ordersDetailedList } = reportData;
+  const {
+    storeName,
+    reportType,
+    periodLabel,
+    summary,
+    paymentMethodsList,
+    productsList,
+    ordersDetailedList,
+    cancellationsList = [],
+    peakHoursList = [],
+    dayOfWeekList = [],
+    kardexList = [],
+    ingredientsConsumptionList = [],
+    lossesList = [],
+    purchasesNfeList = [],
+    dreData = null,
+  } = reportData;
   const cleanName = String(storeName || "loja").toLowerCase().replace(/[^a-z0-9]/g, "_");
   const filename = customFilename || `relatorio_${reportType}_${cleanName}_${new Date().toISOString().slice(0, 10)}.csv`;
 
@@ -369,6 +524,152 @@ export function exportReportToCSV(reportData, customFilename = null) {
         ].join(";")
       );
     });
+    lines.push("");
+  }
+
+  if (reportType === "cancellations") {
+    lines.push('"AUDITORIA DE CANCELAMENTOS E DESCONTOS"');
+    lines.push('"Pedido #";"Data / Hora";"Tipo";"Cliente";"Responsável";"Motivo / Cupom";"Valor (R$)"');
+    cancellationsList.forEach((c) => {
+      lines.push(
+        [
+          sanitizeCsvCell(c.orderNumber),
+          sanitizeCsvCell(c.dateTimeFormatted),
+          sanitizeCsvCell(c.auditType),
+          sanitizeCsvCell(c.customerName),
+          sanitizeCsvCell(c.operator),
+          sanitizeCsvCell(c.reason),
+          sanitizeCsvCell(`R$ ${Number(c.amount || 0).toFixed(2).replace(".", ",")}`),
+        ].join(";")
+      );
+    });
+    lines.push("");
+  }
+
+  if (reportType === "peak_hours") {
+    lines.push('"VENDAS POR FAIXA HORÁRIA (MAPA DE PICO)"');
+    lines.push('"Faixa Horária";"Qtd. Pedidos";"Faturamento (R$)";"Ticket Médio (R$)";"% Participação"');
+    peakHoursList.forEach((h) => {
+      lines.push(
+        [
+          sanitizeCsvCell(h.label),
+          sanitizeCsvCell(h.count),
+          sanitizeCsvCell(`R$ ${h.revenue.toFixed(2).replace(".", ",")}`),
+          sanitizeCsvCell(`R$ ${h.averageTicket.toFixed(2).replace(".", ",")}`),
+          sanitizeCsvCell(`${h.percentage}%`),
+        ].join(";")
+      );
+    });
+    lines.push("");
+    lines.push('"VENDAS POR DIA DA SEMANA"');
+    lines.push('"Dia";"Qtd. Pedidos";"Faturamento (R$)";"Ticket Médio (R$)";"% Participação"');
+    dayOfWeekList.forEach((d) => {
+      lines.push(
+        [
+          sanitizeCsvCell(d.label),
+          sanitizeCsvCell(d.count),
+          sanitizeCsvCell(`R$ ${d.revenue.toFixed(2).replace(".", ",")}`),
+          sanitizeCsvCell(`R$ ${d.averageTicket.toFixed(2).replace(".", ",")}`),
+          sanitizeCsvCell(`${d.percentage}%`),
+        ].join(";")
+      );
+    });
+    lines.push("");
+  }
+
+  if (reportType === "kardex") {
+    lines.push('"KARDEX - EXTRATO DE MOVIMENTAÇÕES DE ESTOQUE"');
+    lines.push('"Data / Hora";"Item / Insumo";"Tipo";"Quantidade";"Unidade";"Custo Unit. (R$)";"Valor Total (R$)";"Observação"');
+    kardexList.forEach((m) => {
+      lines.push(
+        [
+          sanitizeCsvCell(m.dateTimeFormatted),
+          sanitizeCsvCell(m.product_name),
+          sanitizeCsvCell(m.movement_label),
+          sanitizeCsvCell(Number(m.quantity || 0).toFixed(3).replace(".", ",")),
+          sanitizeCsvCell(m.unit),
+          sanitizeCsvCell(`R$ ${Number(m.unit_cost || 0).toFixed(4).replace(".", ",")}`),
+          sanitizeCsvCell(`R$ ${Number(m.total_cost || 0).toFixed(2).replace(".", ",")}`),
+          sanitizeCsvCell(m.notes || "—"),
+        ].join(";")
+      );
+    });
+    lines.push("");
+  }
+
+  if (reportType === "ingredients_consumption") {
+    lines.push('"CONSUMO DE INSUMOS E COMPRAS NO PERÍODO"');
+    lines.push('"Item / Insumo";"Tipo";"Unidade";"Entradas (+)";"Saídas / Vendas (-)";"Ajustes";"Custo Consumido (R$)";"Saldo Atual"');
+    ingredientsConsumptionList.forEach((item) => {
+      lines.push(
+        [
+          sanitizeCsvCell(item.name),
+          sanitizeCsvCell(item.isIngredient ? "Insumo" : "Produto"),
+          sanitizeCsvCell(item.unit),
+          sanitizeCsvCell(Number(item.entriesQty || 0).toFixed(3).replace(".", ",")),
+          sanitizeCsvCell(Number(item.salesQty || 0).toFixed(3).replace(".", ",")),
+          sanitizeCsvCell(Number(item.lossQty || 0).toFixed(3).replace(".", ",")),
+          sanitizeCsvCell(`R$ ${Number(item.consumedCost || 0).toFixed(2).replace(".", ",")}`),
+          sanitizeCsvCell(Number(item.currentStock || 0).toFixed(3).replace(".", ",")),
+        ].join(";")
+      );
+    });
+    lines.push("");
+  }
+
+  if (reportType === "losses") {
+    lines.push('"QUEBRAS, PERDAS E DIVERGÊNCIAS DE BALANÇO"');
+    lines.push('"Data / Hora";"Item / Insumo";"Tipo";"Diferença";"Unidade";"Impacto Financeiro (R$)";"Observação"');
+    lossesList.forEach((m) => {
+      lines.push(
+        [
+          sanitizeCsvCell(m.dateTimeFormatted),
+          sanitizeCsvCell(m.product_name),
+          sanitizeCsvCell(m.movement_label),
+          sanitizeCsvCell(Number(m.quantity || 0).toFixed(3).replace(".", ",")),
+          sanitizeCsvCell(m.unit),
+          sanitizeCsvCell(`R$ ${Number(m.total_cost || 0).toFixed(2).replace(".", ",")}`),
+          sanitizeCsvCell(m.notes || "—"),
+        ].join(";")
+      );
+    });
+    lines.push("");
+  }
+
+  if (reportType === "purchases_nfe") {
+    lines.push('"HISTÓRICO DE COMPRAS E NOTAS FISCAIS (NF-e)"');
+    lines.push('"Data / Hora";"Item / Insumo";"Origem";"Quantidade";"Unidade";"Custo Unit. (R$)";"Total Pago (R$)";"Nota / Fornecedor"');
+    purchasesNfeList.forEach((m) => {
+      lines.push(
+        [
+          sanitizeCsvCell(m.dateTimeFormatted),
+          sanitizeCsvCell(m.product_name),
+          sanitizeCsvCell(m.movement_label),
+          sanitizeCsvCell(Number(m.quantity || 0).toFixed(3).replace(".", ",")),
+          sanitizeCsvCell(m.unit),
+          sanitizeCsvCell(`R$ ${Number(m.unit_cost || 0).toFixed(4).replace(".", ",")}`),
+          sanitizeCsvCell(`R$ ${Number(m.total_cost || 0).toFixed(2).replace(".", ",")}`),
+          sanitizeCsvCell(m.notes || "—"),
+        ].join(";")
+      );
+    });
+    lines.push("");
+  }
+
+  if (reportType === "dre" && dreData) {
+    lines.push('"DRE GERENCIAL MENSAL (DEMONSTRATIVO DE RESULTADO)"');
+    lines.push('"Conta";"Valor (R$)";"% sobre Receita"');
+    lines.push(`"(+) Faturamento Bruto";${sanitizeCsvCell(`R$ ${dreData.grossRevenue.toFixed(2).replace(".", ",")}`)};"100%"`);
+    lines.push(`"(-) Descontos / Cupons";${sanitizeCsvCell(`- R$ ${dreData.discounts.toFixed(2).replace(".", ",")}`)};""`);
+    lines.push(`"(=) Receita Líquida de Vendas";${sanitizeCsvCell(`R$ ${dreData.netSalesRevenue.toFixed(2).replace(".", ",")}`)};"100%"`);
+    lines.push(`"(-) CMV (Custo da Mercadoria Vendida)";${sanitizeCsvCell(`- R$ ${dreData.totalCmv.toFixed(2).replace(".", ",")}`)};""`);
+    lines.push(`"(=) Lucro Bruto";${sanitizeCsvCell(`R$ ${dreData.grossProfit.toFixed(2).replace(".", ",")}`)};"${dreData.grossMarginPct}%"`);
+    lines.push(`"(+) Outras Receitas (Financeiro)";${sanitizeCsvCell(`R$ ${dreData.otherIncomes.toFixed(2).replace(".", ",")}`)};""`);
+    lines.push(`"(-) Despesas Operacionais (Financeiro)";${sanitizeCsvCell(`- R$ ${dreData.totalExpenses.toFixed(2).replace(".", ",")}`)};""`);
+    dreData.expensesByCategory.forEach((cat) => {
+      lines.push(`"   • ${cat.category}";${sanitizeCsvCell(`- R$ ${cat.amount.toFixed(2).replace(".", ",")}`)};"${cat.percentage}%"`);
+    });
+    lines.push(`"(=) Lucro Líquido Operacional";${sanitizeCsvCell(`R$ ${dreData.netProfit.toFixed(2).replace(".", ",")}`)};"${dreData.netMarginPct}%"`);
     lines.push("");
   }
 
