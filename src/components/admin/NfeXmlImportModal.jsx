@@ -13,7 +13,7 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { FileCode2, Upload, CheckCircle2, AlertCircle, Link2, Receipt } from "lucide-react";
 import { toast } from "sonner";
-import { parseNfeXml } from "@/services/nfeXmlParser";
+import { parseNfeXml, suggestConversionForTarget } from "@/services/nfeXmlParser";
 import { fetchSupplierMappings, importNfeStockAndPayables } from "@/services/stockService";
 
 function formatMoney(val) {
@@ -104,11 +104,9 @@ export default function NfeXmlImportModal({
           : "";
 
         const matchedObj = matchedProductId ? productsById[matchedProductId] : null;
-        const packMatchesXml =
-          matchedObj?.purchase_unit &&
-          matchedObj?.purchase_qty > 0 &&
-          String(matchedObj.purchase_unit).trim().toUpperCase() ===
-            String(item.unit || "").trim().toUpperCase();
+        const smartFactor = matchedObj
+          ? suggestConversionForTarget(item.unit, item.name, matchedObj)
+          : item.suggestedConversionFactor || 1;
 
         return {
           lineNumber: item.lineNumber,
@@ -128,9 +126,7 @@ export default function NfeXmlImportModal({
           productId: matchedProductId,
           conversionFactor: saved?.conversion_factor
             ? String(saved.conversion_factor)
-            : packMatchesXml
-            ? String(matchedObj.purchase_qty)
-            : String(item.suggestedConversionFactor || 1),
+            : String(smartFactor),
           matchedFromSaved: Boolean(saved?.product_id),
           include: true,
         };
@@ -303,14 +299,12 @@ export default function NfeXmlImportModal({
                             onChange={(e) => {
                               const nextProdId = e.target.value;
                               const nextProd = nextProdId ? productsById[nextProdId] : null;
-                              const packMatches =
-                                nextProd?.purchase_unit &&
-                                nextProd?.purchase_qty > 0 &&
-                                String(nextProd.purchase_unit).trim().toUpperCase() ===
-                                  String(row.xmlUnit || "").trim().toUpperCase();
+                              const smartFactor = nextProd
+                                ? suggestConversionForTarget(row.xmlUnit, row.supplierProductName, nextProd)
+                                : 1;
                               updateRow(idx, {
                                 productId: nextProdId,
-                                ...(packMatches ? { conversionFactor: String(nextProd.purchase_qty) } : {}),
+                                conversionFactor: String(smartFactor),
                               });
                             }}
                             disabled={!row.include}
@@ -378,7 +372,9 @@ export default function NfeXmlImportModal({
                         </td>
 
                         <td className="px-3 py-3 text-right text-gray-800 whitespace-nowrap">
-                          {formatMoney(effectiveUnitCost)}
+                          {effectiveUnitCost > 0 && effectiveUnitCost < 1
+                            ? `R$ ${effectiveUnitCost.toFixed(4).replace(".", ",")}`
+                            : formatMoney(effectiveUnitCost)}
                         </td>
                       </tr>
                     );

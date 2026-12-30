@@ -61,6 +61,110 @@ export function suggestConversionFactor(unit, productName) {
   return 1;
 }
 
+function extractPackCount(xmlUnit, productName) {
+  const upperUnit = String(xmlUnit || "").trim().toUpperCase();
+  const upperName = String(productName || "").trim().toUpperCase();
+
+  if (upperUnit === "DZ") return 12;
+
+  const patterns = [
+    /(?:C\/|COM|CX|FD|PCT|PACK|EMB)\s*(\d{1,4})\s*(?:UN|UNID|PCT|PACOTES?|GF|GARRAFAS?|LT|LATAS?|PC)?/i,
+    /[~(]\s*(\d{1,4})\s*(?:UN|UNID)\b/i,
+    /\b(\d{1,4})\s*(?:UN|UNID|GARRAFAS?|LATAS?|PCT|PACOTES?)\b/i,
+  ];
+
+  for (const regex of patterns) {
+    const match = upperName.match(regex);
+    if (match && match[1]) {
+      const n = Number(match[1]);
+      if (Number.isFinite(n) && n > 1 && n <= 5000) {
+        return n;
+      }
+    }
+  }
+
+  return 1;
+}
+
+function extractItemGrams(productName) {
+  const upper = String(productName || "").trim().toUpperCase();
+  const match = upper.match(/(\d+(?:[.,]\d+)?)\s*(KG|GR|G)\b/);
+  if (!match) return 0;
+  const val = Number(match[1].replace(",", "."));
+  if (!Number.isFinite(val) || val <= 0) return 0;
+  return match[2] === "KG" ? val * 1000 : val;
+}
+
+function extractItemMl(productName) {
+  const upper = String(productName || "").trim().toUpperCase();
+  const match = upper.match(/(\d+(?:[.,]\d+)?)\s*(ML|L)\b/);
+  if (!match) return 0;
+  const val = Number(match[1].replace(",", "."));
+  if (!Number.isFinite(val) || val <= 0) return 0;
+  return match[2] === "L" ? val * 1000 : val;
+}
+
+/**
+ * Sugere o fator de conversao inteligente considerando a unidade da NF-e (xmlUnit),
+ * a descricao do item (xProd) e a unidade/embalagem do produto/insumo de destino.
+ */
+export function suggestConversionForTarget(xmlUnit, productName, targetProduct) {
+  const xUnit = String(xmlUnit || "").trim().toUpperCase();
+  const tUnit = String(targetProduct?.unit || "UN").trim().toUpperCase();
+  const pUnit = String(targetProduct?.purchase_unit || "").trim().toUpperCase();
+  const pQty = Number(targetProduct?.purchase_qty || 0);
+
+  if (!targetProduct) {
+    return suggestConversionFactor(xmlUnit, productName);
+  }
+
+  // 1. Se a unidade da nota bate exatamente com a embalagem de compra configurada no insumo
+  if (pUnit && pQty > 0 && xUnit === pUnit) {
+    return pQty;
+  }
+
+  // 2. Mesma unidade (ex.: UN -> UN, KG -> KG, CX -> CX)
+  if (xUnit === tUnit) {
+    return 1;
+  }
+
+  const packCount = extractPackCount(xmlUnit, productName);
+  const itemGrams = extractItemGrams(productName);
+  const itemMl = extractItemMl(productName);
+
+  // 3. Conversoes de Massa (g / KG)
+  if (tUnit === "G") {
+    if (xUnit === "KG") return 1000;
+    if (packCount > 1 && itemGrams > 0) return packCount * itemGrams;
+    if (itemGrams > 0) return itemGrams;
+    if (packCount > 1 && pQty > 0) return packCount * pQty;
+  }
+  if (tUnit === "KG") {
+    if (xUnit === "G" || xUnit === "GR") return 0.001;
+    if (packCount > 1 && itemGrams > 0) return (packCount * itemGrams) / 1000;
+    if (itemGrams > 0) return itemGrams / 1000;
+  }
+
+  // 4. Conversoes de Volume (ml / L)
+  if (tUnit === "ML") {
+    if (xUnit === "L") return 1000;
+    if (packCount > 1 && itemMl > 0) return packCount * itemMl;
+    if (itemMl > 0) return itemMl;
+    if (packCount > 1 && pQty > 0) return packCount * pQty;
+  }
+  if (tUnit === "L") {
+    if (xUnit === "ML") return 0.001;
+    if (packCount > 1 && itemMl > 0) return (packCount * itemMl) / 1000;
+    if (itemMl > 0) return itemMl / 1000;
+  }
+
+  // 5. Conversoes contaveis (UN, DZ, CX, FD, PCT, GF, LT)
+  if (xUnit === "DZ" && tUnit === "UN") return 12;
+  if (packCount > 1) return packCount;
+
+  return 1;
+}
+
 function extractIcmsInfo(detEl) {
   const icmsEl = getAllElements(detEl, "ICMS")[0];
   if (!icmsEl) return { origin: "", csosn: "" };
