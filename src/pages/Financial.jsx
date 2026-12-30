@@ -31,7 +31,11 @@ import {
   Pencil,
   Star,
   Archive,
+  BarChart3,
+  LayoutDashboard,
 } from "lucide-react";
+import FinancialOverviewTab from "@/components/admin/financial/FinancialOverviewTab";
+import FinancialDreTab from "@/components/admin/financial/FinancialDreTab";
 import { toast } from "sonner";
 import { parseBRLToNumber } from "@/utils/moneyMask";
 import { getBrasiliaParts } from "@/utils/dateTime";
@@ -590,13 +594,20 @@ export default function Financial() {
       </div>
 
       <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-5">
-        <TabsList className="bg-stone-100 p-1 rounded-xl border border-stone-200 w-full sm:w-auto flex">
+        <TabsList className="bg-stone-100 p-1 rounded-xl border border-stone-200 w-full lg:w-auto flex flex-wrap">
           <TabsTrigger
             value="overview"
             className="flex-1 sm:flex-none rounded-lg text-xs font-semibold data-[state=active]:bg-white data-[state=active]:text-stone-900 data-[state=active]:shadow-xs px-4 gap-2 cursor-pointer"
           >
+            <LayoutDashboard className="w-3.5 h-3.5 text-stone-600" />
+            <span>Visão Geral</span>
+          </TabsTrigger>
+          <TabsTrigger
+            value="statement"
+            className="flex-1 sm:flex-none rounded-lg text-xs font-semibold data-[state=active]:bg-white data-[state=active]:text-stone-900 data-[state=active]:shadow-xs px-4 gap-2 cursor-pointer"
+          >
             <Receipt className="w-3.5 h-3.5 text-stone-600" />
-            <span>Visão Geral &amp; Extrato</span>
+            <span>Extrato</span>
           </TabsTrigger>
           <TabsTrigger
             value="payables"
@@ -610,287 +621,34 @@ export default function Financial() {
               </Badge>
             )}
           </TabsTrigger>
+          <TabsTrigger
+            value="dre"
+            className="flex-1 sm:flex-none rounded-lg text-xs font-semibold data-[state=active]:bg-white data-[state=active]:text-stone-900 data-[state=active]:shadow-xs px-4 gap-2 cursor-pointer"
+          >
+            <BarChart3 className="w-3.5 h-3.5 text-stone-600" />
+            <span>DRE Gerencial</span>
+          </TabsTrigger>
         </TabsList>
 
         <TabsContent value="overview" className="space-y-5">
-      {/* 0. Alerta de Contas Vencidas / Vencendo Hoje (Action Hub) */}
-      {(prData.kpis.overdue_payable_count > 0 || prData.kpis.due_today_payable_count > 0) && (
-        <div className="rounded-xl border border-rose-200 bg-rose-50/70 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-start sm:items-center gap-2.5">
-            <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5 sm:mt-0" />
-            <div className="text-xs text-rose-900">
-              <strong>Atenção nos vencimentos:</strong>{" "}
-              {prData.kpis.overdue_payable_count > 0 && (
-                <span>
-                  {prData.kpis.overdue_payable_count} vencida(s) ({formatMoney(prData.kpis.overdue_payable_total)})
-                </span>
-              )}
-              {prData.kpis.overdue_payable_count > 0 && prData.kpis.due_today_payable_count > 0 && " • "}
-              {prData.kpis.due_today_payable_count > 0 && (
-                <span>
-                  {prData.kpis.due_today_payable_count} vence(m) hoje ({formatMoney(prData.kpis.due_today_payable_total)})
-                </span>
-              )}
-            </div>
-          </div>
-          <Button
-            type="button"
-            size="sm"
-            onClick={() => {
-              setPrFilter(prData.kpis.overdue_payable_count > 0 ? "overdue" : "payable");
+          <FinancialOverviewTab
+            accounts={accounts}
+            summary={summary}
+            entries={overview.entries}
+            banksList={banksList}
+            prData={prData}
+            todayKey={todayKey}
+            formatMoney={formatMoney}
+            onNewEntry={(type, status) => handleOpenNewEntry(type, status)}
+            onOpenPayables={(filter) => {
+              setPrFilter(filter || "payable");
               setActiveTab("payables");
             }}
-            className="h-8 px-3 text-xs font-semibold bg-rose-600 hover:bg-rose-700 text-white shrink-0 cursor-pointer"
-          >
-            Ver e Pagar Agora
-          </Button>
-        </div>
-      )}
+            onOpenBanksModal={handleOpenBanksModal}
+          />
+        </TabsContent>
 
-      {/* 1. Faixa Executiva: Saúde Financeira em 5 Segundos */}
-      {(() => {
-        const availableBalance = Number(accounts.safe?.balance || 0) + Number(accounts.bank?.balance || 0);
-        const payableSoonTotal =
-          Number(prData.kpis.overdue_payable_total || 0) +
-          Number(prData.kpis.due_today_payable_total || 0) +
-          Number(prData.kpis.upcoming_30d_payable_total || 0);
-        const payableSoonCount =
-          Number(prData.kpis.overdue_payable_count || 0) +
-          Number(prData.kpis.due_today_payable_count || 0) +
-          Number(prData.kpis.upcoming_30d_payable_count || 0);
-        const receivableTotal = Number(prData.kpis.pending_receivable_total || 0);
-        const projected30d = availableBalance + receivableTotal - payableSoonTotal;
-
-        return (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-            <Card className="p-4 bg-white border border-stone-200 rounded-xl shadow-2xs">
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-semibold uppercase tracking-wider text-stone-500">
-                  Saldo Disponível
-                </span>
-                <span className="text-[10px] font-medium text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded">
-                  Cofre + Bancos
-                </span>
-              </div>
-              <p className={`text-2xl font-bold font-mono tabular-nums mt-2 ${availableBalance >= 0 ? "text-stone-900" : "text-rose-700"}`}>
-                {formatMoney(availableBalance)}
-              </p>
-              <span className="text-[11px] text-stone-500 mt-1 block">
-                Gaveta PDV ({accounts.drawer?.is_open ? "aberta" : "fechada"}):{" "}
-                <strong className="font-mono tabular-nums text-stone-700">
-                  {formatMoney(accounts.drawer?.balance)}
-                </strong>
-              </span>
-            </Card>
-
-            <button
-              type="button"
-              onClick={() => {
-                setPrFilter("payable");
-                setActiveTab("payables");
-              }}
-              className="text-left p-4 bg-white border border-stone-200 hover:border-stone-300 rounded-xl shadow-2xs transition-colors cursor-pointer"
-            >
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-semibold uppercase tracking-wider text-stone-500">
-                  A Pagar (30 dias)
-                </span>
-                {prData.kpis.overdue_payable_count > 0 && (
-                  <Badge className="bg-rose-100 text-rose-700 border border-rose-200 text-[10px] px-1.5 py-0">
-                    {prData.kpis.overdue_payable_count} vencida(s)
-                  </Badge>
-                )}
-              </div>
-              <p className="text-2xl font-bold font-mono tabular-nums text-rose-700 mt-2">
-                {formatMoney(payableSoonTotal)}
-              </p>
-              <span className="text-[11px] text-stone-500 mt-1 block">
-                {payableSoonCount} {payableSoonCount === 1 ? "conta agendada" : "contas agendadas"} → Ver agenda
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                setPrFilter("receivable");
-                setActiveTab("payables");
-              }}
-              className="text-left p-4 bg-white border border-stone-200 hover:border-stone-300 rounded-xl shadow-2xs transition-colors cursor-pointer"
-            >
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-stone-500 block">
-                A Receber (Previsto)
-              </span>
-              <p className="text-2xl font-bold font-mono tabular-nums text-emerald-700 mt-2">
-                {formatMoney(receivableTotal)}
-              </p>
-              <span className="text-[11px] text-stone-500 mt-1 block">
-                {prData.kpis.pending_receivable_count}{" "}
-                {prData.kpis.pending_receivable_count === 1 ? "recebimento" : "recebimentos"} → Ver agenda
-              </span>
-            </button>
-
-            <Card className="p-4 bg-stone-50/70 border border-stone-200 rounded-xl shadow-2xs">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-stone-500 block">
-                Projeção 30 dias
-              </span>
-              <p className={`text-2xl font-bold font-mono tabular-nums mt-2 ${projected30d >= 0 ? "text-emerald-800" : "text-rose-700"}`}>
-                {formatMoney(projected30d)}
-              </p>
-              <span className="text-[11px] text-stone-500 mt-1 block">
-                Saldo + A Receber − A Pagar
-              </span>
-            </Card>
-          </div>
-        );
-      })()}
-
-      {/* 2. Tier 2: Onde está o dinheiro + Para onde foi no período */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-        {/* Esquerda: Contas & Bancos estilo Fintech */}
-        <Card className="lg:col-span-7 bg-white border border-stone-200 rounded-xl shadow-2xs overflow-hidden">
-          <div className="px-4 py-3 border-b border-stone-100 flex items-center justify-between">
-            <div>
-              <h2 className="text-xs font-bold uppercase tracking-wider text-stone-700">
-                Onde está o dinheiro (Saldos Atuais)
-              </h2>
-            </div>
-            <button
-              type="button"
-              onClick={handleOpenBanksModal}
-              className="inline-flex items-center gap-1 text-[11px] font-semibold text-stone-600 hover:text-stone-900 px-2 py-1 rounded-md hover:bg-stone-100 transition-colors cursor-pointer"
-            >
-              <Pencil className="w-3 h-3" />
-              Gerenciar Bancos
-            </button>
-          </div>
-
-          <div className="divide-y divide-stone-100">
-            <div className="px-4 py-3 flex items-center justify-between gap-3">
-              <div className="flex items-center gap-3 min-w-0">
-                <div className="w-8 h-8 rounded-lg bg-stone-100 text-stone-600 flex items-center justify-center shrink-0">
-                  <Wallet className="w-4 h-4" />
-                </div>
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs font-semibold text-stone-900">Gaveta do PDV</span>
-                    <span
-                      className={`text-[10px] font-semibold px-1.5 py-0 rounded ${
-                        accounts.drawer?.is_open
-                          ? "bg-emerald-50 text-emerald-700"
-                          : "bg-stone-100 text-stone-500"
-                      }`}
-                    >
-                      {accounts.drawer?.is_open ? "Caixa Aberto" : "Fechado"}
-                    </span>
-                  </div>
-                  <p className="text-[11px] text-stone-400">Dinheiro vivo no balcão (vai para o Cofre ao fechar turno)</p>
-                </div>
-              </div>
-              <span className="text-sm font-bold font-mono tabular-nums text-stone-900 shrink-0">
-                {formatMoney(accounts.drawer?.balance)}
-              </span>
-            </div>
-
-            <div className="px-4 py-3 flex items-center justify-between gap-3">
-              <div className="flex items-center gap-3 min-w-0">
-                <div className="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0">
-                  <Vault className="w-4 h-4" />
-                </div>
-                <div className="min-w-0">
-                  <span className="text-xs font-semibold text-stone-900 block">Cofre (Espécie)</span>
-                  <p className="text-[11px] text-stone-400">Sangrias e recolhimentos guardados na loja</p>
-                </div>
-              </div>
-              <span className="text-sm font-bold font-mono tabular-nums text-emerald-800 shrink-0">
-                {formatMoney(accounts.safe?.balance)}
-              </span>
-            </div>
-
-            {banksList.map((b) => (
-              <div key={b.id || b.name} className="px-4 py-3 flex items-center justify-between gap-3">
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className="w-8 h-8 rounded-lg bg-stone-100 text-stone-700 flex items-center justify-center shrink-0">
-                    <Landmark className="w-4 h-4" />
-                  </div>
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-1.5">
-                      <span className="text-xs font-semibold text-stone-900 truncate">{b.name}</span>
-                      {b.is_default && (
-                        <span className="text-[9px] font-semibold text-stone-600 bg-stone-100 px-1.5 py-0 rounded">
-                          Padrão
-                        </span>
-                      )}
-                    </div>
-                    <p className="text-[11px] text-stone-400">Conta bancária / maquininha / Pix</p>
-                  </div>
-                </div>
-                <span
-                  className={`text-sm font-bold font-mono tabular-nums shrink-0 ${
-                    Number(b.balance || 0) < 0 ? "text-rose-700" : "text-stone-900"
-                  }`}
-                >
-                  {formatMoney(b.balance)}
-                </span>
-              </div>
-            ))}
-          </div>
-        </Card>
-
-        {/* Direita: Para onde foi o dinheiro no período */}
-        <Card className="lg:col-span-5 bg-white border border-stone-200 rounded-xl shadow-2xs flex flex-col justify-between overflow-hidden">
-          <div className="px-4 py-3 border-b border-stone-100 flex items-center justify-between">
-            <h2 className="text-xs font-bold uppercase tracking-wider text-stone-700">
-              Para onde foi o dinheiro (Despesas Pagas)
-            </h2>
-            <span className="text-[11px] font-mono font-semibold text-rose-700">
-              -{formatMoney(summary.expense_total)}
-            </span>
-          </div>
-
-          <div className="p-4 flex-1 flex flex-col justify-center">
-            {expensesByCategory.length === 0 ? (
-              <div className="text-center py-6 space-y-2">
-                <p className="text-xs text-stone-500">
-                  Nenhuma despesa paga registrada neste período.
-                </p>
-                {futurePendingCount > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setPrFilter("payable");
-                      setActiveTab("payables");
-                    }}
-                    className="text-xs font-semibold text-emerald-700 hover:underline cursor-pointer"
-                  >
-                    Ver {futurePendingCount} conta(s) futura(s) em Contas a Pagar →
-                  </button>
-                )}
-              </div>
-            ) : (
-              <div className="space-y-3">
-                {expensesByCategory.map((item) => (
-                  <div key={item.category} className="space-y-1">
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="font-medium text-stone-700 truncate pr-2">{item.category}</span>
-                      <span className="font-mono tabular-nums font-semibold text-stone-900 shrink-0">
-                        {formatMoney(item.amount)}{" "}
-                        <span className="text-stone-400 font-normal text-[11px]">({item.percentage}%)</span>
-                      </span>
-                    </div>
-                    <div className="h-2 rounded-full bg-stone-100 overflow-hidden">
-                      <div
-                        className="h-full rounded-full bg-rose-500/80 transition-all"
-                        style={{ width: `${Math.max(4, item.percentage)}%` }}
-                      />
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        </Card>
-      </div>
-
+        <TabsContent value="statement" className="space-y-5">
       {/* 3. Filtro de Período + Resultado Líquido em 3 Números */}
       <div className="bg-white border border-stone-200 rounded-xl p-4 shadow-2xs flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div className="flex items-center gap-1.5 flex-wrap">
@@ -1362,6 +1120,10 @@ export default function Financial() {
               )}
             </CardContent>
           </Card>
+        </TabsContent>
+
+        <TabsContent value="dre" className="space-y-5">
+          <FinancialDreTab tenantId={tenantId} />
         </TabsContent>
       </Tabs>
 
