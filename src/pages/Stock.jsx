@@ -30,6 +30,7 @@ import {
   Layers,
   FlaskConical,
   Trash2,
+  ArrowRightLeft,
 } from "lucide-react";
 import { toast } from "sonner";
 import { useTenant } from "@/lib/TenantContext";
@@ -37,6 +38,7 @@ import { useAuth } from "@/lib/AuthContext";
 import NfeXmlImportModal from "@/components/admin/NfeXmlImportModal";
 import ProductRecipeModal from "@/components/admin/ProductRecipeModal";
 import IngredientFormModal from "@/components/admin/IngredientFormModal";
+import IngredientConvertModal from "@/components/admin/IngredientConvertModal";
 import {
   fetchStockDashboardData,
   fetchProductRecipes,
@@ -112,6 +114,8 @@ export default function Stock() {
   const [recipes, setRecipes] = useState([]);
   const [recipeModalProduct, setRecipeModalProduct] = useState(null);
   const [ingredientModalOpen, setIngredientModalOpen] = useState(false);
+  const [convertModalOpen, setConvertModalOpen] = useState(false);
+  const [convertSourceId, setConvertSourceId] = useState("");
 
   // Modal de Entrada
   const [entryModalOpen, setEntryModalOpen] = useState(false);
@@ -648,13 +652,26 @@ export default function Stock() {
                 className="pl-9"
               />
             </div>
-            <Button
-              onClick={() => setIngredientModalOpen(true)}
-              className="gap-2 bg-emerald-700 hover:bg-emerald-800 text-white"
-            >
-              <Plus className="w-4 h-4" />
-              Novo Insumo
-            </Button>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                variant="outline"
+                onClick={() => {
+                  setConvertSourceId("");
+                  setConvertModalOpen(true);
+                }}
+                className="gap-2 border-blue-200 text-blue-700 bg-blue-50/70 hover:bg-blue-100"
+              >
+                <ArrowRightLeft className="w-4 h-4" />
+                Converter / Produzir
+              </Button>
+              <Button
+                onClick={() => setIngredientModalOpen(true)}
+                className="gap-2 bg-emerald-700 hover:bg-emerald-800 text-white"
+              >
+                <Plus className="w-4 h-4" />
+                Novo Insumo
+              </Button>
+            </div>
           </div>
 
           <Card>
@@ -756,6 +773,19 @@ export default function Stock() {
                               >
                                 <SlidersHorizontal className="w-3.5 h-3.5 text-amber-600" />
                                 Ajuste
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                className="h-8 text-xs gap-1 text-blue-700 border-blue-200 hover:bg-blue-50"
+                                onClick={() => {
+                                  setConvertSourceId(String(ing.id));
+                                  setConvertModalOpen(true);
+                                }}
+                                title="Converter / Produzir outro insumo a partir deste"
+                              >
+                                <ArrowRightLeft className="w-3.5 h-3.5" />
+                                Converter
                               </Button>
                               <Button
                                 size="icon"
@@ -1110,6 +1140,15 @@ export default function Stock() {
         onOpenChange={setIngredientModalOpen}
         tenantId={activeTenantId}
         onCreated={loadData}
+      />
+
+      <IngredientConvertModal
+        open={convertModalOpen}
+        onOpenChange={setConvertModalOpen}
+        tenantId={activeTenantId}
+        ingredients={ingredientProducts}
+        defaultSourceId={convertSourceId}
+        onSuccess={loadData}
       />
     </div>
   );

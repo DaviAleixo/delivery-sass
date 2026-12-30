@@ -583,3 +583,32 @@ export async function deleteIngredientProduct(tenantId, productId) {
   }
   invalidateCache("products");
 }
+
+/**
+ * Converte/produz um insumo bruto em outro insumo pronto (ex.: KG -> ml ou KG -> UN) com rateio de custo.
+ */
+export async function convertStockIngredient({
+  tenantId,
+  sourceProductId,
+  sourceQty,
+  targetProductId,
+  targetQty,
+  notes = "",
+}) {
+  if (!tenantId) throw new Error("tenantId obrigatorio.");
+  const { data, error } = await supabase.rpc("convert_stock_ingredient", {
+    p_tenant_id: tenantId,
+    p_source_product_id: String(sourceProductId),
+    p_source_qty: toNumber(sourceQty, 0),
+    p_target_product_id: String(targetProductId),
+    p_target_qty: toNumber(targetQty, 0),
+    p_notes: notes ? String(notes).trim() : null,
+  });
+
+  if (error) {
+    throw new Error(error.message || "Erro ao converter insumo.");
+  }
+
+  invalidateCache("products");
+  return data;
+}
