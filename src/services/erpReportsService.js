@@ -1,3 +1,4 @@
+import { format } from "date-fns";
 import { supabase, isSupabaseConfigured } from "@/lib/supabase";
 import { fetchAccountingCmvReport, fetchStockInventoryReport } from "@/services/stockService";
 import { fetchFinancialOverview } from "@/services/financialService";
@@ -89,8 +90,8 @@ export async function fetchStockMovementsForPeriod(tenantId, startDateIso, endDa
  * Monta os dados consolidados do DRE Gerencial Mensal (Faturamento - Descontos - CMV - Despesas = Lucro Real).
  */
 export async function fetchDreReportData({ tenantId, orders = [], startDate, endDate }) {
-  const startStr = formatInBrasilia(startDate, "yyyy-MM-dd");
-  const endStr = formatInBrasilia(endDate, "yyyy-MM-dd");
+  const startStr = format(startDate, "yyyy-MM-dd");
+  const endStr = format(endDate, "yyyy-MM-dd");
 
   const validOrders = (orders || []).filter(
     (o) => o.status !== "cancelado" && o.status !== "canceled"

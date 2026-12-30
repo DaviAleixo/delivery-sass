@@ -24,6 +24,7 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import {
+  format,
   subDays,
   startOfMonth,
   endOfMonth,
@@ -287,8 +288,8 @@ export default function ReportsCenterTab({
   const formatMoney = (val) => `R$ ${Number(val || 0).toFixed(2).replace(".", ",")}`;
 
   const prepareExtraData = async (reportId) => {
-    const startStr = formatInBrasilia(dateRange.start, "yyyy-MM-dd");
-    const endStr = formatInBrasilia(dateRange.end, "yyyy-MM-dd");
+    const startStr = format(dateRange.start, "yyyy-MM-dd");
+    const endStr = format(dateRange.end, "yyyy-MM-dd");
 
     if (["kardex", "ingredients_consumption", "losses", "purchases_nfe"].includes(reportId)) {
       const { movements, productsMap } = await fetchStockMovementsForPeriod(
@@ -328,8 +329,8 @@ export default function ReportsCenterTab({
       const extraData = await prepareExtraData(reportId);
 
       if (mode === "csv") {
-        const startStr = formatInBrasilia(dateRange.start, "yyyy-MM-dd");
-        const endStr = formatInBrasilia(dateRange.end, "yyyy-MM-dd");
+        const startStr = format(dateRange.start, "yyyy-MM-dd");
+        const endStr = format(dateRange.end, "yyyy-MM-dd");
         if (reportId === "accounting_cmv") {
           exportAccountingCmvToCSV(extraData.cmvRows || [], { storeName, startDate: startStr, endDate: endStr });
           toast.success(`Relatório Contábil & CMV exportado (${(extraData.cmvRows || []).length} itens).`);
