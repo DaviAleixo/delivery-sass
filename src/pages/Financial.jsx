@@ -57,8 +57,10 @@ import {
   fetchCustomCategories,
   assignEntryCostCenter,
   BANK_ACCOUNT_KINDS,
+  BRAZILIAN_BANKS,
   FINANCIAL_CATEGORIES,
   ACCOUNT_LABELS,
+  formatCnpj,
 } from "@/services/financialService";
 
 const brlFormatter = new Intl.NumberFormat("pt-BR", {
@@ -155,9 +157,15 @@ export default function Financial() {
   // Modal: Gerenciar Bancos / Contas Digitais
   const [banksModalOpen, setBanksModalOpen] = useState(false);
   const [editingBankId, setEditingBankId] = useState(null);
+  const [bankFormPreset, setBankFormPreset] = useState("");
   const [bankFormName, setBankFormName] = useState("");
   const [bankFormKind, setBankFormKind] = useState("checking");
+  const [bankFormCode, setBankFormCode] = useState("");
+  const [bankFormCnpj, setBankFormCnpj] = useState("");
+  const [bankFormAgency, setBankFormAgency] = useState("");
+  const [bankFormAccountNumber, setBankFormAccountNumber] = useState("");
   const [bankFormInitialStr, setBankFormInitialStr] = useState("R$ 0,00");
+  const [bankFormInitialDate, setBankFormInitialDate] = useState(() => getBrasiliaParts(new Date()).dateKey);
   const [bankFormDefault, setBankFormDefault] = useState(false);
   const [bankFormSaving, setBankFormSaving] = useState(false);
   const [entrySaving, setEntrySaving] = useState(false);
@@ -504,10 +512,31 @@ export default function Financial() {
 
   const resetBankForm = () => {
     setEditingBankId(null);
+    setBankFormPreset("");
     setBankFormName("");
     setBankFormKind("checking");
+    setBankFormCode("");
+    setBankFormCnpj("");
+    setBankFormAgency("");
+    setBankFormAccountNumber("");
     setBankFormInitialStr("R$ 0,00");
+    setBankFormInitialDate(getBrasiliaParts(new Date()).dateKey);
     setBankFormDefault(false);
+  };
+
+  const handleSelectBankPreset = (code) => {
+    setBankFormPreset(code);
+    if (!code || code === "other") return;
+    const found = BRAZILIAN_BANKS.find((b) => b.code === code);
+    if (!found) return;
+    setBankFormCode(found.code);
+    setBankFormCnpj(formatCnpj(found.cnpj));
+    setBankFormKind(found.kind || "checking");
+    const isPreviousPresetName =
+      !bankFormName.trim() || BRAZILIAN_BANKS.some((b) => b.name === bankFormName.trim());
+    if (isPreviousPresetName) {
+      setBankFormName(found.name);
+    }
   };
 
   const handleOpenBanksModal = () => {
@@ -517,8 +546,14 @@ export default function Financial() {
 
   const handleStartEditBank = (bank) => {
     setEditingBankId(bank.id);
+    const matchingPreset = BRAZILIAN_BANKS.find((b) => b.code === bank.bank_code);
+    setBankFormPreset(matchingPreset ? matchingPreset.code : "");
     setBankFormName(bank.name || "");
     setBankFormKind(bank.account_kind || "checking");
+    setBankFormCode(bank.bank_code || "");
+    setBankFormCnpj(bank.institution_cnpj ? formatCnpj(bank.institution_cnpj) : "");
+    setBankFormAgency(bank.agency || "");
+    setBankFormAccountNumber(bank.account_number || "");
     setBankFormDefault(Boolean(bank.is_default));
   };
 
@@ -527,6 +562,11 @@ export default function Financial() {
     const trimmed = bankFormName.trim();
     if (!trimmed) {
       toast.error("Informe o nome do banco ou conta.");
+      return;
+    }
+    const cleanCnpj = bankFormCnpj.replace(/\D/g, "");
+    if (cleanCnpj && cleanCnpj.length !== 14) {
+      toast.error("O CNPJ da instituição deve ter 14 dígitos (ou deixe em branco).");
       return;
     }
     setBankFormSaving(true);
@@ -538,6 +578,10 @@ export default function Financial() {
           name: trimmed,
           accountKind: bankFormKind,
           isDefault: bankFormDefault,
+          bankCode: bankFormCode.trim(),
+          institutionCnpj: cleanCnpj,
+          agency: bankFormAgency.trim(),
+          accountNumber: bankFormAccountNumber.trim(),
         });
         toast.success("Banco atualizado!");
       } else {
@@ -547,6 +591,11 @@ export default function Financial() {
           accountKind: bankFormKind,
           initialBalance: parseBRLToNumber(bankFormInitialStr),
           isDefault: bankFormDefault,
+          bankCode: bankFormCode.trim() || null,
+          institutionCnpj: cleanCnpj || null,
+          agency: bankFormAgency.trim() || null,
+          accountNumber: bankFormAccountNumber.trim() || null,
+          initialBalanceDate: bankFormInitialDate || null,
         });
         toast.success("Novo banco cadastrado!");
       }
@@ -1584,13 +1633,34 @@ export default function Financial() {
                           </Badge>
                         )}
                       </div>
-                      <div className="flex items-center gap-2 text-[11px] text-stone-500 mt-0.5">
+                      <div className="flex items-center gap-2 text-[11px] text-stone-500 mt-0.5 flex-wrap">
                         <span>{kindLabel}</span>
+                        {b.bank_code && (
+                          <>
+                            <span>•</span>
+                            <span className="font-mono">Cód. {b.bank_code}</span>
+                          </>
+                        )}
+                        {(b.agency || b.account_number) && (
+                          <>
+                            <span>•</span>
+                            <span className="font-mono">
+                              {b.agency ? `Ag ${b.agency}` : ""}
+                              {b.agency && b.account_number ? " / " : ""}
+                              {b.account_number ? `Cc ${b.account_number}` : ""}
+                            </span>
+                          </>
+                        )}
                         <span>•</span>
                         <span className="font-mono font-semibold text-stone-800">
                           {formatMoney(b.balance)}
                         </span>
                       </div>
+                      {b.institution_cnpj && (
+                        <span className="text-[10px] font-mono text-stone-400 block mt-0.5">
+                          CNPJ Instituição (SEFAZ): {formatCnpj(b.institution_cnpj)}
+                        </span>
+                      )}
                     </div>
 
                     {b.id && (
@@ -1656,19 +1726,38 @@ export default function Financial() {
                 )}
               </div>
 
+              <div className="space-y-1">
+                <Label className="text-[11px] font-semibold text-stone-700">
+                  Instituição Financeira (preenche Código &amp; CNPJ SEFAZ)
+                </Label>
+                <select
+                  value={bankFormPreset}
+                  onChange={(e) => handleSelectBankPreset(e.target.value)}
+                  className="w-full h-9 rounded-md border border-stone-200 bg-white px-2.5 text-xs text-stone-800"
+                >
+                  <option value="">Selecione um banco ou digite manualmente...</option>
+                  {BRAZILIAN_BANKS.map((b) => (
+                    <option key={b.code} value={b.code}>
+                      {b.code} — {b.name}
+                    </option>
+                  ))}
+                  <option value="other">Outra Instituição / Maquininha</option>
+                </select>
+              </div>
+
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <div className="space-y-1">
-                  <Label className="text-[11px] font-semibold text-stone-700">Nome do Banco</Label>
+                  <Label className="text-[11px] font-semibold text-stone-700">Nome da Conta</Label>
                   <Input
                     value={bankFormName}
                     onChange={(e) => setBankFormName(e.target.value)}
                     maxLength={60}
-                    placeholder="Ex: Nubank PJ, Itaú, Stone..."
+                    placeholder="Ex: PicPay Loja, Itaú PJ..."
                     className="h-9 text-xs"
                   />
                 </div>
                 <div className="space-y-1">
-                  <Label className="text-[11px] font-semibold text-stone-700">Tipo</Label>
+                  <Label className="text-[11px] font-semibold text-stone-700">Modalidade</Label>
                   <select
                     value={bankFormKind}
                     onChange={(e) => setBankFormKind(e.target.value)}
@@ -1683,17 +1772,75 @@ export default function Financial() {
                 </div>
               </div>
 
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                <div className="space-y-1">
+                  <Label className="text-[11px] font-semibold text-stone-700">Cód. Banco</Label>
+                  <Input
+                    value={bankFormCode}
+                    onChange={(e) => setBankFormCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                    placeholder="Ex: 380"
+                    className="h-9 text-xs font-mono"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-[11px] font-semibold text-stone-700">Agência</Label>
+                  <Input
+                    value={bankFormAgency}
+                    onChange={(e) => setBankFormAgency(e.target.value)}
+                    maxLength={20}
+                    placeholder="0001"
+                    className="h-9 text-xs font-mono"
+                  />
+                </div>
+                <div className="space-y-1 col-span-2">
+                  <Label className="text-[11px] font-semibold text-stone-700">Conta c/ Dígito</Label>
+                  <Input
+                    value={bankFormAccountNumber}
+                    onChange={(e) => setBankFormAccountNumber(e.target.value)}
+                    maxLength={30}
+                    placeholder="123456-7"
+                    className="h-9 text-xs font-mono"
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <Label className="text-[11px] font-semibold text-stone-700">
+                  CNPJ da Instituição / Credenciadora (padrão SEFAZ NFC-e)
+                </Label>
+                <Input
+                  value={bankFormCnpj}
+                  onChange={(e) => setBankFormCnpj(formatCnpj(e.target.value))}
+                  maxLength={18}
+                  placeholder="00.000.000/0001-00 (opcional)"
+                  className="h-9 text-xs font-mono"
+                />
+              </div>
+
               <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
                 {!editingBankId ? (
-                  <div className="space-y-1 sm:w-44">
-                    <Label className="text-[11px] font-semibold text-stone-700">
-                      Saldo Inicial (opcional)
-                    </Label>
-                    <CurrencyInput
-                      value={bankFormInitialStr}
-                      onChange={(e) => setBankFormInitialStr(e.target.value)}
-                      className="h-9 text-xs font-mono font-bold"
-                    />
+                  <div className="flex items-end gap-2">
+                    <div className="space-y-1 w-36">
+                      <Label className="text-[11px] font-semibold text-stone-700">
+                        Saldo Inicial
+                      </Label>
+                      <CurrencyInput
+                        value={bankFormInitialStr}
+                        onChange={(e) => setBankFormInitialStr(e.target.value)}
+                        className="h-9 text-xs font-mono font-bold"
+                      />
+                    </div>
+                    <div className="space-y-1 w-36">
+                      <Label className="text-[11px] font-semibold text-stone-700">
+                        Data do Saldo
+                      </Label>
+                      <Input
+                        type="date"
+                        value={bankFormInitialDate}
+                        onChange={(e) => setBankFormInitialDate(e.target.value)}
+                        className="h-9 text-xs font-mono"
+                      />
+                    </div>
                   </div>
                 ) : (
                   <div />

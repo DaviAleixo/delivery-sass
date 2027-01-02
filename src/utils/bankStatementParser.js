@@ -26,6 +26,16 @@ function extractTag(block, tag) {
 }
 
 /**
+ * Extrai metadados da conta (<BANKID>, <ACCTID>) de um arquivo .OFX para auto-identificação do banco.
+ */
+export function extractOfxBankMetadata(text) {
+  const raw = String(text || "");
+  const bankId = extractTag(raw, "BANKID").replace(/^0+/, "");
+  const accountId = extractTag(raw, "ACCTID");
+  return { bankId, accountId };
+}
+
+/**
  * Faz o parse de um arquivo .OFX (padrão Itaú, Nubank, Inter, Bradesco, BB, Santander).
  */
 export function parseOfxStatement(text) {

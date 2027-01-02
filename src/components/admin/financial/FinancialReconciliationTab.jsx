@@ -28,7 +28,7 @@ import {
 import { toast } from "sonner";
 import { startOfMonth, endOfMonth } from "date-fns";
 import { supabase, isSupabaseConfigured } from "@/lib/supabase";
-import { parseBankStatementFile } from "@/utils/bankStatementParser";
+import { extractOfxBankMetadata, parseBankStatementFile } from "@/utils/bankStatementParser";
 import {
   DEFAULT_CARD_RULES,
   createFinancialEntry,
@@ -180,7 +180,22 @@ export default function FinancialReconciliationTab({ tenantId, banksList = [] })
         return;
       }
 
-      const activeBankScope = importTargetBankId || "banks";
+      let activeBankScope = importTargetBankId || "banks";
+      let detectedBankName = "";
+      if (file.name.toLowerCase().endsWith(".ofx")) {
+        const meta = extractOfxBankMetadata(content);
+        if (meta.bankId || meta.accountId) {
+          const matchedBank = banksList.find((b) => {
+            const bCode = String(b.bank_code || "").replace(/^0+/, "");
+            const bAcct = String(b.account_number || "").trim();
+            return (meta.bankId && bCode === meta.bankId) || (meta.accountId && bAcct && bAcct === meta.accountId);
+          });
+          if (matchedBank?.id) {
+            activeBankScope = matchedBank.id;
+            detectedBankName = matchedBank.name;
+          }
+        }
+      }
 
       const usedEntryIds = new Set();
       let matchedCount = 0;
@@ -214,15 +229,16 @@ export default function FinancialReconciliationTab({ tenantId, banksList = [] })
       });
 
       const unmatchedCount = rows.length - matchedCount;
+      const bankNote = detectedBankName ? ` (Banco detectado: ${detectedBankName})` : "";
       if (matchedCount > 0 && unmatchedCount > 0) {
         toast.success(
-          `${matchedCount} correspondência(s) encontrada(s) e ${unmatchedCount} item(ns) do banco para revisar.`
+          `${matchedCount} correspondência(s) encontrada(s) e ${unmatchedCount} item(ns) do banco para revisar${bankNote}.`
         );
       } else if (matchedCount > 0) {
-        toast.success(`${matchedCount} correspondência(s) encontrada(s) no extrato!`);
+        toast.success(`${matchedCount} correspondência(s) encontrada(s) no extrato${bankNote}!`);
       } else {
         toast.info(
-          `Extrato lido (${rows.length} linhas): revise lado a lado e lance ou vincule os itens.`
+          `Extrato lido (${rows.length} linhas)${bankNote}: revise lado a lado e lance ou vincule os itens.`
         );
       }
     } catch (err) {

@@ -227,10 +227,37 @@ export async function fetchLastClosedFloatSuggestion(tenantId) {
 }
 
 export const BANK_ACCOUNT_KINDS = [
-  { id: "checking", label: "Conta Bancária (Banco / Digital)" },
+  { id: "checking", label: "Conta Corrente (Banco)" },
+  { id: "digital", label: "Conta Pagamento / Digital" },
   { id: "acquirer", label: "Maquininha / App (Repasse)" },
   { id: "savings", label: "Reserva / Poupança" },
 ];
+
+export const BRAZILIAN_BANKS = [
+  { code: "380", name: "PicPay", cnpj: "22896431000110", kind: "digital" },
+  { code: "260", name: "Nubank", cnpj: "18236120000158", kind: "digital" },
+  { code: "341", name: "Itaú Unibanco", cnpj: "60701190000104", kind: "checking" },
+  { code: "001", name: "Banco do Brasil", cnpj: "00000000000191", kind: "checking" },
+  { code: "237", name: "Bradesco", cnpj: "60746948000112", kind: "checking" },
+  { code: "104", name: "Caixa Econômica Federal", cnpj: "00360305000104", kind: "checking" },
+  { code: "033", name: "Santander", cnpj: "90400888000142", kind: "checking" },
+  { code: "077", name: "Banco Inter", cnpj: "00416968000101", kind: "digital" },
+  { code: "323", name: "Mercado Pago", cnpj: "10573521000191", kind: "digital" },
+  { code: "290", name: "PagBank / PagSeguro", cnpj: "08561701000101", kind: "acquirer" },
+  { code: "197", name: "Stone Pagamentos", cnpj: "16501555000157", kind: "acquirer" },
+  { code: "403", name: "Cora", cnpj: "34052649000178", kind: "digital" },
+  { code: "756", name: "Sicoob", cnpj: "02038232000164", kind: "checking" },
+  { code: "748", name: "Sicredi", cnpj: "01181521000155", kind: "checking" },
+];
+
+export function formatCnpj(raw) {
+  const d = String(raw || "").replace(/\D/g, "").slice(0, 14);
+  if (d.length <= 2) return d;
+  if (d.length <= 5) return `${d.slice(0, 2)}.${d.slice(2)}`;
+  if (d.length <= 8) return `${d.slice(0, 2)}.${d.slice(2, 5)}.${d.slice(5)}`;
+  if (d.length <= 12) return `${d.slice(0, 2)}.${d.slice(2, 5)}.${d.slice(5, 8)}/${d.slice(8)}`;
+  return `${d.slice(0, 2)}.${d.slice(2, 5)}.${d.slice(5, 8)}/${d.slice(8, 12)}-${d.slice(12)}`;
+}
 
 export async function createBankAccount({
   tenantId,
@@ -238,6 +265,11 @@ export async function createBankAccount({
   accountKind = "checking",
   initialBalance = 0,
   isDefault = false,
+  bankCode = null,
+  institutionCnpj = null,
+  agency = null,
+  accountNumber = null,
+  initialBalanceDate = null,
 }) {
   assertSupabaseTenant(tenantId);
   const { data, error } = await supabase.rpc("create_financial_bank_account", {
@@ -246,6 +278,11 @@ export async function createBankAccount({
     p_account_kind: accountKind,
     p_initial_balance: Number(initialBalance || 0),
     p_is_default: Boolean(isDefault),
+    p_bank_code: bankCode || null,
+    p_institution_cnpj: institutionCnpj || null,
+    p_agency: agency || null,
+    p_account_number: accountNumber || null,
+    p_initial_balance_date: initialBalanceDate || null,
   });
   if (error) throw error;
   return data;
@@ -257,6 +294,10 @@ export async function updateBankAccount({
   name,
   accountKind = null,
   isDefault = null,
+  bankCode = null,
+  institutionCnpj = null,
+  agency = null,
+  accountNumber = null,
 }) {
   assertSupabaseTenant(tenantId);
   const { data, error } = await supabase.rpc("update_financial_bank_account", {
@@ -265,6 +306,10 @@ export async function updateBankAccount({
     p_name: name,
     p_account_kind: accountKind,
     p_is_default: isDefault,
+    p_bank_code: bankCode,
+    p_institution_cnpj: institutionCnpj,
+    p_agency: agency,
+    p_account_number: accountNumber,
   });
   if (error) throw error;
   return data;
