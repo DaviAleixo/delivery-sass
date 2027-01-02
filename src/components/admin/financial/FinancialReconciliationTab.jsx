@@ -46,6 +46,7 @@ export default function FinancialReconciliationTab({ tenantId, banksList = [] })
 
   // Conciliação Bancária
   const [entries, setEntries] = useState([]);
+  const [accountFilter, setAccountFilter] = useState("all"); // "all" | "banks" | "cash" | <bankId>
   const [statusFilter, setStatusFilter] = useState("all"); // "all" | "pending" | "reconciled"
   const [searchTerm, setSearchTerm] = useState("");
   const [togglingId, setTogglingId] = useState(null);
@@ -139,6 +140,15 @@ export default function FinancialReconciliationTab({ tenantId, banksList = [] })
     }
   };
 
+  const matchesAccountFilter = useCallback((entry, filter) => {
+    if (!filter || filter === "all") return true;
+    if (filter === "banks") return entry.account_code === "bank" || Boolean(entry.account_id);
+    if (filter === "cash") {
+      return (entry.account_code === "drawer" || entry.account_code === "safe") && !entry.account_id;
+    }
+    return entry.account_id === filter;
+  }, []);
+
   const handleStatementFile = async (e) => {
     const file = e.target.files?.[0];
     e.target.value = "";
@@ -151,11 +161,15 @@ export default function FinancialReconciliationTab({ tenantId, banksList = [] })
         return;
       }
 
+      const activeBankScope =
+        accountFilter !== "all" && accountFilter !== "cash" ? accountFilter : "banks";
+
       const usedEntryIds = new Set();
       let matchedCount = 0;
       const rows = txs.map((tx) => {
         const txMs = new Date(`${tx.date}T12:00:00`).getTime();
         const match = entries.find((entry) => {
+          if (!matchesAccountFilter(entry, activeBankScope)) return false;
           if (entry.is_reconciled || usedEntryIds.has(entry.id)) return false;
           if (entry.entry_type !== tx.type) return false;
           if (Math.abs(Number(entry.amount || 0) - tx.amount) >= 0.02) return false;
@@ -173,6 +187,7 @@ export default function FinancialReconciliationTab({ tenantId, banksList = [] })
         return { tx, matchedEntryId: null, status: "unmatched" };
       });
 
+      setAccountFilter(activeBankScope);
       setLinkingTxId(null);
       setStatementResult({
         fileName: file.name,
@@ -377,13 +392,18 @@ export default function FinancialReconciliationTab({ tenantId, banksList = [] })
     }
   };
 
+  const accountScopedEntries = useMemo(
+    () => entries.filter((e) => matchesAccountFilter(e, accountFilter)),
+    [entries, accountFilter, matchesAccountFilter]
+  );
+
   const bankMetrics = useMemo(() => {
     let reconciledCount = 0;
     let pendingCount = 0;
     let reconciledNet = 0;
     let pendingNet = 0;
 
-    for (const e of entries) {
+    for (const e of accountScopedEntries) {
       const amt = Number(e.amount || 0);
       const signed = e.entry_type === "expense" ? -amt : e.entry_type === "income" ? amt : 0;
       if (e.is_reconciled) {
@@ -397,11 +417,11 @@ export default function FinancialReconciliationTab({ tenantId, banksList = [] })
     const total = reconciledCount + pendingCount;
     const pct = total > 0 ? Math.round((reconciledCount / total) * 100) : 0;
     return { reconciledCount, pendingCount, reconciledNet, pendingNet, pct };
-  }, [entries]);
+  }, [accountScopedEntries]);
 
   const filteredEntries = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
-    return entries.filter((e) => {
+    return accountScopedEntries.filter((e) => {
       if (statusFilter === "reconciled" && !e.is_reconciled) return false;
       if (statusFilter === "pending" && e.is_reconciled) return false;
       if (!q) return true;
@@ -410,7 +430,7 @@ export default function FinancialReconciliationTab({ tenantId, banksList = [] })
         String(e.category || "").toLowerCase().includes(q)
       );
     });
-  }, [entries, statusFilter, searchTerm]);
+  }, [accountScopedEntries, statusFilter, searchTerm]);
 
   // Previsão de Cartões no mês atual
   const cardSettlementSummary = useMemo(() => {
@@ -474,9 +494,24 @@ export default function FinancialReconciliationTab({ tenantId, banksList = [] })
           </button>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {subMode === "bank" && (
             <>
+              <select
+                value={accountFilter}
+                onChange={(e) => setAccountFilter(e.target.value)}
+                aria-label="Filtrar por conta financeira"
+                className="h-8 rounded-md border border-stone-200 bg-white px-2.5 text-xs font-medium text-stone-700 cursor-pointer focus:outline-none focus:ring-1 focus:ring-stone-400"
+              >
+                <option value="all">Todas as contas</option>
+                <option value="banks">Somente Bancos</option>
+                {banksList.map((b) => (
+                  <option key={b.id} value={b.id}>
+                    Banco: {b.name}
+                  </option>
+                ))}
+                <option value="cash">Gaveta PDV &amp; Cofre</option>
+              </select>
               <input
                 ref={fileInputRef}
                 type="file"
