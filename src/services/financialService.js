@@ -623,6 +623,183 @@ export async function deleteCustomCategory({ tenantId, id }) {
   if (error) throw error;
 }
 
+// --- EQUIPE & FOLHA DE PAGAMENTO ---
+
+export const PAYROLL_FREQUENCIES = [
+  { id: "monthly", label: "Mensal" },
+  { id: "biweekly", label: "Quinzenal" },
+  { id: "weekly", label: "Semanal" },
+  { id: "daily", label: "Diária / Freelancer" },
+];
+
+export async function fetchEmployeesPayroll(tenantId, monthKey) {
+  assertSupabaseTenant(tenantId);
+  const [y, m] = String(monthKey || "").split("-").map(Number);
+  const startStr = `${y}-${String(m).padStart(2, "0")}-01`;
+  const lastDay = new Date(y, m, 0).getDate();
+  const endStr = `${y}-${String(m).padStart(2, "0")}-${String(lastDay).padStart(2, "0")}`;
+
+  const [empRes, advRes, entriesRes, usersRes] = await Promise.all([
+    supabase
+      .from("financial_employees")
+      .select("*")
+      .eq("tenant_id", tenantId)
+      .eq("is_active", true)
+      .order("name", { ascending: true }),
+    supabase
+      .from("financial_employee_advances")
+      .select("*")
+      .eq("tenant_id", tenantId)
+      .eq("competence_month", monthKey)
+      .order("paid_at", { ascending: false }),
+    supabase
+      .from("financial_entries")
+      .select("id, source_id, status, amount, due_date, paid_at, account_id, account_code")
+      .eq("tenant_id", tenantId)
+      .eq("source_type", "payroll")
+      .gte("due_date", startStr)
+      .lte("due_date", endStr),
+    supabase
+      .from("admin_users")
+      .select("id, username, role, active")
+      .eq("tenant_id", tenantId)
+      .eq("active", true)
+      .order("username", { ascending: true }),
+  ]);
+
+  if (empRes.error) throw empRes.error;
+  if (advRes.error) throw advRes.error;
+  if (entriesRes.error) throw entriesRes.error;
+
+  return {
+    employees: empRes.data || [],
+    advances: advRes.data || [],
+    payrollEntries: entriesRes.data || [],
+    adminUsers: usersRes.data || [],
+  };
+}
+
+export async function upsertEmployee({
+  tenantId,
+  id = null,
+  adminUserId = null,
+  name,
+  roleTitle = "Colaborador",
+  pixKey = null,
+  paymentFrequency = "monthly",
+  baseSalary = 0,
+  payDay = 5,
+  costCenterId = null,
+  defaultAccountId = null,
+}) {
+  assertSupabaseTenant(tenantId);
+  const payload = {
+    tenant_id: tenantId,
+    admin_user_id: adminUserId || null,
+    name: String(name || "").trim(),
+    role_title: String(roleTitle || "Colaborador").trim(),
+    pix_key: pixKey ? String(pixKey).trim() : null,
+    payment_frequency: paymentFrequency || "monthly",
+    base_salary: Number(baseSalary || 0),
+    pay_day: Math.min(28, Math.max(1, Number(payDay || 5))),
+    cost_center_id: costCenterId || null,
+    default_account_id: defaultAccountId || null,
+    updated_at: new Date().toISOString(),
+  };
+
+  if (id) {
+    const { data, error } = await supabase
+      .from("financial_employees")
+      .update(payload)
+      .eq("id", id)
+      .eq("tenant_id", tenantId)
+      .select("*")
+      .single();
+    if (error) throw error;
+    return data;
+  }
+
+  const { data, error } = await supabase
+    .from("financial_employees")
+    .insert(payload)
+    .select("*")
+    .single();
+  if (error) throw error;
+  return data;
+}
+
+export async function archiveEmployee({ tenantId, employeeId }) {
+  assertSupabaseTenant(tenantId);
+  const { error } = await supabase
+    .from("financial_employees")
+    .update({ is_active: false, updated_at: new Date().toISOString() })
+    .eq("id", employeeId)
+    .eq("tenant_id", tenantId);
+  if (error) throw error;
+}
+
+export async function issueEmployeeAdvance({
+  tenantId,
+  employee,
+  competenceMonth,
+  amount,
+  accountCode = "drawer",
+  accountId = null,
+  paidAt,
+  notes = "",
+}) {
+  assertSupabaseTenant(tenantId);
+  const cleanAmount = Number(amount || 0);
+  if (cleanAmount <= 0) throw new Error("Informe um valor maior que zero para o vale.");
+
+  const createdEntry = await createFinancialEntry({
+    tenantId,
+    entryType: "expense",
+    description: notes.trim()
+      ? `Vale (${notes.trim()}) - ${employee.name}`
+      : `Vale / Adiantamento - ${employee.name}`,
+    category: "Salários / Equipe",
+    amount: cleanAmount,
+    accountCode,
+    accountId: accountId || null,
+    status: "paid",
+    dueDate: paidAt,
+    counterparty: employee.name,
+    costCenterId: employee.cost_center_id || null,
+    sourceType: "payroll_advance",
+    sourceId: employee.id,
+  });
+
+  const entryId = createdEntry?.entry?.id || createdEntry?.id || null;
+  const { data, error } = await supabase
+    .from("financial_employee_advances")
+    .insert({
+      tenant_id: tenantId,
+      employee_id: employee.id,
+      competence_month: competenceMonth,
+      amount: cleanAmount,
+      notes: notes.trim() || null,
+      financial_entry_id: entryId,
+      paid_at: paidAt,
+    })
+    .select("*")
+    .single();
+
+  if (error) throw error;
+  return data;
+}
+
+export async function generateMonthlyPayroll({ tenantId, monthKey }) {
+  assertSupabaseTenant(tenantId);
+  const { data, error } = await supabase.rpc("generate_monthly_payroll", {
+    p_tenant_id: tenantId,
+    p_month_key: monthKey,
+  });
+  if (error) throw error;
+  return data;
+}
+
+
 export async function fetchBudgets(tenantId) {
   assertSupabaseTenant(tenantId);
   const { data, error } = await supabase

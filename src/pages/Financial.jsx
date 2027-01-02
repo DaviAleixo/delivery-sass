@@ -34,12 +34,14 @@ import {
   BarChart3,
   LayoutDashboard,
   ShieldCheck,
+  Users,
 } from "lucide-react";
 import FinancialOverviewTab from "@/components/admin/financial/FinancialOverviewTab";
 import FinancialDreTab from "@/components/admin/financial/FinancialDreTab";
 import FinancialReconciliationTab from "@/components/admin/financial/FinancialReconciliationTab";
 import FinancialRecurringModal from "@/components/admin/financial/FinancialRecurringModal";
 import FinancialGovernanceTab from "@/components/admin/financial/FinancialGovernanceTab";
+import FinancialPayrollTab from "@/components/admin/financial/FinancialPayrollTab";
 import { toast } from "sonner";
 import { parseBRLToNumber } from "@/utils/moneyMask";
 import { getBrasiliaParts } from "@/utils/dateTime";
@@ -732,6 +734,13 @@ export default function Financial() {
             <span>Conciliação &amp; Taxas</span>
           </TabsTrigger>
           <TabsTrigger
+            value="payroll"
+            className="flex-1 sm:flex-none h-9 rounded-lg text-xs font-semibold data-[state=active]:bg-white data-[state=active]:text-stone-900 data-[state=active]:shadow-xs px-3 sm:px-3.5 gap-1.5 cursor-pointer whitespace-nowrap"
+          >
+            <Users className="w-3.5 h-3.5 text-stone-600 shrink-0" />
+            <span>Equipe &amp; Folha</span>
+          </TabsTrigger>
+          <TabsTrigger
             value="governance"
             className="flex-1 sm:flex-none h-9 rounded-lg text-xs font-semibold data-[state=active]:bg-white data-[state=active]:text-stone-900 data-[state=active]:shadow-xs px-3 sm:px-3.5 gap-1.5 cursor-pointer whitespace-nowrap"
           >
@@ -1238,6 +1247,16 @@ export default function Financial() {
 
         <TabsContent value="reconciliation" className="space-y-5">
           <FinancialReconciliationTab tenantId={tenantId} banksList={banksList} />
+        </TabsContent>
+
+        <TabsContent value="payroll" className="space-y-5">
+          <FinancialPayrollTab
+            tenantId={tenantId}
+            banksList={banksList}
+            costCenters={costCenters}
+            todayKey={todayKey}
+            onPayrollChange={loadData}
+          />
         </TabsContent>
 
         <TabsContent value="governance" className="space-y-5">
