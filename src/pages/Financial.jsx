@@ -624,13 +624,17 @@ export default function Financial() {
   };
 
   const handleArchiveBank = async (bank) => {
+    const confirmed = window.confirm(
+      `Deseja excluir a conta "${bank.name}" da lista ativa?\n(Os lançamentos antigos no extrato continuam preservados no histórico.)`
+    );
+    if (!confirmed) return;
     try {
       await archiveBankAccount({ tenantId, accountId: bank.id });
-      toast.success(`${bank.name} arquivado.`);
+      toast.success(`${bank.name} excluído.`);
       if (editingBankId === bank.id) resetBankForm();
       await loadData();
     } catch (err) {
-      toast.error(err?.message || "Erro ao arquivar banco.");
+      toast.error(err?.message || "Erro ao excluir banco.");
     }
   };
 
@@ -1604,31 +1608,34 @@ export default function Financial() {
 
       {/* Modal: Gerenciar Bancos e Contas Digitais */}
       <Dialog open={banksModalOpen} onOpenChange={setBanksModalOpen}>
-        <DialogContent className="sm:max-w-lg p-5 rounded-xl bg-white border border-stone-200">
-          <DialogHeader className="pb-2 border-b border-stone-100">
+        <DialogContent className="w-[95vw] sm:max-w-2xl max-h-[90vh] overflow-y-auto p-4 sm:p-6 rounded-xl bg-white border border-stone-200">
+          <DialogHeader className="pb-3 border-b border-stone-100">
             <DialogTitle className="text-base font-bold text-stone-900 flex items-center gap-2">
-              <Landmark className="w-4 h-4 text-blue-700" />
+              <Landmark className="w-4 h-4 text-[#047857]" />
               Bancos e Contas Digitais da Loja
             </DialogTitle>
+            <p className="text-xs text-stone-500 mt-0.5">
+              Cadastre suas contas bancárias ou maquininhas para conciliação de extrato (.OFX) e padrão fiscal (SEFAZ).
+            </p>
           </DialogHeader>
 
           <div className="space-y-4 py-2">
             {/* Lista de bancos cadastrados */}
-            <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
+            <div className="space-y-2 max-h-52 overflow-y-auto pr-1">
               {banksList.map((b) => {
                 const kindLabel =
                   BANK_ACCOUNT_KINDS.find((k) => k.id === b.account_kind)?.label ||
-                  "Conta Bancária (Banco / Digital)";
+                  "Conta Corrente (Banco)";
                 return (
                   <div
                     key={b.id || b.name}
-                    className="flex items-center justify-between gap-2 p-2.5 rounded-lg border border-stone-200 bg-stone-50/70"
+                    className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3 rounded-lg border border-stone-200 bg-white hover:border-stone-300 transition-colors"
                   >
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5 flex-wrap">
                         <span className="text-xs font-bold text-stone-900 truncate">{b.name}</span>
                         {b.is_default && (
-                          <Badge className="bg-blue-100 text-blue-800 border-blue-200 text-[9px] px-1.5 py-0">
+                          <Badge className="bg-emerald-50 text-[#047857] border border-emerald-200 text-[10px] px-1.5 py-0">
                             Padrão
                           </Badge>
                         )}
@@ -1664,7 +1671,7 @@ export default function Financial() {
                     </div>
 
                     {b.id && (
-                      <div className="flex items-center gap-1 shrink-0">
+                      <div className="flex items-center justify-end gap-1 shrink-0">
                         {!b.is_default && (
                           <Button
                             type="button"
@@ -1672,7 +1679,7 @@ export default function Financial() {
                             variant="ghost"
                             onClick={() => handleSetDefaultBank(b)}
                             title="Definir como banco padrão"
-                            className="h-7 px-2 text-stone-500 hover:text-blue-700 hover:bg-blue-50 cursor-pointer"
+                            className="h-7 px-2 text-stone-500 hover:text-amber-600 hover:bg-amber-50 cursor-pointer"
                           >
                             <Star className="w-3.5 h-3.5" />
                           </Button>
@@ -1683,7 +1690,7 @@ export default function Financial() {
                           variant="ghost"
                           onClick={() => handleStartEditBank(b)}
                           title="Editar banco"
-                          className="h-7 px-2 text-stone-500 hover:text-stone-900 hover:bg-stone-200/70 cursor-pointer"
+                          className="h-7 px-2 text-stone-500 hover:text-stone-900 hover:bg-stone-100 cursor-pointer"
                         >
                           <Pencil className="w-3.5 h-3.5" />
                         </Button>
@@ -1693,10 +1700,10 @@ export default function Financial() {
                             size="sm"
                             variant="ghost"
                             onClick={() => handleArchiveBank(b)}
-                            title="Arquivar banco (mantém histórico)"
+                            title="Excluir banco"
                             className="h-7 px-2 text-stone-400 hover:text-rose-700 hover:bg-rose-50 cursor-pointer"
                           >
-                            <Archive className="w-3.5 h-3.5" />
+                            <Trash2 className="w-3.5 h-3.5" />
                           </Button>
                         )}
                       </div>
@@ -1709,11 +1716,11 @@ export default function Financial() {
             {/* Formulário: Adicionar ou Editar Banco */}
             <form
               onSubmit={handleSaveBankForm}
-              className="border-t border-stone-200 pt-3 space-y-3"
+              className="bg-stone-50/70 border border-stone-200 rounded-xl p-4 space-y-3.5"
             >
               <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-stone-800">
-                  {editingBankId ? "Editar Banco Selecionado" : "+ Adicionar Novo Banco"}
+                <span className="text-xs font-bold uppercase tracking-wide text-stone-700">
+                  {editingBankId ? "Editar Conta Bancária" : "+ Adicionar Nova Conta"}
                 </span>
                 {editingBankId && (
                   <button
@@ -1733,7 +1740,7 @@ export default function Financial() {
                 <select
                   value={bankFormPreset}
                   onChange={(e) => handleSelectBankPreset(e.target.value)}
-                  className="w-full h-9 rounded-md border border-stone-200 bg-white px-2.5 text-xs text-stone-800"
+                  className="w-full h-9 rounded-lg border border-stone-200 bg-white px-2.5 text-xs text-stone-800 focus:outline-none focus:ring-1 focus:ring-stone-400"
                 >
                   <option value="">Selecione um banco ou digite manualmente...</option>
                   {BRAZILIAN_BANKS.map((b) => (
@@ -1745,7 +1752,7 @@ export default function Financial() {
                 </select>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="space-y-1">
                   <Label className="text-[11px] font-semibold text-stone-700">Nome da Conta</Label>
                   <Input
@@ -1753,7 +1760,7 @@ export default function Financial() {
                     onChange={(e) => setBankFormName(e.target.value)}
                     maxLength={60}
                     placeholder="Ex: PicPay Loja, Itaú PJ..."
-                    className="h-9 text-xs"
+                    className="h-9 text-xs bg-white"
                   />
                 </div>
                 <div className="space-y-1">
@@ -1761,7 +1768,7 @@ export default function Financial() {
                   <select
                     value={bankFormKind}
                     onChange={(e) => setBankFormKind(e.target.value)}
-                    className="w-full h-9 rounded-md border border-stone-200 bg-white px-2.5 text-xs text-stone-800"
+                    className="w-full h-9 rounded-lg border border-stone-200 bg-white px-2.5 text-xs text-stone-800 focus:outline-none focus:ring-1 focus:ring-stone-400"
                   >
                     {BANK_ACCOUNT_KINDS.map((k) => (
                       <option key={k.id} value={k.id}>
@@ -1772,14 +1779,14 @@ export default function Financial() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div className="space-y-1">
                   <Label className="text-[11px] font-semibold text-stone-700">Cód. Banco</Label>
                   <Input
                     value={bankFormCode}
                     onChange={(e) => setBankFormCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
                     placeholder="Ex: 380"
-                    className="h-9 text-xs font-mono"
+                    className="h-9 text-xs font-mono bg-white"
                   />
                 </div>
                 <div className="space-y-1">
@@ -1789,48 +1796,48 @@ export default function Financial() {
                     onChange={(e) => setBankFormAgency(e.target.value)}
                     maxLength={20}
                     placeholder="0001"
-                    className="h-9 text-xs font-mono"
+                    className="h-9 text-xs font-mono bg-white"
                   />
                 </div>
-                <div className="space-y-1 col-span-2">
+                <div className="space-y-1">
                   <Label className="text-[11px] font-semibold text-stone-700">Conta c/ Dígito</Label>
                   <Input
                     value={bankFormAccountNumber}
                     onChange={(e) => setBankFormAccountNumber(e.target.value)}
                     maxLength={30}
                     placeholder="123456-7"
-                    className="h-9 text-xs font-mono"
+                    className="h-9 text-xs font-mono bg-white"
                   />
                 </div>
               </div>
 
-              <div className="space-y-1">
-                <Label className="text-[11px] font-semibold text-stone-700">
-                  CNPJ da Instituição / Credenciadora (padrão SEFAZ NFC-e)
-                </Label>
-                <Input
-                  value={bankFormCnpj}
-                  onChange={(e) => setBankFormCnpj(formatCnpj(e.target.value))}
-                  maxLength={18}
-                  placeholder="00.000.000/0001-00 (opcional)"
-                  className="h-9 text-xs font-mono"
-                />
-              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <Label className="text-[11px] font-semibold text-stone-700">
+                    CNPJ da Instituição (padrão SEFAZ NFC-e)
+                  </Label>
+                  <Input
+                    value={bankFormCnpj}
+                    onChange={(e) => setBankFormCnpj(formatCnpj(e.target.value))}
+                    maxLength={18}
+                    placeholder="00.000.000/0001-00 (opcional)"
+                    className="h-9 text-xs font-mono bg-white"
+                  />
+                </div>
 
-              <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
-                {!editingBankId ? (
-                  <div className="flex items-end gap-2">
-                    <div className="space-y-1 w-36">
+                {!editingBankId && (
+                  <div className="grid grid-cols-2 gap-2">
+                    <div className="space-y-1">
                       <Label className="text-[11px] font-semibold text-stone-700">
                         Saldo Inicial
                       </Label>
                       <CurrencyInput
                         value={bankFormInitialStr}
                         onChange={(e) => setBankFormInitialStr(e.target.value)}
-                        className="h-9 text-xs font-mono font-bold"
+                        className="h-9 text-xs font-mono font-bold bg-white"
                       />
                     </div>
-                    <div className="space-y-1 w-36">
+                    <div className="space-y-1">
                       <Label className="text-[11px] font-semibold text-stone-700">
                         Data do Saldo
                       </Label>
@@ -1838,28 +1845,28 @@ export default function Financial() {
                         type="date"
                         value={bankFormInitialDate}
                         onChange={(e) => setBankFormInitialDate(e.target.value)}
-                        className="h-9 text-xs font-mono"
+                        className="h-9 text-xs font-mono bg-white"
                       />
                     </div>
                   </div>
-                ) : (
-                  <div />
                 )}
+              </div>
 
-                <label className="inline-flex items-center gap-2 text-xs text-stone-700 cursor-pointer select-none pb-1.5">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2 border-t border-stone-200/80">
+                <label className="inline-flex items-center gap-2 text-xs text-stone-700 cursor-pointer select-none">
                   <input
                     type="checkbox"
                     checked={bankFormDefault}
                     onChange={(e) => setBankFormDefault(e.target.checked)}
                     className="rounded border-stone-300"
                   />
-                  <span>Definir como banco padrão</span>
+                  <span>Definir como conta padrão</span>
                 </label>
 
                 <Button
                   type="submit"
                   disabled={bankFormSaving}
-                  className="bg-stone-900 hover:bg-black text-white text-xs font-semibold h-9 px-4 cursor-pointer"
+                  className="w-full sm:w-auto bg-[#047857] hover:bg-[#036348] text-white text-xs font-semibold h-9 px-5 cursor-pointer"
                 >
                   {bankFormSaving
                     ? "Salvando..."
