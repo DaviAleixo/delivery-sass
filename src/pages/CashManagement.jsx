@@ -884,6 +884,7 @@ export default function CashManagement() {
       notifyCashSessionChanged({ type: "close" });
       setPastClosings((prev) => [saved, ...prev]);
       setClosingSaved(true);
+      setCountedCashStr("");
       setCashDifferenceJustification(justification || "");
       toast.success("Fechamento de Caixa gravado no histórico!", {
         description: `Caixa fechado com sucesso por ${cashDrawerInfo.operator}.`,
@@ -1664,7 +1665,87 @@ export default function CashManagement() {
             </Card>
           </div>
 
-          {/* Seção Principal: Conferência Física da Gaveta */}
+          {/* Seção Principal: Conferência Física da Gaveta (ou Resumo de Turno Fechado) */}
+          {closingSaved && !isCashDrawerOpen ? (
+            <Card className="rounded-xl bg-emerald-50/70 border border-emerald-200 shadow-xs p-5 sm:p-6 space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="flex items-start gap-3">
+                  <div className="w-10 h-10 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0">
+                    <CheckCircle2 className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <h2 className="text-base font-bold text-emerald-950">
+                        Expediente Encerrado &amp; Caixa Fechado
+                      </h2>
+                      <Badge className="bg-emerald-700 text-white border-0 text-[10px]">
+                        Fechado
+                      </Badge>
+                    </div>
+                    <p className="text-xs text-emerald-800 mt-0.5">
+                      O fechamento foi gravado no Histórico, os saldos foram enviados para o Financeiro e a gaveta foi encerrada.
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              {pastClosings[0] && (
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
+                  <div className="bg-white rounded-lg border border-emerald-200/80 p-3">
+                    <span className="text-[10px] font-semibold uppercase text-stone-500 block">
+                      Faturamento do Turno
+                    </span>
+                    <span className="text-base font-bold font-mono text-stone-900">
+                      {formatMoney(pastClosings[0].gross_revenue ?? pastClosings[0].raw_closing_data?.summary?.grossRevenue)}
+                    </span>
+                  </div>
+                  <div className="bg-white rounded-lg border border-emerald-200/80 p-3">
+                    <span className="text-[10px] font-semibold uppercase text-stone-500 block">
+                      Contado na Gaveta
+                    </span>
+                    <span className="text-base font-bold font-mono text-emerald-800">
+                      {formatMoney(pastClosings[0].raw_closing_data?.countedCash)}
+                    </span>
+                  </div>
+                  <div className="bg-white rounded-lg border border-emerald-200/80 p-3">
+                    <span className="text-[10px] font-semibold uppercase text-stone-500 block">
+                      Operador / Fechamento
+                    </span>
+                    <span className="text-sm font-bold text-stone-900 block truncate">
+                      {pastClosings[0].cashier_name || cashDrawerInfo.operator}
+                    </span>
+                  </div>
+                </div>
+              )}
+
+              <div className="flex flex-wrap items-center gap-2 pt-1">
+                <Button
+                  type="button"
+                  onClick={() => handlePrint()}
+                  className="h-9 px-4 text-xs font-semibold bg-emerald-700 hover:bg-emerald-800 text-white gap-1.5 cursor-pointer"
+                >
+                  <Printer className="w-3.5 h-3.5" />
+                  Imprimir Comprovante
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => handleTabChange("history")}
+                  className="h-9 px-4 text-xs font-semibold bg-white border-emerald-300 text-emerald-900 hover:bg-emerald-100/60 cursor-pointer"
+                >
+                  Ver Histórico e Auditoria
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setOpenModalVisible(true)}
+                  className="h-9 px-4 text-xs font-semibold bg-white border-stone-300 text-stone-800 hover:bg-stone-50 cursor-pointer"
+                >
+                  Abrir Novo Caixa
+                </Button>
+              </div>
+            </Card>
+          ) : (
           <Card className="rounded-xl bg-white border border-stone-300 shadow-xs p-5 sm:p-6 space-y-5">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-stone-200 pb-3">
               <div>
@@ -1792,6 +1873,7 @@ export default function CashManagement() {
               </div>
             </div>
           </Card>
+          )}
 
           {/* Acerto de Contas com a Equipe de Entregas */}
           {SHOW_DRIVER_CLOSING_SECTIONS && driversClosing?.hasDrivers && (
