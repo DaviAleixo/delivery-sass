@@ -588,9 +588,9 @@ export default function Financial() {
   const { accounts, summary } = overview;
 
   return (
-    <div className="max-w-6xl mx-auto p-4 sm:p-6 space-y-5">
+    <div className="max-w-6xl mx-auto p-3 sm:p-6 space-y-5 overflow-x-hidden">
       {/* Cabeçalho Executivo */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-stone-200 pb-4">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 border-b border-stone-200 pb-4">
         <div>
           <h1 className="text-xl font-bold text-stone-900 tracking-tight">
             Financeiro &amp; Cofre
@@ -624,7 +624,7 @@ export default function Financial() {
             onClick={() =>
               handleOpenNewEntry("expense", activeTab === "payables" ? "pending" : "paid")
             }
-            className="h-9 px-3.5 text-xs font-semibold bg-stone-900 hover:bg-black text-white gap-1.5 cursor-pointer"
+            className="h-9 px-3.5 text-xs font-semibold bg-stone-900 hover:bg-black text-white gap-1.5 cursor-pointer w-full sm:w-auto"
           >
             <Plus className="w-3.5 h-3.5" />
             {activeTab === "payables" ? "Nova Conta (Pagar/Receber)" : "Nova Despesa / Lançamento"}
@@ -633,26 +633,26 @@ export default function Financial() {
       </div>
 
       <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-5">
-        <TabsList className="bg-stone-100 p-1 rounded-xl border border-stone-200 w-full lg:w-auto flex flex-wrap">
+        <TabsList className="bg-stone-100 p-1.5 rounded-xl border border-stone-200 w-full h-auto flex flex-wrap gap-1 justify-start">
           <TabsTrigger
             value="overview"
-            className="flex-1 sm:flex-none rounded-lg text-xs font-semibold data-[state=active]:bg-white data-[state=active]:text-stone-900 data-[state=active]:shadow-xs px-4 gap-2 cursor-pointer"
+            className="flex-1 sm:flex-none h-9 rounded-lg text-xs font-semibold data-[state=active]:bg-white data-[state=active]:text-stone-900 data-[state=active]:shadow-xs px-3 sm:px-3.5 gap-1.5 cursor-pointer whitespace-nowrap"
           >
-            <LayoutDashboard className="w-3.5 h-3.5 text-stone-600" />
+            <LayoutDashboard className="w-3.5 h-3.5 text-stone-600 shrink-0" />
             <span>Visão Geral</span>
           </TabsTrigger>
           <TabsTrigger
             value="statement"
-            className="flex-1 sm:flex-none rounded-lg text-xs font-semibold data-[state=active]:bg-white data-[state=active]:text-stone-900 data-[state=active]:shadow-xs px-4 gap-2 cursor-pointer"
+            className="flex-1 sm:flex-none h-9 rounded-lg text-xs font-semibold data-[state=active]:bg-white data-[state=active]:text-stone-900 data-[state=active]:shadow-xs px-3 sm:px-3.5 gap-1.5 cursor-pointer whitespace-nowrap"
           >
-            <Receipt className="w-3.5 h-3.5 text-stone-600" />
+            <Receipt className="w-3.5 h-3.5 text-stone-600 shrink-0" />
             <span>Extrato</span>
           </TabsTrigger>
           <TabsTrigger
             value="payables"
-            className="flex-1 sm:flex-none rounded-lg text-xs font-semibold data-[state=active]:bg-white data-[state=active]:text-stone-900 data-[state=active]:shadow-xs px-4 gap-2 cursor-pointer"
+            className="flex-1 sm:flex-none h-9 rounded-lg text-xs font-semibold data-[state=active]:bg-white data-[state=active]:text-stone-900 data-[state=active]:shadow-xs px-3 sm:px-3.5 gap-1.5 cursor-pointer whitespace-nowrap"
           >
-            <CalendarClock className="w-3.5 h-3.5 text-stone-600" />
+            <CalendarClock className="w-3.5 h-3.5 text-stone-600 shrink-0" />
             <span>Contas a Pagar e Receber</span>
             {(prData.kpis.overdue_payable_count > 0 || prData.kpis.due_today_payable_count > 0) && (
               <Badge className="bg-rose-600 text-white border-0 text-[10px] px-1.5 py-0">
@@ -662,23 +662,23 @@ export default function Financial() {
           </TabsTrigger>
           <TabsTrigger
             value="dre"
-            className="flex-1 sm:flex-none rounded-lg text-xs font-semibold data-[state=active]:bg-white data-[state=active]:text-stone-900 data-[state=active]:shadow-xs px-4 gap-2 cursor-pointer"
+            className="flex-1 sm:flex-none h-9 rounded-lg text-xs font-semibold data-[state=active]:bg-white data-[state=active]:text-stone-900 data-[state=active]:shadow-xs px-3 sm:px-3.5 gap-1.5 cursor-pointer whitespace-nowrap"
           >
-            <BarChart3 className="w-3.5 h-3.5 text-stone-600" />
+            <BarChart3 className="w-3.5 h-3.5 text-stone-600 shrink-0" />
             <span>DRE Gerencial</span>
           </TabsTrigger>
           <TabsTrigger
             value="reconciliation"
-            className="flex-1 sm:flex-none rounded-lg text-xs font-semibold data-[state=active]:bg-white data-[state=active]:text-stone-900 data-[state=active]:shadow-xs px-4 gap-2 cursor-pointer"
+            className="flex-1 sm:flex-none h-9 rounded-lg text-xs font-semibold data-[state=active]:bg-white data-[state=active]:text-stone-900 data-[state=active]:shadow-xs px-3 sm:px-3.5 gap-1.5 cursor-pointer whitespace-nowrap"
           >
-            <CheckCircle2 className="w-3.5 h-3.5 text-stone-600" />
+            <CheckCircle2 className="w-3.5 h-3.5 text-stone-600 shrink-0" />
             <span>Conciliação &amp; Taxas</span>
           </TabsTrigger>
           <TabsTrigger
             value="governance"
-            className="flex-1 sm:flex-none rounded-lg text-xs font-semibold data-[state=active]:bg-white data-[state=active]:text-stone-900 data-[state=active]:shadow-xs px-4 gap-2 cursor-pointer"
+            className="flex-1 sm:flex-none h-9 rounded-lg text-xs font-semibold data-[state=active]:bg-white data-[state=active]:text-stone-900 data-[state=active]:shadow-xs px-3 sm:px-3.5 gap-1.5 cursor-pointer whitespace-nowrap"
           >
-            <ShieldCheck className="w-3.5 h-3.5 text-stone-600" />
+            <ShieldCheck className="w-3.5 h-3.5 text-stone-600 shrink-0" />
             <span>Orçamento &amp; Auditoria</span>
           </TabsTrigger>
         </TabsList>
@@ -735,7 +735,7 @@ export default function Financial() {
           </button>
         </div>
 
-        <div className="grid grid-cols-3 gap-4 sm:gap-8 border-t lg:border-t-0 pt-3 lg:pt-0 border-stone-100">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-8 border-t lg:border-t-0 pt-3 lg:pt-0 border-stone-100">
           <div>
             <span className="text-[10px] uppercase tracking-wider font-semibold text-stone-400 block">
               Entrou (Pago)

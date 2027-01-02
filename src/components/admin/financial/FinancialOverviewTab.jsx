@@ -155,7 +155,7 @@ export default function FinancialOverviewTab({
             </button>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <button
               type="button"
               onClick={() => onOpenPayables("receivable")}
@@ -200,7 +200,7 @@ export default function FinancialOverviewTab({
             </button>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <button
               type="button"
               onClick={() => onOpenPayables("overdue")}
@@ -241,7 +241,7 @@ export default function FinancialOverviewTab({
       </div>
 
       {/* 2. GRID 3 COLUNAS ESTILO CONTA AZUL: CONTAS | FLUXO DIÁRIO | REALIZADO VS PREVISTO */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
         {/* COLUNA 1: CONTAS FINANCEIRAS */}
         <Card className="bg-white border border-stone-200 rounded-xl shadow-2xs flex flex-col overflow-hidden">
           <div className="px-4 py-3 border-b border-stone-100 flex items-center justify-between">
