@@ -50,6 +50,26 @@ export async function fetchFinancialOverview(tenantId, { startDate, endDate } = 
   };
 }
 
+export const FINANCIAL_PAYMENT_METHODS = [
+  { id: "pix", label: "Pix" },
+  { id: "boleto", label: "Boleto" },
+  { id: "dinheiro", label: "Dinheiro" },
+  { id: "cartao_credito", label: "Cartão de Crédito" },
+  { id: "cartao_debito", label: "Cartão de Débito" },
+  { id: "transferencia", label: "Transferência / TED" },
+  { id: "debito_automatico", label: "Débito Automático" },
+];
+
+export const FINANCIAL_PAYMENT_METHOD_LABELS = Object.fromEntries(
+  FINANCIAL_PAYMENT_METHODS.map((m) => [m.id, m.label])
+);
+
+export function suggestPaymentMethod(accountCode, sourceType = "manual") {
+  if (sourceType === "nfe_xml") return "boleto";
+  if (accountCode === "drawer" || accountCode === "safe") return "dinheiro";
+  return "pix";
+}
+
 export async function createFinancialEntry({
   tenantId,
   entryType,
@@ -67,6 +87,8 @@ export async function createFinancialEntry({
   idempotencyKey = null,
   accountId = null,
   targetAccountId = null,
+  paymentMethod = null,
+  docNumber = null,
 }) {
   assertSupabaseTenant(tenantId);
   const { data, error } = await supabase.rpc("create_financial_entry", {
@@ -86,6 +108,8 @@ export async function createFinancialEntry({
     p_idempotency_key: idempotencyKey || null,
     p_account_id: accountId || null,
     p_target_account_id: targetAccountId || null,
+    p_payment_method: paymentMethod || null,
+    p_doc_number: docNumber || null,
   });
   if (error) throw error;
   return data;
@@ -96,6 +120,7 @@ export async function markFinancialEntryPaid({
   entryId,
   accountCode = null,
   accountId = null,
+  paymentMethod = null,
 }) {
   assertSupabaseTenant(tenantId);
   const { data, error } = await supabase.rpc("mark_financial_entry_paid", {
@@ -103,6 +128,7 @@ export async function markFinancialEntryPaid({
     p_entry_id: entryId,
     p_account_code: accountCode || null,
     p_account_id: accountId || null,
+    p_payment_method: paymentMethod || null,
   });
   if (error) throw error;
   return data;
@@ -768,6 +794,7 @@ export async function issueEmployeeAdvance({
     costCenterId: employee.cost_center_id || null,
     sourceType: "payroll_advance",
     sourceId: employee.id,
+    paymentMethod: suggestPaymentMethod(accountCode, "payroll_advance"),
   });
 
   const entryId = createdEntry?.entry?.id || createdEntry?.id || null;

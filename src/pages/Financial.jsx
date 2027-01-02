@@ -35,6 +35,7 @@ import {
   LayoutDashboard,
   ShieldCheck,
   Users,
+  Search,
 } from "lucide-react";
 import FinancialOverviewTab from "@/components/admin/financial/FinancialOverviewTab";
 import FinancialDreTab from "@/components/admin/financial/FinancialDreTab";
@@ -61,10 +62,13 @@ import {
   BANK_ACCOUNT_KINDS,
   BRAZILIAN_BANKS,
   FINANCIAL_CATEGORIES,
+  FINANCIAL_PAYMENT_METHODS,
+  FINANCIAL_PAYMENT_METHOD_LABELS,
   ACCOUNT_LABELS,
   formatCnpj,
   formatBankAgency,
   formatBankAccountNumber,
+  suggestPaymentMethod,
 } from "@/services/financialService";
 
 const brlFormatter = new Intl.NumberFormat("pt-BR", {
@@ -155,8 +159,15 @@ export default function Financial() {
   const [entryCategory, setEntryCategory] = useState(FINANCIAL_CATEGORIES[0]);
   const [entryAmountStr, setEntryAmountStr] = useState("R$ 0,00");
   const [entryAccount, setEntryAccount] = useState("bank");
+  const [entryPaymentMethod, setEntryPaymentMethod] = useState("pix");
+  const [entryDocNumber, setEntryDocNumber] = useState("");
   const [entryDueDate, setEntryDueDate] = useState(() => getBrasiliaParts(new Date()).dateKey);
   const [entryInstallments, setEntryInstallments] = useState(1);
+
+  // Filtros do Extrato
+  const [statementSearch, setStatementSearch] = useState("");
+  const [statementAccountFilter, setStatementAccountFilter] = useState("all");
+  const [statementPaymentFilter, setStatementPaymentFilter] = useState("all");
 
   // Modal: Gerenciar Bancos / Contas Digitais
   const [banksModalOpen, setBanksModalOpen] = useState(false);
@@ -177,6 +188,7 @@ export default function Financial() {
   // Modal: Baixa de Conta Pendente (escolhendo Cofre ou Banco)
   const [settleModalItem, setSettleModalItem] = useState(null);
   const [settleAccount, setSettleAccount] = useState("bank");
+  const [settlePaymentMethod, setSettlePaymentMethod] = useState("pix");
   const [settleSaving, setSettleSaving] = useState(false);
 
   // Modal: Transferência entre Contas (Gaveta <-> Cofre <-> Banco)
@@ -214,14 +226,37 @@ export default function Financial() {
   }, [loadData]);
 
   const filteredEntries = useMemo(() => {
-    const list = overview.entries || [];
-    if (typeFilter === "all") return list;
-    if (typeFilter === "pending") return list.filter((e) => e.status === "pending");
-    if (typeFilter === "expense") return list.filter((e) => e.entry_type === "expense");
-    if (typeFilter === "income") return list.filter((e) => e.entry_type === "income");
-    if (typeFilter === "transfer") return list.filter((e) => e.entry_type === "transfer");
-    return list;
-  }, [overview.entries, typeFilter]);
+    const q = statementSearch.trim().toLowerCase();
+    return (overview.entries || []).filter((e) => {
+      if (typeFilter === "pending" && e.status !== "pending") return false;
+      if (typeFilter === "expense" && e.entry_type !== "expense") return false;
+      if (typeFilter === "income" && e.entry_type !== "income") return false;
+      if (typeFilter === "transfer" && e.entry_type !== "transfer") return false;
+
+      if (statementAccountFilter !== "all") {
+        if (statementAccountFilter === "banks") {
+          if (e.account_code !== "bank" && !e.account_id) return false;
+        } else if (statementAccountFilter === "safe" || statementAccountFilter === "drawer") {
+          if (e.account_code !== statementAccountFilter || e.account_id) return false;
+        } else if (e.account_id !== statementAccountFilter) {
+          return false;
+        }
+      }
+
+      if (statementPaymentFilter !== "all") {
+        if ((e.payment_method || "") !== statementPaymentFilter) return false;
+      }
+
+      if (q) {
+        const hay = `${e.description || ""} ${e.category || ""} ${e.counterparty || ""} ${
+          e.doc_number || ""
+        } ${e.notes || ""}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+
+      return true;
+    });
+  }, [overview.entries, typeFilter, statementAccountFilter, statementPaymentFilter, statementSearch]);
 
   const todayKey = prData.today || getBrasiliaParts(new Date()).dateKey;
 
@@ -391,6 +426,8 @@ export default function Financial() {
           status: entryStatus,
           dueDate: entryDueDate,
           sourceType: "manual",
+          paymentMethod: entryPaymentMethod,
+          docNumber: entryDocNumber.trim() || null,
         });
         const createdId = createdRes?.id || createdRes?.entry?.id;
         if (entryCostCenterId && createdId) {
@@ -403,6 +440,7 @@ export default function Financial() {
         toast.success("Lançamento registrado!");
       }
       setEntryCostCenterId("");
+      setEntryDocNumber("");
       setEntryModalOpen(false);
       await loadData();
     } catch (err) {
@@ -472,6 +510,9 @@ export default function Financial() {
     } else {
       setSettleAccount(defaultBankKey);
     }
+    setSettlePaymentMethod(
+      entry.payment_method || suggestPaymentMethod(entry.account_code, entry.source_type)
+    );
     setSettleModalItem(entry);
   };
 
@@ -485,6 +526,7 @@ export default function Financial() {
         entryId: settleModalItem.id,
         accountCode: sel.code,
         accountId: sel.id,
+        paymentMethod: settlePaymentMethod,
       });
       toast.success(
         settleModalItem.entry_type === "income"
@@ -835,37 +877,80 @@ export default function Financial() {
 
       {/* 3. Extrato Único (Lançamentos) */}
       <Card className="rounded-xl bg-white border border-stone-200 shadow-xs overflow-hidden">
-        <CardHeader className="bg-stone-50/70 border-b border-stone-200 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div>
-            <CardTitle className="text-sm font-bold text-stone-900">
-              Extrato de Lançamentos
-            </CardTitle>
-            <p className="text-xs text-stone-500 mt-0.5">
-              Despesas manuais, contas a pagar, transferências e movimentações automáticas do caixa
-            </p>
+        <CardHeader className="bg-stone-50/70 border-b border-stone-200 p-4 space-y-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <CardTitle className="text-sm font-bold text-stone-900">
+                Extrato de Lançamentos
+              </CardTitle>
+              <p className="text-xs text-stone-500 mt-0.5">
+                Despesas manuais, contas a pagar, salários, transferências e movimentações do caixa
+              </p>
+            </div>
+
+            <div className="flex items-center gap-1 flex-wrap">
+              {[
+                { id: "all", label: "Todos" },
+                { id: "pending", label: `A Pagar (${formatMoney(summary.pending_expense_total)})` },
+                { id: "expense", label: "Despesas" },
+                { id: "income", label: "Entradas" },
+                { id: "transfer", label: "Transferências" },
+              ].map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setTypeFilter(tab.id)}
+                  className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors cursor-pointer ${
+                    typeFilter === tab.id
+                      ? "bg-stone-900 text-white"
+                      : "bg-white border border-stone-200 text-stone-600 hover:bg-stone-100"
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
           </div>
 
-          <div className="flex items-center gap-1 flex-wrap">
-            {[
-              { id: "all", label: "Todos" },
-              { id: "pending", label: `A Pagar (${formatMoney(summary.pending_expense_total)})` },
-              { id: "expense", label: "Despesas" },
-              { id: "income", label: "Entradas" },
-              { id: "transfer", label: "Transferências" },
-            ].map((tab) => (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setTypeFilter(tab.id)}
-                className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors cursor-pointer ${
-                  typeFilter === tab.id
-                    ? "bg-stone-900 text-white"
-                    : "bg-white border border-stone-200 text-stone-600 hover:bg-stone-100"
-                }`}
-              >
-                {tab.label}
-              </button>
-            ))}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-2 border-t border-stone-200/70">
+            <div className="relative">
+              <Search className="w-3.5 h-3.5 text-stone-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+              <Input
+                value={statementSearch}
+                onChange={(e) => setStatementSearch(e.target.value)}
+                placeholder="Buscar por descrição, nº nota..."
+                className="h-8 pl-8 text-xs bg-white"
+              />
+            </div>
+
+            <select
+              value={statementAccountFilter}
+              onChange={(e) => setStatementAccountFilter(e.target.value)}
+              className="h-8 rounded-md border border-stone-200 bg-white px-2.5 text-xs text-stone-700"
+            >
+              <option value="all">Todas as contas</option>
+              <option value="banks">Somente Bancos</option>
+              {banksList.map((b) => (
+                <option key={b.id} value={b.id}>
+                  Banco: {b.name}
+                </option>
+              ))}
+              <option value="safe">Cofre</option>
+              <option value="drawer">Gaveta (PDV)</option>
+            </select>
+
+            <select
+              value={statementPaymentFilter}
+              onChange={(e) => setStatementPaymentFilter(e.target.value)}
+              className="h-8 rounded-md border border-stone-200 bg-white px-2.5 text-xs text-stone-700"
+            >
+              <option value="all">Todas as formas de pagamento</option>
+              {FINANCIAL_PAYMENT_METHODS.map((pm) => (
+                <option key={pm.id} value={pm.id}>
+                  {pm.label}
+                </option>
+              ))}
+            </select>
           </div>
         </CardHeader>
 
@@ -908,6 +993,16 @@ export default function Financial() {
                             <span className="font-semibold text-stone-900">
                               {entry.description}
                             </span>
+                            {entry.payment_method && (
+                              <Badge variant="outline" className="text-[9px] px-1.5 py-0 bg-emerald-50/70 text-[#047857] border-emerald-200">
+                                {FINANCIAL_PAYMENT_METHOD_LABELS[entry.payment_method] || entry.payment_method}
+                              </Badge>
+                            )}
+                            {entry.doc_number && (
+                              <Badge variant="outline" className="text-[9px] px-1.5 py-0 bg-stone-50 text-stone-600 border-stone-200 font-mono">
+                                Doc {entry.doc_number}
+                              </Badge>
+                            )}
                             {isAuto && (
                               <Badge variant="outline" className="text-[9px] px-1.5 py-0 bg-stone-100 text-stone-600 border-stone-200">
                                 PDV/Caixa
@@ -1399,7 +1494,12 @@ export default function Financial() {
                 <Label className="text-xs font-semibold text-stone-700">Conta</Label>
                 <select
                   value={entryAccount}
-                  onChange={(e) => setEntryAccount(e.target.value)}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setEntryAccount(val);
+                    const sel = resolveAccountSelection(val);
+                    setEntryPaymentMethod(suggestPaymentMethod(sel.code));
+                  }}
                   className="w-full h-9 rounded-md border border-stone-200 bg-white px-2 text-xs text-stone-800"
                 >
                   {accountOptions.map((opt) => (
@@ -1408,6 +1508,37 @@ export default function Financial() {
                     </option>
                   ))}
                 </select>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div className="space-y-1">
+                <Label className="text-xs font-semibold text-stone-700">
+                  Forma de Pagamento
+                </Label>
+                <select
+                  value={entryPaymentMethod}
+                  onChange={(e) => setEntryPaymentMethod(e.target.value)}
+                  className="w-full h-9 rounded-md border border-stone-200 bg-white px-2 text-xs text-stone-800"
+                >
+                  {FINANCIAL_PAYMENT_METHODS.map((pm) => (
+                    <option key={pm.id} value={pm.id}>
+                      {pm.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="space-y-1">
+                <Label className="text-xs font-semibold text-stone-700">
+                  Nº Documento / NF (opcional)
+                </Label>
+                <Input
+                  value={entryDocNumber}
+                  onChange={(e) => setEntryDocNumber(e.target.value)}
+                  maxLength={60}
+                  placeholder="Ex: NF 1043 / Boleto 02"
+                  className="h-9 text-xs font-mono"
+                />
               </div>
             </div>
 
@@ -1593,7 +1724,10 @@ export default function Financial() {
                     <button
                       key={opt.key}
                       type="button"
-                      onClick={() => setSettleAccount(opt.key)}
+                      onClick={() => {
+                        setSettleAccount(opt.key);
+                        setSettlePaymentMethod(suggestPaymentMethod(opt.code));
+                      }}
                       className={`py-2 px-3 rounded-lg text-xs font-semibold border text-left cursor-pointer transition-colors ${
                         settleAccount === opt.key
                           ? "bg-stone-900 border-stone-900 text-white"
@@ -1604,6 +1738,21 @@ export default function Financial() {
                     </button>
                   ))}
                 </div>
+              </div>
+
+              <div className="space-y-1">
+                <Label className="text-xs font-semibold text-stone-700">Forma de Pagamento</Label>
+                <select
+                  value={settlePaymentMethod}
+                  onChange={(e) => setSettlePaymentMethod(e.target.value)}
+                  className="w-full h-9 rounded-md border border-stone-200 bg-white px-2.5 text-xs text-stone-800"
+                >
+                  {FINANCIAL_PAYMENT_METHODS.map((pm) => (
+                    <option key={pm.id} value={pm.id}>
+                      {pm.label}
+                    </option>
+                  ))}
+                </select>
               </div>
 
               <DialogFooter className="pt-2 border-t border-stone-100">

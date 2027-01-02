@@ -371,6 +371,16 @@ export default function FinancialReconciliationTab({ tenantId, banksList = [] })
         statementResult?.targetBankId && statementResult.targetBankId !== "banks"
           ? statementResult.targetBankId
           : (banksList.find((b) => b.is_default) || banksList[0])?.id || null;
+      const descLower = String(tx.description || "").toLowerCase();
+      const inferredPm = descLower.includes("pix")
+        ? "pix"
+        : descLower.includes("deb")
+          ? "cartao_debito"
+          : descLower.includes("ted") || descLower.includes("doc")
+            ? "transferencia"
+            : descLower.includes("boleto")
+              ? "boleto"
+              : "debito_automatico";
       const created = await createFinancialEntry({
         tenantId,
         entryType: tx.type,
@@ -382,6 +392,7 @@ export default function FinancialReconciliationTab({ tenantId, banksList = [] })
         status: "paid",
         dueDate: tx.date,
         sourceType: "bank_ofx",
+        paymentMethod: inferredPm,
       });
 
       const createdId = created?.entry?.id || created?.id;
