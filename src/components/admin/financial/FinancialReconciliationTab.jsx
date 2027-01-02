@@ -54,6 +54,8 @@ export default function FinancialReconciliationTab({ tenantId, banksList = [] })
   const [creatingBankTxId, setCreatingBankTxId] = useState(null);
   const [reconcilingRowTxId, setReconcilingRowTxId] = useState(null);
   const [linkingTxId, setLinkingTxId] = useState(null);
+  const [ofxFilter, setOfxFilter] = useState("all"); // "all" | "matched" | "unmatched"
+  const [hoveredEntryId, setHoveredEntryId] = useState(null);
   const fileInputRef = useRef(null);
 
   // Taxas de Cartão & Repasse
@@ -276,19 +278,39 @@ export default function FinancialReconciliationTab({ tenantId, banksList = [] })
     );
   };
 
-  const handleLinkExistingEntry = (txId, entryId) => {
+  const handleLinkExistingEntry = async (txId, entryId) => {
     if (!entryId) return;
-    setStatementResult((prev) =>
-      prev
-        ? {
-            ...prev,
-            rows: prev.rows.map((r) =>
-              r.tx.id === txId ? { ...r, matchedEntryId: entryId, status: "matched" } : r
-            ),
-          }
-        : null
-    );
-    setLinkingTxId(null);
+    setReconcilingRowTxId(txId);
+    try {
+      const updated = await toggleEntryReconciled({
+        tenantId,
+        entryId,
+        reconciled: true,
+      });
+      setEntries((prev) =>
+        prev.map((it) =>
+          it.id === entryId
+            ? { ...it, is_reconciled: updated.is_reconciled, reconciled_at: updated.reconciled_at }
+            : it
+        )
+      );
+      setStatementResult((prev) =>
+        prev
+          ? {
+              ...prev,
+              rows: prev.rows.map((r) =>
+                r.tx.id === txId ? { ...r, matchedEntryId: entryId, status: "reconciled" } : r
+              ),
+            }
+          : null
+      );
+      setLinkingTxId(null);
+      toast.success("Lançamento vinculado e conciliado!");
+    } catch (err) {
+      toast.error(err?.message || "Erro ao vincular lançamento.");
+    } finally {
+      setReconcilingRowTxId(null);
+    }
   };
 
   const handleCreateFromBankTx = async (tx) => {
@@ -487,270 +509,6 @@ export default function FinancialReconciliationTab({ tenantId, banksList = [] })
         </div>
       </div>
 
-      {subMode === "bank" && statementResult && (() => {
-        const rows = statementResult.rows || [];
-        const matchedCount = rows.filter((r) => r.status === "matched").length;
-        const unmatchedCount = rows.filter((r) => r.status === "unmatched").length;
-        const reconciledCount = rows.filter((r) => r.status === "reconciled").length;
-        const entryById = new Map(entries.map((e) => [e.id, e]));
-        const linkedIdsInStatement = new Set(
-          rows.map((r) => r.matchedEntryId).filter(Boolean)
-        );
-
-        return (
-          <Card className="bg-white border border-stone-200 rounded-xl shadow-2xs overflow-hidden">
-            <div className="px-4 py-3 border-b border-stone-100 bg-stone-50/70 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div>
-                <h3 className="text-sm font-bold text-stone-800">
-                  Conciliação do Extrato — {statementResult.fileName}
-                </h3>
-                <p className="text-xs text-stone-500 mt-0.5">
-                  {rows.length} movimentação(ões) •{" "}
-                  <strong className="text-emerald-700">{matchedCount}</strong> correspondência(s) •{" "}
-                  <strong className="text-amber-700">{unmatchedCount}</strong> sem par no sistema •{" "}
-                  <strong className="text-stone-700">{reconciledCount}</strong> conciliada(s)
-                </p>
-              </div>
-              <div className="flex items-center gap-2 shrink-0">
-                {matchedCount > 0 && (
-                  <Button
-                    type="button"
-                    size="sm"
-                    disabled={batchReconciling}
-                    onClick={handleBatchReconcile}
-                    className="h-8 px-3 text-xs font-semibold bg-[#047857] hover:bg-[#036348] text-white cursor-pointer"
-                  >
-                    {batchReconciling
-                      ? "Conciliando..."
-                      : `Conciliar ${matchedCount} correspondência(s)`}
-                  </Button>
-                )}
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  onClick={() => setStatementResult(null)}
-                  className="h-8 px-2.5 text-xs text-stone-600 cursor-pointer"
-                >
-                  <X className="w-3.5 h-3.5 mr-1" />
-                  Fechar extrato
-                </Button>
-              </div>
-            </div>
-
-            <div className="overflow-x-auto">
-              <table className="w-full text-xs">
-                <thead>
-                  <tr className="border-b border-stone-200 bg-stone-50/90 text-[10px] uppercase text-stone-500">
-                    <th className="text-left py-2.5 px-4" colSpan={2}>
-                      Extrato do Banco (.OFX / .CSV)
-                    </th>
-                    <th className="w-8 text-center py-2.5 px-1"></th>
-                    <th className="text-left py-2.5 px-4" colSpan={2}>
-                      Lançamento no Sistema (PedeMuleke)
-                    </th>
-                    <th className="text-right py-2.5 px-4">Ação</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-stone-100">
-                  {rows.map((row) => {
-                    const { tx } = row;
-                    const isExp = tx.type === "expense";
-                    const txDateFmt = tx.date ? tx.date.split("-").reverse().join("/") : "—";
-                    const matchedEntry = row.matchedEntryId ? entryById.get(row.matchedEntryId) : null;
-                    const isReconciled = row.status === "reconciled" || matchedEntry?.is_reconciled;
-
-                    const matchedDateStr = (matchedEntry?.paid_at || matchedEntry?.due_date || "").slice(0, 10);
-                    const matchedDateFmt = matchedDateStr
-                      ? matchedDateStr.split("-").reverse().join("/")
-                      : "—";
-                    const matchedAccLabel = matchedEntry
-                      ? bankNameMap[matchedEntry.account_id] ||
-                        bankNameMap[matchedEntry.account_code] ||
-                        matchedEntry.account_code
-                      : "";
-
-                    const linkableEntries = entries.filter(
-                      (e) =>
-                        !e.is_reconciled &&
-                        e.entry_type === tx.type &&
-                        !linkedIdsInStatement.has(e.id)
-                    );
-
-                    return (
-                      <tr
-                        key={tx.id}
-                        className={isReconciled ? "bg-emerald-50/30" : "hover:bg-stone-50/70"}
-                      >
-                        {/* LADO ESQUERDO: EXTRATO DO BANCO */}
-                        <td className="py-3 px-4 align-top">
-                          <span className="font-semibold text-stone-900 block">
-                            {tx.description}
-                          </span>
-                          <span className="text-[11px] font-mono text-stone-400">{txDateFmt}</span>
-                        </td>
-                        <td
-                          className={`py-3 px-4 text-right font-mono tabular-nums font-bold whitespace-nowrap align-top ${
-                            isExp ? "text-rose-700" : "text-emerald-700"
-                          }`}
-                        >
-                          {isExp ? "-" : "+"}
-                          {formatMoney(tx.amount)}
-                        </td>
-
-                        {/* CONECTOR */}
-                        <td className="py-3 px-1 text-center align-middle">
-                          <ArrowLeftRight
-                            className={`w-3.5 h-3.5 mx-auto ${
-                              isReconciled
-                                ? "text-emerald-600"
-                                : matchedEntry
-                                  ? "text-stone-500"
-                                  : "text-stone-300"
-                            }`}
-                          />
-                        </td>
-
-                        {/* LADO DIREITO: SISTEMA */}
-                        {matchedEntry ? (
-                          <>
-                            <td className="py-3 px-4 align-top">
-                              <div className="flex items-center gap-1.5 flex-wrap">
-                                <span className="font-semibold text-stone-900">
-                                  {matchedEntry.description}
-                                </span>
-                                {!isReconciled && (
-                                  <Badge className="bg-stone-100 text-stone-600 border-stone-200 text-[10px] px-1.5 py-0">
-                                    Par sugerido
-                                  </Badge>
-                                )}
-                              </div>
-                              <span className="text-[11px] text-stone-400 block">
-                                {matchedDateFmt} • {matchedAccLabel}
-                              </span>
-                            </td>
-                            <td
-                              className={`py-3 px-4 text-right font-mono tabular-nums font-bold whitespace-nowrap align-top ${
-                                matchedEntry.entry_type === "expense"
-                                  ? "text-rose-700"
-                                  : "text-emerald-700"
-                              }`}
-                            >
-                              {matchedEntry.entry_type === "expense" ? "-" : "+"}
-                              {formatMoney(matchedEntry.amount)}
-                            </td>
-                          </>
-                        ) : (
-                          <td className="py-3 px-4 align-middle" colSpan={2}>
-                            {linkingTxId === tx.id ? (
-                              <div className="flex items-center gap-2">
-                                <select
-                                  defaultValue=""
-                                  onChange={(e) => handleLinkExistingEntry(tx.id, e.target.value)}
-                                  className="h-8 flex-1 min-w-[200px] rounded-md border border-stone-300 bg-white px-2 text-xs text-stone-800"
-                                >
-                                  <option value="" disabled>
-                                    Selecione um lançamento pendente...
-                                  </option>
-                                  {linkableEntries.map((cand) => {
-                                    const d = (cand.paid_at || cand.due_date || "")
-                                      .slice(0, 10)
-                                      .split("-")
-                                      .reverse()
-                                      .join("/");
-                                    return (
-                                      <option key={cand.id} value={cand.id}>
-                                        {d} — {cand.description} ({formatMoney(cand.amount)})
-                                      </option>
-                                    );
-                                  })}
-                                </select>
-                                <Button
-                                  type="button"
-                                  size="sm"
-                                  variant="ghost"
-                                  onClick={() => setLinkingTxId(null)}
-                                  className="h-8 px-2 text-xs text-stone-500 cursor-pointer"
-                                >
-                                  Cancelar
-                                </Button>
-                              </div>
-                            ) : (
-                              <span className="text-xs italic text-stone-400">
-                                Nenhum lançamento correspondente encontrado no sistema
-                              </span>
-                            )}
-                          </td>
-                        )}
-
-                        {/* AÇÃO */}
-                        <td className="py-3 px-4 text-right align-middle whitespace-nowrap">
-                          {isReconciled ? (
-                            <Badge className="bg-emerald-50 text-emerald-800 border border-emerald-200 text-[11px] font-semibold px-2.5 py-1 gap-1">
-                              <CheckCircle2 className="w-3 h-3" />
-                              Conciliado
-                            </Badge>
-                          ) : matchedEntry ? (
-                            <div className="inline-flex items-center gap-1.5">
-                              <Button
-                                type="button"
-                                size="sm"
-                                disabled={reconcilingRowTxId === tx.id}
-                                onClick={() => handleReconcileSinglePair(row)}
-                                className="h-7 px-2.5 text-[11px] font-semibold bg-[#047857] hover:bg-[#036348] text-white cursor-pointer"
-                              >
-                                {reconcilingRowTxId === tx.id ? "Conciliando..." : "Conciliar"}
-                              </Button>
-                              <Button
-                                type="button"
-                                size="icon"
-                                variant="ghost"
-                                title="Desvincular este par"
-                                onClick={() => handleUnlinkPair(tx.id)}
-                                className="h-7 w-7 text-stone-400 hover:text-stone-700 cursor-pointer"
-                              >
-                                <X className="w-3.5 h-3.5" />
-                              </Button>
-                            </div>
-                          ) : (
-                            <div className="inline-flex items-center gap-1.5">
-                              <Button
-                                type="button"
-                                size="sm"
-                                variant="outline"
-                                disabled={creatingBankTxId === tx.id}
-                                onClick={() => handleCreateFromBankTx(tx)}
-                                className="h-7 px-2.5 text-[11px] font-semibold gap-1 border-emerald-300 text-[#047857] hover:bg-emerald-50 cursor-pointer"
-                              >
-                                <Plus className="w-3 h-3" />
-                                {creatingBankTxId === tx.id ? "Lançando..." : "Lançar e Conciliar"}
-                              </Button>
-                              {linkableEntries.length > 0 && linkingTxId !== tx.id && (
-                                <Button
-                                  type="button"
-                                  size="sm"
-                                  variant="ghost"
-                                  onClick={() => setLinkingTxId(tx.id)}
-                                  title="Vincular a um lançamento já existente no sistema"
-                                  className="h-7 px-2 text-[11px] font-medium text-stone-600 hover:text-stone-900 gap-1 cursor-pointer"
-                                >
-                                  <Link2 className="w-3 h-3" />
-                                  Vincular
-                                </Button>
-                              )}
-                            </div>
-                          )}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          </Card>
-        );
-      })()}
-
       {subMode === "bank" ? (
         <>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -789,127 +547,445 @@ export default function FinancialReconciliationTab({ tenantId, banksList = [] })
             </Card>
           </div>
 
-          <Card className="bg-white border border-stone-200 rounded-xl shadow-2xs overflow-hidden">
-            <div className="p-3.5 border-b border-stone-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-              <div className="relative flex-1 max-w-xs">
-                <Search className="w-3.5 h-3.5 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                <Input
-                  value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
-                  placeholder="Buscar lançamento..."
-                  className="h-8 pl-8 text-xs"
-                />
+          {statementResult && (() => {
+            const rows = statementResult.rows || [];
+            const matchedCount = rows.filter((r) => r.status === "matched").length;
+            const unmatchedCount = rows.filter((r) => r.status === "unmatched").length;
+            const reconciledCount = rows.filter((r) => r.status === "reconciled").length;
+            const linkingRow = linkingTxId ? rows.find((r) => r.tx.id === linkingTxId) : null;
+
+            return (
+              <div className="space-y-2">
+                <div className="bg-white border border-emerald-200 rounded-xl px-4 py-3 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div>
+                    <h3 className="text-sm font-bold text-stone-800">
+                      Extrato importado: {statementResult.fileName}
+                    </h3>
+                    <p className="text-xs text-stone-500 mt-0.5">
+                      {rows.length} movimentação(ões) •{" "}
+                      <strong className="text-emerald-700">{matchedCount}</strong> par(es) encontrado(s) •{" "}
+                      <strong className="text-amber-700">{unmatchedCount}</strong> sem par •{" "}
+                      <strong className="text-stone-700">{reconciledCount}</strong> conciliada(s)
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    {matchedCount > 0 && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        disabled={batchReconciling}
+                        onClick={handleBatchReconcile}
+                        className="h-8 px-3 text-xs font-semibold bg-[#047857] hover:bg-[#036348] text-white cursor-pointer"
+                      >
+                        {batchReconciling
+                          ? "Conciliando..."
+                          : `Conciliar ${matchedCount} correspondência(s)`}
+                      </Button>
+                    )}
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => {
+                        setStatementResult(null);
+                        setLinkingTxId(null);
+                        setHoveredEntryId(null);
+                      }}
+                      className="h-8 px-2.5 text-xs text-stone-600 cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5 mr-1" />
+                      Fechar extrato
+                    </Button>
+                  </div>
+                </div>
+
+                {linkingRow && (
+                  <div className="bg-amber-50 border border-amber-200 rounded-xl px-4 py-2.5 flex items-center justify-between gap-3 text-xs text-amber-900">
+                    <span>
+                      Selecionado no extrato: <strong>{linkingRow.tx.description}</strong> (
+                      {formatMoney(linkingRow.tx.amount)}). Clique em{" "}
+                      <strong>Vincular aqui</strong> na tabela da direita (Sistema).
+                    </span>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => setLinkingTxId(null)}
+                      className="h-7 px-2 text-xs text-amber-800 hover:bg-amber-100 cursor-pointer shrink-0"
+                    >
+                      Cancelar
+                    </Button>
+                  </div>
+                )}
               </div>
+            );
+          })()}
 
-              <div className="flex items-center gap-1">
-                {[
-                  { id: "all", label: "Todos" },
-                  { id: "pending", label: "Pendentes" },
-                  { id: "reconciled", label: "Conciliados" },
-                ].map((f) => (
-                  <button
-                    key={f.id}
-                    type="button"
-                    onClick={() => setStatusFilter(f.id)}
-                    className={`px-2.5 py-1 rounded-md text-[11px] font-semibold cursor-pointer ${
-                      statusFilter === f.id
-                        ? "bg-stone-900 text-white"
-                        : "bg-stone-100 text-stone-600 hover:bg-stone-200"
-                    }`}
-                  >
-                    {f.label}
-                  </button>
-                ))}
-              </div>
-            </div>
+          {(() => {
+            const hasStatement = Boolean(statementResult);
+            const rows = statementResult?.rows || [];
+            const entryById = new Map(entries.map((e) => [e.id, e]));
+            const pairedEntryIds = new Set(rows.map((r) => r.matchedEntryId).filter(Boolean));
+            const linkingRow = linkingTxId ? rows.find((r) => r.tx.id === linkingTxId) : null;
 
-            <div className="overflow-x-auto">
-              <table className="w-full text-xs">
-                <thead>
-                  <tr className="border-b border-stone-200 bg-stone-50/70 text-stone-500 uppercase text-[10px]">
-                    <th className="text-left py-2.5 px-4">Data</th>
-                    <th className="text-left py-2.5 px-4">Descrição</th>
-                    <th className="text-left py-2.5 px-4">Conta</th>
-                    <th className="text-right py-2.5 px-4">Valor</th>
-                    <th className="text-right py-2.5 px-4">Status</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-stone-100">
-                  {filteredEntries.length === 0 ? (
-                    <tr>
-                      <td colSpan={5} className="py-10 text-center text-stone-400">
-                        Nenhum lançamento encontrado neste filtro.
-                      </td>
-                    </tr>
-                  ) : (
-                    filteredEntries.map((entry) => {
-                      const isExp = entry.entry_type === "expense";
-                      const dateStr = (entry.paid_at || entry.due_date || "").slice(0, 10);
-                      const formattedDate = dateStr ? dateStr.split("-").reverse().join("/") : "—";
-                      const accLabel =
-                        bankNameMap[entry.account_id] ||
-                        bankNameMap[entry.account_code] ||
-                        entry.account_code;
+            const filteredOfxRows = rows.filter((r) => {
+              if (ofxFilter === "matched") return r.status === "matched" || r.status === "reconciled";
+              if (ofxFilter === "unmatched") return r.status === "unmatched";
+              return true;
+            });
 
-                      return (
-                        <tr key={entry.id} className="hover:bg-stone-50/70">
-                          <td className="py-2.5 px-4 font-mono text-stone-600 whitespace-nowrap">
-                            {formattedDate}
-                          </td>
-                          <td className="py-2.5 px-4">
-                            <span className="font-semibold text-stone-900 block">
-                              {entry.description}
-                            </span>
-                            <span className="text-[11px] text-stone-400">{entry.category}</span>
-                          </td>
-                          <td className="py-2.5 px-4 text-stone-700">{accLabel}</td>
-                          <td
-                            className={`py-2.5 px-4 text-right font-mono tabular-nums font-bold whitespace-nowrap ${
-                              isExp ? "text-rose-700" : "text-emerald-700"
+            return (
+              <div
+                className={
+                  hasStatement ? "grid grid-cols-1 xl:grid-cols-2 gap-4 items-start" : ""
+                }
+              >
+                {/* TABELA 1 (ESQUERDA): EXTRATO DO BANCO (.OFX / .CSV) */}
+                {hasStatement && (
+                  <Card className="bg-white border border-stone-200 rounded-xl shadow-2xs overflow-hidden">
+                    <div className="p-3.5 border-b border-stone-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-stone-50/50">
+                      <div className="flex items-center gap-2">
+                        <h3 className="text-xs font-bold uppercase tracking-wide text-stone-800">
+                          Extrato do Banco (.OFX / .CSV)
+                        </h3>
+                        <Badge className="bg-stone-100 text-stone-700 border-stone-200 text-[10px]">
+                          {rows.length}
+                        </Badge>
+                      </div>
+
+                      <div className="flex items-center gap-1">
+                        {[
+                          { id: "all", label: "Todos" },
+                          { id: "matched", label: "Com par" },
+                          { id: "unmatched", label: "Sem par" },
+                        ].map((f) => (
+                          <button
+                            key={f.id}
+                            type="button"
+                            onClick={() => setOfxFilter(f.id)}
+                            className={`px-2.5 py-1 rounded-md text-[11px] font-semibold cursor-pointer ${
+                              ofxFilter === f.id
+                                ? "bg-stone-900 text-white"
+                                : "bg-stone-100 text-stone-600 hover:bg-stone-200"
                             }`}
                           >
-                            {isExp ? "-" : "+"}
-                            {formatMoney(entry.amount)}
-                          </td>
-                          <td className="py-2.5 px-4 text-right">
-                            <Button
-                              type="button"
-                              size="sm"
-                              disabled={togglingId === entry.id}
-                              variant={entry.is_reconciled ? "outline" : "default"}
-                              onClick={() => handleToggleReconciled(entry)}
-                              title={
-                                entry.is_reconciled
-                                  ? "Clique para desfazer a conferência"
-                                  : "Marcar manualmente como conferido com o extrato do banco"
-                              }
-                              className={`h-7 px-2.5 text-[11px] font-semibold gap-1 cursor-pointer ${
-                                entry.is_reconciled
-                                  ? "border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100"
-                                  : "bg-stone-900 hover:bg-black text-white"
-                              }`}
-                            >
-                              {entry.is_reconciled ? (
-                                <>
-                                  <CheckCircle2 className="w-3 h-3" />
-                                  Conciliado
-                                </>
-                              ) : (
-                                <>
-                                  <Clock className="w-3 h-3" />
-                                  Marcar conferido
-                                </>
-                              )}
-                            </Button>
-                          </td>
+                            {f.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-xs">
+                        <thead>
+                          <tr className="border-b border-stone-200 bg-stone-50/70 text-stone-500 uppercase text-[10px]">
+                            <th className="text-left py-2.5 px-3.5">Data</th>
+                            <th className="text-left py-2.5 px-3.5">Descrição (Banco)</th>
+                            <th className="text-right py-2.5 px-3.5">Valor</th>
+                            <th className="text-right py-2.5 px-3.5">Ação</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-stone-100">
+                          {filteredOfxRows.length === 0 ? (
+                            <tr>
+                              <td colSpan={4} className="py-10 text-center text-stone-400">
+                                Nenhuma movimentação neste filtro.
+                              </td>
+                            </tr>
+                          ) : (
+                            filteredOfxRows.map((row) => {
+                              const { tx } = row;
+                              const isExp = tx.type === "expense";
+                              const txDateFmt = tx.date
+                                ? tx.date.split("-").reverse().join("/")
+                                : "—";
+                              const matchedEntry = row.matchedEntryId
+                                ? entryById.get(row.matchedEntryId)
+                                : null;
+                              const isReconciled =
+                                row.status === "reconciled" || matchedEntry?.is_reconciled;
+                              const isLinkingThis = linkingTxId === tx.id;
+
+                              return (
+                                <tr
+                                  key={tx.id}
+                                  onMouseEnter={() =>
+                                    setHoveredEntryId(row.matchedEntryId || null)
+                                  }
+                                  onMouseLeave={() => setHoveredEntryId(null)}
+                                  className={
+                                    isLinkingThis
+                                      ? "bg-amber-50/70"
+                                      : isReconciled
+                                        ? "bg-emerald-50/30"
+                                        : "hover:bg-stone-50/70"
+                                  }
+                                >
+                                  <td className="py-2.5 px-3.5 font-mono text-stone-600 whitespace-nowrap align-top">
+                                    {txDateFmt}
+                                  </td>
+                                  <td className="py-2.5 px-3.5 align-top">
+                                    <span className="font-semibold text-stone-900 block">
+                                      {tx.description}
+                                    </span>
+                                    {matchedEntry ? (
+                                      <span className="text-[11px] text-emerald-700 block mt-0.5">
+                                        ↳ Par no sistema: {matchedEntry.description}
+                                      </span>
+                                    ) : (
+                                      <span className="text-[11px] text-amber-700 block mt-0.5">
+                                        Sem par automático no sistema
+                                      </span>
+                                    )}
+                                  </td>
+                                  <td
+                                    className={`py-2.5 px-3.5 text-right font-mono tabular-nums font-bold whitespace-nowrap align-top ${
+                                      isExp ? "text-rose-700" : "text-emerald-700"
+                                    }`}
+                                  >
+                                    {isExp ? "-" : "+"}
+                                    {formatMoney(tx.amount)}
+                                  </td>
+                                  <td className="py-2.5 px-3.5 text-right align-middle whitespace-nowrap">
+                                    {isReconciled ? (
+                                      <Badge className="bg-emerald-50 text-emerald-800 border border-emerald-200 text-[11px] font-semibold px-2 py-0.5 gap-1">
+                                        <CheckCircle2 className="w-3 h-3" />
+                                        Conciliado
+                                      </Badge>
+                                    ) : matchedEntry ? (
+                                      <div className="inline-flex items-center gap-1">
+                                        <Button
+                                          type="button"
+                                          size="sm"
+                                          disabled={reconcilingRowTxId === tx.id}
+                                          onClick={() => handleReconcileSinglePair(row)}
+                                          className="h-7 px-2.5 text-[11px] font-semibold bg-[#047857] hover:bg-[#036348] text-white cursor-pointer"
+                                        >
+                                          {reconcilingRowTxId === tx.id ? "..." : "Conciliar"}
+                                        </Button>
+                                        <Button
+                                          type="button"
+                                          size="icon"
+                                          variant="ghost"
+                                          title="Desvincular par"
+                                          onClick={() => handleUnlinkPair(tx.id)}
+                                          className="h-7 w-7 text-stone-400 hover:text-stone-700 cursor-pointer"
+                                        >
+                                          <X className="w-3.5 h-3.5" />
+                                        </Button>
+                                      </div>
+                                    ) : (
+                                      <div className="inline-flex items-center gap-1">
+                                        <Button
+                                          type="button"
+                                          size="sm"
+                                          variant="outline"
+                                          disabled={creatingBankTxId === tx.id}
+                                          onClick={() => handleCreateFromBankTx(tx)}
+                                          className="h-7 px-2 text-[11px] font-semibold gap-1 border-emerald-300 text-[#047857] hover:bg-emerald-50 cursor-pointer"
+                                        >
+                                          <Plus className="w-3 h-3" />
+                                          {creatingBankTxId === tx.id ? "..." : "Lançar"}
+                                        </Button>
+                                        <Button
+                                          type="button"
+                                          size="sm"
+                                          variant={isLinkingThis ? "default" : "ghost"}
+                                          onClick={() =>
+                                            setLinkingTxId(isLinkingThis ? null : tx.id)
+                                          }
+                                          title="Vincular a um lançamento na tabela da direita"
+                                          className={`h-7 px-2 text-[11px] font-medium gap-1 cursor-pointer ${
+                                            isLinkingThis
+                                              ? "bg-amber-600 hover:bg-amber-700 text-white"
+                                              : "text-stone-600 hover:text-stone-900"
+                                          }`}
+                                        >
+                                          <Link2 className="w-3 h-3" />
+                                          {isLinkingThis ? "Cancelar" : "Vincular"}
+                                        </Button>
+                                      </div>
+                                    )}
+                                  </td>
+                                </tr>
+                              );
+                            })
+                          )}
+                        </tbody>
+                      </table>
+                    </div>
+                  </Card>
+                )}
+
+                {/* TABELA 2 (DIREITA): LANÇAMENTOS NO SISTEMA (PEDEMULEKE) */}
+                <Card className="bg-white border border-stone-200 rounded-xl shadow-2xs overflow-hidden">
+                  <div className="p-3.5 border-b border-stone-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-stone-50/50">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <h3 className="text-xs font-bold uppercase tracking-wide text-stone-800 whitespace-nowrap">
+                        Lançamentos no Sistema
+                      </h3>
+                      <div className="relative flex-1 min-w-[140px] max-w-[200px]">
+                        <Search className="w-3.5 h-3.5 text-stone-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                        <Input
+                          value={searchTerm}
+                          onChange={(e) => setSearchTerm(e.target.value)}
+                          placeholder="Buscar..."
+                          className="h-7 pl-7 text-xs bg-white"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-1 shrink-0">
+                      {[
+                        { id: "all", label: "Todos" },
+                        { id: "pending", label: "Pendentes" },
+                        { id: "reconciled", label: "Conciliados" },
+                      ].map((f) => (
+                        <button
+                          key={f.id}
+                          type="button"
+                          onClick={() => setStatusFilter(f.id)}
+                          className={`px-2.5 py-1 rounded-md text-[11px] font-semibold cursor-pointer ${
+                            statusFilter === f.id
+                              ? "bg-stone-900 text-white"
+                              : "bg-stone-100 text-stone-600 hover:bg-stone-200"
+                          }`}
+                        >
+                          {f.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-xs">
+                      <thead>
+                        <tr className="border-b border-stone-200 bg-stone-50/70 text-stone-500 uppercase text-[10px]">
+                          <th className="text-left py-2.5 px-3.5">Data</th>
+                          <th className="text-left py-2.5 px-3.5">Descrição</th>
+                          <th className="text-left py-2.5 px-3.5">Conta</th>
+                          <th className="text-right py-2.5 px-3.5">Valor</th>
+                          <th className="text-right py-2.5 px-3.5">Status</th>
                         </tr>
-                      );
-                    })
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </Card>
+                      </thead>
+                      <tbody className="divide-y divide-stone-100">
+                        {filteredEntries.length === 0 ? (
+                          <tr>
+                            <td colSpan={5} className="py-10 text-center text-stone-400">
+                              Nenhum lançamento encontrado neste filtro.
+                            </td>
+                          </tr>
+                        ) : (
+                          filteredEntries.map((entry) => {
+                            const isExp = entry.entry_type === "expense";
+                            const dateStr = (entry.paid_at || entry.due_date || "").slice(0, 10);
+                            const formattedDate = dateStr
+                              ? dateStr.split("-").reverse().join("/")
+                              : "—";
+                            const accLabel =
+                              bankNameMap[entry.account_id] ||
+                              bankNameMap[entry.account_code] ||
+                              entry.account_code;
+                            const isPairedInOfx = pairedEntryIds.has(entry.id);
+                            const isHovered = hoveredEntryId === entry.id;
+                            const canLinkHere =
+                              Boolean(linkingRow) &&
+                              !entry.is_reconciled &&
+                              entry.entry_type === linkingRow.tx.type;
+
+                            return (
+                              <tr
+                                key={entry.id}
+                                className={
+                                  isHovered
+                                    ? "bg-emerald-50/70 ring-1 ring-inset ring-emerald-300"
+                                    : isPairedInOfx
+                                      ? "bg-emerald-50/25 hover:bg-emerald-50/50"
+                                      : "hover:bg-stone-50/70"
+                                }
+                              >
+                                <td className="py-2.5 px-3.5 font-mono text-stone-600 whitespace-nowrap">
+                                  {formattedDate}
+                                </td>
+                                <td className="py-2.5 px-3.5">
+                                  <div className="flex items-center gap-1.5 flex-wrap">
+                                    <span className="font-semibold text-stone-900">
+                                      {entry.description}
+                                    </span>
+                                    {isPairedInOfx && (
+                                      <Badge className="bg-emerald-100 text-emerald-800 border-0 text-[9px] px-1.5 py-0">
+                                        OFX
+                                      </Badge>
+                                    )}
+                                  </div>
+                                  <span className="text-[11px] text-stone-400">{entry.category}</span>
+                                </td>
+                                <td className="py-2.5 px-3.5 text-stone-700">{accLabel}</td>
+                                <td
+                                  className={`py-2.5 px-3.5 text-right font-mono tabular-nums font-bold whitespace-nowrap ${
+                                    isExp ? "text-rose-700" : "text-emerald-700"
+                                  }`}
+                                >
+                                  {isExp ? "-" : "+"}
+                                  {formatMoney(entry.amount)}
+                                </td>
+                                <td className="py-2.5 px-3.5 text-right whitespace-nowrap">
+                                  {canLinkHere ? (
+                                    <Button
+                                      type="button"
+                                      size="sm"
+                                      disabled={reconcilingRowTxId === linkingRow.tx.id}
+                                      onClick={() =>
+                                        handleLinkExistingEntry(linkingRow.tx.id, entry.id)
+                                      }
+                                      className="h-7 px-2.5 text-[11px] font-semibold bg-amber-600 hover:bg-amber-700 text-white gap-1 cursor-pointer"
+                                    >
+                                      <Link2 className="w-3 h-3" />
+                                      Vincular aqui
+                                    </Button>
+                                  ) : (
+                                    <Button
+                                      type="button"
+                                      size="sm"
+                                      disabled={togglingId === entry.id}
+                                      variant={entry.is_reconciled ? "outline" : "default"}
+                                      onClick={() => handleToggleReconciled(entry)}
+                                      title={
+                                        entry.is_reconciled
+                                          ? "Clique para desfazer a conferência"
+                                          : "Marcar manualmente como conferido com o extrato do banco"
+                                      }
+                                      className={`h-7 px-2.5 text-[11px] font-semibold gap-1 cursor-pointer ${
+                                        entry.is_reconciled
+                                          ? "border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100"
+                                          : "bg-stone-900 hover:bg-black text-white"
+                                      }`}
+                                    >
+                                      {entry.is_reconciled ? (
+                                        <>
+                                          <CheckCircle2 className="w-3 h-3" />
+                                          Conciliado
+                                        </>
+                                      ) : (
+                                        <>
+                                          <Clock className="w-3 h-3" />
+                                          Marcar conferido
+                                        </>
+                                      )}
+                                    </Button>
+                                  )}
+                                </td>
+                              </tr>
+                            );
+                          })
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </Card>
+              </div>
+            );
+          })()}
         </>
       ) : (
         <div className="space-y-4">
