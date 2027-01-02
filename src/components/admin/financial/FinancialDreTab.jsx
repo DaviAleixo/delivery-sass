@@ -6,6 +6,7 @@ import { startOfMonth, endOfMonth, subMonths, addMonths, format } from "date-fns
 import { ptBR } from "date-fns/locale";
 import { supabase, isSupabaseConfigured } from "@/lib/supabase";
 import { fetchAccountingCmvReport } from "@/services/stockService";
+import { DEFAULT_CARD_RULES, fetchCardRules } from "@/services/financialService";
 
 const toNum = (v) => {
   const n = Number(v);
@@ -21,7 +22,7 @@ export default function FinancialDreTab({ tenantId }) {
   const [monthsCount, setMonthsCount] = useState(3);
   const [endAnchor, setEndAnchor] = useState(() => new Date());
   const [isLoading, setIsLoading] = useState(false);
-  const [expanded, setExpanded] = useState({ revenue: false, expenses: true });
+  const [expanded, setExpanded] = useState({ revenue: false, cardFees: false, expenses: true });
   const [monthlyData, setMonthlyData] = useState([]);
 
   const monthsList = useMemo(() => {
@@ -50,11 +51,11 @@ export default function FinancialDreTab({ tenantId }) {
       const rangeStart = monthsList[0].start.toISOString();
       const rangeEnd = monthsList[monthsList.length - 1].end.toISOString();
 
-      const [ordersRes, entriesRes, ...cmvResults] = await Promise.all([
+      const [ordersRes, entriesRes, rulesRes, ...cmvResults] = await Promise.all([
         supabase
           .from("orders")
           .select(
-            "id, total_amount, total, discount_amount, discount, cashback_discount, status, order_type, table_number, table_session_id, created_date"
+            "id, total_amount, total, discount_amount, discount, cashback_discount, payment_method, status, order_type, table_number, table_session_id, created_date"
           )
           .eq("tenant_id", tenantId)
           .gte("created_date", rangeStart)
@@ -68,6 +69,7 @@ export default function FinancialDreTab({ tenantId }) {
           .gte("due_date", monthsList[0].startStr)
           .lte("due_date", monthsList[monthsList.length - 1].endStr)
           .limit(3000),
+        fetchCardRules(tenantId).catch(() => []),
         ...monthsList.map((m) =>
           fetchAccountingCmvReport(tenantId, m.startStr, m.endStr).catch(() => [])
         ),
@@ -75,6 +77,11 @@ export default function FinancialDreTab({ tenantId }) {
 
       const orders = ordersRes.data || [];
       const entries = entriesRes.data || [];
+      const feePctByMethod = {};
+      for (const def of DEFAULT_CARD_RULES) {
+        const found = (rulesRes || []).find((r) => r.method_key === def.method_key);
+        feePctByMethod[def.method_key] = toNum(found ? found.fee_percent : def.fee_percent);
+      }
 
       const computed = monthsList.map((m, idx) => {
         const monthOrders = orders.filter((o) => {
@@ -88,12 +95,24 @@ export default function FinancialDreTab({ tenantId }) {
         let balcaoRev = 0;
         let tableRev = 0;
         let discounts = 0;
+        const cardFeesByMethod = { pix: 0, debito: 0, credito: 0, vr: 0 };
 
         for (const o of monthOrders) {
           const net = toNum(o.total_amount ?? o.total);
           const disc = toNum(o.discount_amount) + toNum(o.cashback_discount);
           const gross = net + disc;
           discounts += disc;
+
+          const pm = String(o.payment_method || "").toLowerCase();
+          if (pm.includes("pix")) {
+            cardFeesByMethod.pix += (net * (feePctByMethod.pix || 0)) / 100;
+          } else if (pm.includes("deb")) {
+            cardFeesByMethod.debito += (net * (feePctByMethod.debito || 0)) / 100;
+          } else if (pm.includes("vr") || pm.includes("vale") || pm.includes("refe")) {
+            cardFeesByMethod.vr += (net * (feePctByMethod.vr || 0)) / 100;
+          } else if (pm.includes("cred") || pm.includes("cart")) {
+            cardFeesByMethod.credito += (net * (feePctByMethod.credito || 0)) / 100;
+          }
 
           const ot = String(o.order_type || "").toLowerCase();
           const tn = String(o.table_number || "").trim().toLowerCase();
@@ -115,7 +134,12 @@ export default function FinancialDreTab({ tenantId }) {
 
         const cmvRows = Array.isArray(cmvResults[idx]) ? cmvResults[idx] : [];
         const cmv = cmvRows.reduce((s, r) => s + toNum(r.total_cmv), 0);
-        const grossProfit = netRevenue - cmv;
+        const cardFees =
+          cardFeesByMethod.pix +
+          cardFeesByMethod.debito +
+          cardFeesByMethod.credito +
+          cardFeesByMethod.vr;
+        const grossProfit = netRevenue - cmv - cardFees;
 
         const monthEntries = entries.filter((e) => {
           const refDate = (e.paid_at || e.due_date || "").slice(0, 7);
@@ -152,6 +176,8 @@ export default function FinancialDreTab({ tenantId }) {
           discounts,
           netRevenue,
           cmv,
+          cardFees,
+          cardFeesByMethod,
           grossProfit,
           expensesByCat,
           totalExpenses,
@@ -193,6 +219,11 @@ export default function FinancialDreTab({ tenantId }) {
       discounts: sum("discounts"),
       netRevenue: sum("netRevenue"),
       cmv: sum("cmv"),
+      cardFees: sum("cardFees"),
+      cardFeesPix: monthlyData.reduce((s, m) => s + toNum(m.cardFeesByMethod?.pix), 0),
+      cardFeesDebito: monthlyData.reduce((s, m) => s + toNum(m.cardFeesByMethod?.debito), 0),
+      cardFeesCredito: monthlyData.reduce((s, m) => s + toNum(m.cardFeesByMethod?.credito), 0),
+      cardFeesVr: monthlyData.reduce((s, m) => s + toNum(m.cardFeesByMethod?.vr), 0),
       grossProfit: sum("grossProfit"),
       totalExpenses: sum("totalExpenses"),
       operatingProfit: sum("operatingProfit"),
@@ -216,7 +247,7 @@ export default function FinancialDreTab({ tenantId }) {
         <div>
           <h2 className="text-sm font-bold text-stone-900">DRE Gerencial (Demonstrativo de Resultado)</h2>
           <p className="text-xs text-stone-500">
-            Visão consolidada de Receitas − Descontos − CMV − Despesas Pagas = Lucro Real
+            Visão consolidada de Receitas − Descontos − CMV − Taxas de Cartão − Despesas Pagas = Lucro Real
           </p>
         </div>
 
@@ -232,7 +263,7 @@ export default function FinancialDreTab({ tenantId }) {
               <ChevronLeft className="w-4 h-4" />
             </Button>
             <span className="text-xs font-bold text-stone-800 px-2 min-w-[140px] text-center">
-              {periodRangeLabel}
+              {monthsCount === 1 ? monthsList[0]?.shortLabel : periodRangeLabel}
             </span>
             <Button
               type="button"
@@ -246,7 +277,7 @@ export default function FinancialDreTab({ tenantId }) {
           </div>
 
           <div className="inline-flex rounded-lg border border-stone-200 overflow-hidden">
-            {[3, 6].map((n) => (
+            {[1, 3, 6, 12].map((n) => (
               <button
                 key={n}
                 type="button"
@@ -257,10 +288,22 @@ export default function FinancialDreTab({ tenantId }) {
                     : "bg-white text-stone-600 hover:bg-stone-50"
                 }`}
               >
-                {n} meses
+                {n === 1 ? "1 mês" : `${n} meses`}
               </button>
             ))}
           </div>
+
+          {format(endAnchor, "yyyy-MM") !== format(new Date(), "yyyy-MM") && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setEndAnchor(new Date())}
+              className="h-8 px-2.5 text-xs font-semibold cursor-pointer"
+            >
+              Mês atual
+            </Button>
+          )}
 
           <Button
             type="button"
@@ -396,6 +439,52 @@ export default function FinancialDreTab({ tenantId }) {
                   {formatDreNum(totals.cmv)}
                 </td>
               </tr>
+
+              {/* (-) TAXAS DE CARTÃO / MAQUININHA */}
+              <tr
+                onClick={() => toggle("cardFees")}
+                className="hover:bg-stone-50 cursor-pointer transition-colors"
+              >
+                <td className="py-2.5 px-4 font-sans font-semibold text-rose-700 flex items-center gap-1.5">
+                  {expanded.cardFees ? (
+                    <ChevronDown className="w-3.5 h-3.5 text-stone-400" />
+                  ) : (
+                    <ChevronRight className="w-3.5 h-3.5 text-stone-400" />
+                  )}
+                  <span>(-) TAXAS DE CARTÃO / MAQUININHA (MDR)</span>
+                </td>
+                {monthlyData.map((m) => (
+                  <td key={m.key} className="py-2.5 px-4 text-right text-rose-700">
+                    {formatDreNum(m.cardFees)}
+                  </td>
+                ))}
+                <td className="py-2.5 px-4 text-right font-semibold text-rose-700 bg-stone-50/70">
+                  {formatDreNum(totals.cardFees)}
+                </td>
+              </tr>
+
+              {expanded.cardFees && (
+                <>
+                  {[
+                    { key: "pix", label: "• Pix (Maquininha / Online)", total: totals.cardFeesPix },
+                    { key: "debito", label: "• Cartão de Débito", total: totals.cardFeesDebito },
+                    { key: "credito", label: "• Cartão de Crédito", total: totals.cardFeesCredito },
+                    { key: "vr", label: "• Vale-Refeição / Alimentação", total: totals.cardFeesVr },
+                  ].map((item) => (
+                    <tr key={item.key} className="bg-stone-50/40 text-stone-600">
+                      <td className="py-2 pl-10 pr-4 font-sans text-[11px]">{item.label}</td>
+                      {monthlyData.map((m) => (
+                        <td key={m.key} className="py-2 px-4 text-right text-[11px]">
+                          {formatDreNum(m.cardFeesByMethod?.[item.key])}
+                        </td>
+                      ))}
+                      <td className="py-2 px-4 text-right text-[11px] bg-stone-100/50">
+                        {formatDreNum(item.total)}
+                      </td>
+                    </tr>
+                  ))}
+                </>
+              )}
 
               {/* (=) LUCRO OPERACIONAL BRUTO */}
               <tr className="bg-stone-50/80 font-bold text-stone-900">
