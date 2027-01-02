@@ -1896,7 +1896,7 @@ export default function CashManagement() {
                 }
                 setClosingConfirmModalVisible(true);
               }}
-              disabled={isSavingClosing || closingSaved || !hasCountedInput || (!isCashDrawerOpen && periodMode === "today")}
+              disabled={isSavingClosing || closingSaved || (!isCashDrawerOpen && periodMode === "today")}
               className={`rounded-lg text-xs font-semibold px-5 py-2.5 shadow-xs gap-2 cursor-pointer transition-all disabled:opacity-50 ${
                 closingSaved
                   ? "bg-emerald-700 hover:bg-emerald-800 text-white"
