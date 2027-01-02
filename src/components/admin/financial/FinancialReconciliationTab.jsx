@@ -4,6 +4,14 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
   ArrowLeftRight,
   CheckCircle2,
   Clock,
@@ -57,6 +65,8 @@ export default function FinancialReconciliationTab({ tenantId, banksList = [] })
   const [linkingTxId, setLinkingTxId] = useState(null);
   const [ofxFilter, setOfxFilter] = useState("all"); // "all" | "matched" | "unmatched"
   const [hoveredEntryId, setHoveredEntryId] = useState(null);
+  const [importModalOpen, setImportModalOpen] = useState(false);
+  const [importTargetBankId, setImportTargetBankId] = useState("banks");
   const fileInputRef = useRef(null);
 
   // Taxas de Cartão & Repasse
@@ -149,6 +159,15 @@ export default function FinancialReconciliationTab({ tenantId, banksList = [] })
     return entry.account_id === filter;
   }, []);
 
+  const openImportModal = () => {
+    const preselected =
+      accountFilter !== "all" && accountFilter !== "banks" && accountFilter !== "cash"
+        ? accountFilter
+        : (banksList.find((b) => b.is_default) || banksList[0])?.id || "banks";
+    setImportTargetBankId(preselected);
+    setImportModalOpen(true);
+  };
+
   const handleStatementFile = async (e) => {
     const file = e.target.files?.[0];
     e.target.value = "";
@@ -161,8 +180,7 @@ export default function FinancialReconciliationTab({ tenantId, banksList = [] })
         return;
       }
 
-      const activeBankScope =
-        accountFilter !== "all" && accountFilter !== "cash" ? accountFilter : "banks";
+      const activeBankScope = importTargetBankId || "banks";
 
       const usedEntryIds = new Set();
       let matchedCount = 0;
@@ -191,6 +209,7 @@ export default function FinancialReconciliationTab({ tenantId, banksList = [] })
       setLinkingTxId(null);
       setStatementResult({
         fileName: file.name,
+        targetBankId: activeBankScope,
         rows,
       });
 
@@ -332,7 +351,10 @@ export default function FinancialReconciliationTab({ tenantId, banksList = [] })
     if (!tenantId || !tx) return;
     setCreatingBankTxId(tx.id);
     try {
-      const defaultBank = banksList.find((b) => b.is_default) || banksList[0] || null;
+      const chosenBankId =
+        statementResult?.targetBankId && statementResult.targetBankId !== "banks"
+          ? statementResult.targetBankId
+          : (banksList.find((b) => b.is_default) || banksList[0])?.id || null;
       const created = await createFinancialEntry({
         tenantId,
         entryType: tx.type,
@@ -340,7 +362,7 @@ export default function FinancialReconciliationTab({ tenantId, banksList = [] })
         category: tx.type === "expense" ? "Taxas Bancárias / Outros" : "Outras Receitas",
         amount: tx.amount,
         accountCode: "bank",
-        accountId: defaultBank?.id || null,
+        accountId: chosenBankId,
         status: "paid",
         dueDate: tx.date,
         sourceType: "bank_ofx",
@@ -523,7 +545,7 @@ export default function FinancialReconciliationTab({ tenantId, banksList = [] })
                 type="button"
                 variant="outline"
                 size="sm"
-                onClick={() => fileInputRef.current?.click()}
+                onClick={openImportModal}
                 className="h-8 text-xs gap-1.5 border-emerald-200 bg-emerald-50/70 text-[#047857] hover:bg-emerald-100 cursor-pointer"
               >
                 <Upload className="w-3.5 h-3.5" />
@@ -854,41 +876,42 @@ export default function FinancialReconciliationTab({ tenantId, banksList = [] })
 
                 {/* TABELA 2 (DIREITA): LANÇAMENTOS NO SISTEMA (PEDEMULEKE) */}
                 <Card className="bg-white border border-stone-200 rounded-xl shadow-2xs overflow-hidden">
-                  <div className="p-3.5 border-b border-stone-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-stone-50/50">
-                    <div className="flex items-center gap-2 min-w-0">
+                  <div className="p-3.5 border-b border-stone-100 space-y-2.5 bg-stone-50/50">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
                       <h3 className="text-xs font-bold uppercase tracking-wide text-stone-800 whitespace-nowrap">
                         Lançamentos no Sistema
                       </h3>
-                      <div className="relative flex-1 min-w-[140px] max-w-[200px]">
-                        <Search className="w-3.5 h-3.5 text-stone-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
-                        <Input
-                          value={searchTerm}
-                          onChange={(e) => setSearchTerm(e.target.value)}
-                          placeholder="Buscar..."
-                          className="h-7 pl-7 text-xs bg-white"
-                        />
+
+                      <div className="flex items-center gap-1 shrink-0">
+                        {[
+                          { id: "all", label: "Todos" },
+                          { id: "pending", label: "Pendentes" },
+                          { id: "reconciled", label: "Conciliados" },
+                        ].map((f) => (
+                          <button
+                            key={f.id}
+                            type="button"
+                            onClick={() => setStatusFilter(f.id)}
+                            className={`px-2.5 py-1 rounded-md text-[11px] font-semibold cursor-pointer ${
+                              statusFilter === f.id
+                                ? "bg-stone-900 text-white"
+                                : "bg-stone-100 text-stone-600 hover:bg-stone-200"
+                            }`}
+                          >
+                            {f.label}
+                          </button>
+                        ))}
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-1 shrink-0">
-                      {[
-                        { id: "all", label: "Todos" },
-                        { id: "pending", label: "Pendentes" },
-                        { id: "reconciled", label: "Conciliados" },
-                      ].map((f) => (
-                        <button
-                          key={f.id}
-                          type="button"
-                          onClick={() => setStatusFilter(f.id)}
-                          className={`px-2.5 py-1 rounded-md text-[11px] font-semibold cursor-pointer ${
-                            statusFilter === f.id
-                              ? "bg-stone-900 text-white"
-                              : "bg-stone-100 text-stone-600 hover:bg-stone-200"
-                          }`}
-                        >
-                          {f.label}
-                        </button>
-                      ))}
+                    <div className="relative w-full">
+                      <Search className="w-3.5 h-3.5 text-stone-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                      <Input
+                        value={searchTerm}
+                        onChange={(e) => setSearchTerm(e.target.value)}
+                        placeholder="Buscar lançamento por descrição ou categoria..."
+                        className="h-8 pl-8 text-xs bg-white w-full"
+                      />
                     </div>
                   </div>
 
@@ -1141,6 +1164,67 @@ export default function FinancialReconciliationTab({ tenantId, banksList = [] })
           </Card>
         </div>
       )}
+
+      <Dialog open={importModalOpen} onOpenChange={setImportModalOpen}>
+        <DialogContent className="sm:max-w-md bg-white">
+          <DialogHeader>
+            <DialogTitle className="text-base font-bold text-stone-900">
+              Importar Extrato Bancário (.OFX / .CSV)
+            </DialogTitle>
+            <DialogDescription className="text-xs text-stone-500">
+              Selecione a conta bancária referente a este extrato para cruzar e lançar os valores na conta certa.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-3 py-2">
+            <label className="text-xs font-semibold text-stone-700 block">
+              Conta Bancária do Extrato
+            </label>
+            <select
+              value={importTargetBankId}
+              onChange={(e) => setImportTargetBankId(e.target.value)}
+              className="w-full h-9 rounded-lg border border-stone-300 bg-white px-3 text-xs font-medium text-stone-800 focus:outline-none focus:ring-1 focus:ring-stone-400"
+            >
+              {banksList.length > 0 ? (
+                <>
+                  {banksList.map((b) => (
+                    <option key={b.id} value={b.id}>
+                      {b.name} {b.is_default ? "(Padrão)" : ""}
+                    </option>
+                  ))}
+                  <option value="banks">Todos os bancos cadastrados</option>
+                </>
+              ) : (
+                <option value="banks">Conta Bancária Principal</option>
+              )}
+            </select>
+          </div>
+
+          <DialogFooter className="gap-2 sm:gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setImportModalOpen(false)}
+              className="cursor-pointer"
+            >
+              Cancelar
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              onClick={() => {
+                setImportModalOpen(false);
+                fileInputRef.current?.click();
+              }}
+              className="bg-[#047857] hover:bg-[#036348] text-white gap-1.5 cursor-pointer"
+            >
+              <Upload className="w-3.5 h-3.5" />
+              Selecionar arquivo (.OFX / .CSV)
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
