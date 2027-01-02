@@ -139,27 +139,36 @@ export default function FinancialOverviewTab({
       {/* 1. BLOCO SUPERIOR ESTILO CONTA AZUL: A RECEBER | A PAGAR */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         {/* A RECEBER */}
-        <div className="space-y-2">
-          <div className="flex items-center justify-between px-0.5">
+        <Card className="bg-white border border-stone-200 rounded-xl shadow-2xs overflow-hidden">
+          <div className="px-4 py-3 border-b border-stone-100 flex items-center justify-between gap-2">
             <h2 className="text-sm font-bold text-stone-800 flex items-center gap-1.5">
               <ArrowUpRight className="w-4 h-4 text-emerald-700" />
               A receber
             </h2>
-            <button
-              type="button"
-              onClick={() => onNewEntry("income", "pending")}
-              className="inline-flex items-center gap-1 text-xs font-semibold text-[#047857] hover:text-[#036348] cursor-pointer"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              Nova receita
-            </button>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => onOpenPayables("receivable")}
+                className="text-xs font-medium text-stone-500 hover:text-stone-800 cursor-pointer transition-colors"
+              >
+                Ver agenda
+              </button>
+              <button
+                type="button"
+                onClick={() => onNewEntry("income", "pending")}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-emerald-200 bg-emerald-50/70 text-xs font-semibold text-[#047857] hover:bg-emerald-100/80 cursor-pointer transition-colors"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                Nova receita
+              </button>
+            </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="p-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
             <button
               type="button"
               onClick={() => onOpenPayables("receivable")}
-              className="text-left bg-white border border-stone-200 hover:border-stone-300 rounded-xl p-4 shadow-2xs transition-colors cursor-pointer"
+              className="text-left bg-stone-50/70 hover:bg-stone-100/80 border border-stone-200/80 rounded-lg p-3.5 transition-colors cursor-pointer"
             >
               <p className="text-xl sm:text-2xl font-bold font-mono tabular-nums text-emerald-700">
                 {formatMoney(overdueReceivableTotal)}
@@ -170,7 +179,7 @@ export default function FinancialOverviewTab({
             <button
               type="button"
               onClick={() => onOpenPayables("receivable")}
-              className="text-left bg-white border border-stone-200 hover:border-stone-300 rounded-xl p-4 shadow-2xs transition-colors cursor-pointer"
+              className="text-left bg-stone-50/70 hover:bg-stone-100/80 border border-stone-200/80 rounded-lg p-3.5 transition-colors cursor-pointer"
             >
               <p className="text-xl sm:text-2xl font-bold font-mono tabular-nums text-emerald-700">
                 {formatMoney(dueTodayReceivableTotal)}
@@ -181,33 +190,42 @@ export default function FinancialOverviewTab({
               </span>
             </button>
           </div>
-        </div>
+        </Card>
 
         {/* A PAGAR */}
-        <div className="space-y-2">
-          <div className="flex items-center justify-between px-0.5">
+        <Card className="bg-white border border-stone-200 rounded-xl shadow-2xs overflow-hidden">
+          <div className="px-4 py-3 border-b border-stone-100 flex items-center justify-between gap-2">
             <h2 className="text-sm font-bold text-stone-800 flex items-center gap-1.5">
               <ArrowDownRight className="w-4 h-4 text-rose-600" />
               A pagar
             </h2>
-            <button
-              type="button"
-              onClick={() => onNewEntry("expense", "pending")}
-              className="inline-flex items-center gap-1 text-xs font-semibold text-rose-700 hover:text-rose-800 cursor-pointer"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              Nova despesa
-            </button>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => onOpenPayables("payable")}
+                className="text-xs font-medium text-stone-500 hover:text-stone-800 cursor-pointer transition-colors"
+              >
+                Ver agenda
+              </button>
+              <button
+                type="button"
+                onClick={() => onNewEntry("expense", "pending")}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-rose-200 bg-rose-50/70 text-xs font-semibold text-rose-700 hover:bg-rose-100/80 cursor-pointer transition-colors"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                Nova despesa
+              </button>
+            </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="p-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
             <button
               type="button"
               onClick={() => onOpenPayables("overdue")}
-              className={`text-left bg-white border rounded-xl p-4 shadow-2xs transition-colors cursor-pointer ${
+              className={`text-left border rounded-lg p-3.5 transition-colors cursor-pointer ${
                 Number(kpis.overdue_payable_count || 0) > 0
-                  ? "border-rose-200 bg-rose-50/30 hover:border-rose-300"
-                  : "border-stone-200 hover:border-stone-300"
+                  ? "border-rose-200 bg-rose-50/40 hover:bg-rose-50/80"
+                  : "bg-stone-50/70 hover:bg-stone-100/80 border-stone-200/80"
               }`}
             >
               <div className="flex items-center justify-between gap-1">
@@ -226,7 +244,7 @@ export default function FinancialOverviewTab({
             <button
               type="button"
               onClick={() => onOpenPayables("payable")}
-              className="text-left bg-white border border-stone-200 hover:border-stone-300 rounded-xl p-4 shadow-2xs transition-colors cursor-pointer"
+              className="text-left bg-stone-50/70 hover:bg-stone-100/80 border border-stone-200/80 rounded-lg p-3.5 transition-colors cursor-pointer"
             >
               <p className="text-xl sm:text-2xl font-bold font-mono tabular-nums text-rose-600">
                 {formatMoney(kpis.due_today_payable_total)}
@@ -237,7 +255,7 @@ export default function FinancialOverviewTab({
               </span>
             </button>
           </div>
-        </div>
+        </Card>
       </div>
 
       {/* 2. GRID 3 COLUNAS ESTILO CONTA AZUL: CONTAS | FLUXO DIÁRIO | REALIZADO VS PREVISTO */}
