@@ -490,6 +490,9 @@ export default function FinancialPayrollTab({
                     PAYROLL_FREQUENCIES.find((f) => f.id === row.payment_frequency)?.label ||
                     "Mensal";
                   const ccName = row.cost_center_id ? costCenterMap[row.cost_center_id] : null;
+                  const linkedUser = row.admin_user_id
+                    ? adminUsers.find((u) => u.id === row.admin_user_id)
+                    : null;
                   const entry = row.payrollEntry;
 
                   return (
@@ -497,6 +500,11 @@ export default function FinancialPayrollTab({
                       <td className="py-3 px-4">
                         <div className="flex items-center gap-1.5 flex-wrap">
                           <span className="font-semibold text-stone-900">{row.name}</span>
+                          {linkedUser && (
+                            <Badge className="bg-blue-50 text-blue-700 border-blue-200 text-[9px] px-1.5 py-0 font-mono">
+                              @{linkedUser.username}
+                            </Badge>
+                          )}
                           {ccName && (
                             <Badge className="bg-stone-100 text-stone-600 border-stone-200 text-[9px] px-1.5 py-0">
                               {ccName}
