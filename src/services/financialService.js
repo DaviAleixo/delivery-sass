@@ -259,6 +259,24 @@ export function formatCnpj(raw) {
   return `${d.slice(0, 2)}.${d.slice(2, 5)}.${d.slice(5, 8)}/${d.slice(8, 12)}-${d.slice(12)}`;
 }
 
+export function formatBankAgency(raw) {
+  const clean = String(raw || "")
+    .toUpperCase()
+    .replace(/[^0-9X]/g, "")
+    .slice(0, 5);
+  if (clean.length <= 4) return clean;
+  return `${clean.slice(0, 4)}-${clean.slice(4)}`;
+}
+
+export function formatBankAccountNumber(raw) {
+  const clean = String(raw || "")
+    .toUpperCase()
+    .replace(/[^0-9X]/g, "")
+    .slice(0, 12);
+  if (clean.length <= 1) return clean;
+  return `${clean.slice(0, -1)}-${clean.slice(-1)}`;
+}
+
 export async function createBankAccount({
   tenantId,
   name,

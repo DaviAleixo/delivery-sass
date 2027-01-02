@@ -61,6 +61,8 @@ import {
   FINANCIAL_CATEGORIES,
   ACCOUNT_LABELS,
   formatCnpj,
+  formatBankAgency,
+  formatBankAccountNumber,
 } from "@/services/financialService";
 
 const brlFormatter = new Intl.NumberFormat("pt-BR", {
@@ -552,8 +554,10 @@ export default function Financial() {
     setBankFormKind(bank.account_kind || "checking");
     setBankFormCode(bank.bank_code || "");
     setBankFormCnpj(bank.institution_cnpj ? formatCnpj(bank.institution_cnpj) : "");
-    setBankFormAgency(bank.agency || "");
-    setBankFormAccountNumber(bank.account_number || "");
+    setBankFormAgency(bank.agency ? formatBankAgency(bank.agency) : "");
+    setBankFormAccountNumber(
+      bank.account_number ? formatBankAccountNumber(bank.account_number) : ""
+    );
     setBankFormDefault(Boolean(bank.is_default));
   };
 
@@ -1784,7 +1788,9 @@ export default function Financial() {
                   <Label className="text-[11px] font-semibold text-stone-700">Cód. Banco</Label>
                   <Input
                     value={bankFormCode}
-                    onChange={(e) => setBankFormCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                    inputMode="numeric"
+                    maxLength={3}
+                    onChange={(e) => setBankFormCode(e.target.value.replace(/\D/g, "").slice(0, 3))}
                     placeholder="Ex: 380"
                     className="h-9 text-xs font-mono bg-white"
                   />
@@ -1793,9 +1799,10 @@ export default function Financial() {
                   <Label className="text-[11px] font-semibold text-stone-700">Agência</Label>
                   <Input
                     value={bankFormAgency}
-                    onChange={(e) => setBankFormAgency(e.target.value)}
-                    maxLength={20}
-                    placeholder="0001"
+                    inputMode="numeric"
+                    maxLength={6}
+                    onChange={(e) => setBankFormAgency(formatBankAgency(e.target.value))}
+                    placeholder="0001 ou 1234-5"
                     className="h-9 text-xs font-mono bg-white"
                   />
                 </div>
@@ -1803,8 +1810,11 @@ export default function Financial() {
                   <Label className="text-[11px] font-semibold text-stone-700">Conta c/ Dígito</Label>
                   <Input
                     value={bankFormAccountNumber}
-                    onChange={(e) => setBankFormAccountNumber(e.target.value)}
-                    maxLength={30}
+                    inputMode="numeric"
+                    maxLength={14}
+                    onChange={(e) =>
+                      setBankFormAccountNumber(formatBankAccountNumber(e.target.value))
+                    }
                     placeholder="123456-7"
                     className="h-9 text-xs font-mono bg-white"
                   />
@@ -1818,6 +1828,7 @@ export default function Financial() {
                   </Label>
                   <Input
                     value={bankFormCnpj}
+                    inputMode="numeric"
                     onChange={(e) => setBankFormCnpj(formatCnpj(e.target.value))}
                     maxLength={18}
                     placeholder="00.000.000/0001-00 (opcional)"
