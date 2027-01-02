@@ -100,7 +100,7 @@ DECLARE
 BEGIN
   IF TG_OP = 'INSERT' THEN
     v_action := 'create';
-    v_actor := COALESCE(NEW.created_by, 'Sistema');
+    v_actor := COALESCE(NEW.operator_name, 'Sistema');
     INSERT INTO public.financial_audit_logs (tenant_id, entry_id, action, description, amount, actor_name, details)
     VALUES (
       NEW.tenant_id,
@@ -120,7 +120,7 @@ BEGIN
     ELSE
       v_action := 'update';
     END IF;
-    v_actor := COALESCE(NEW.created_by, OLD.created_by, 'Sistema');
+    v_actor := COALESCE(NEW.operator_name, OLD.operator_name, 'Sistema');
     INSERT INTO public.financial_audit_logs (tenant_id, entry_id, action, description, amount, actor_name, details)
     VALUES (
       NEW.tenant_id,
@@ -140,7 +140,7 @@ BEGIN
       'delete',
       OLD.description,
       COALESCE(OLD.amount, 0),
-      COALESCE(OLD.created_by, 'Operador'),
+      COALESCE(OLD.operator_name, 'Operador'),
       jsonb_build_object('entry_type', OLD.entry_type, 'status', OLD.status, 'category', OLD.category)
     );
     RETURN OLD;

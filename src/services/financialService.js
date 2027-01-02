@@ -298,7 +298,7 @@ export async function fetchReconcilableEntries(tenantId, { startDate, endDate } 
   let query = supabase
     .from("financial_entries")
     .select(
-      "id, entry_type, status, description, category, amount, account_code, bank_account_id, due_date, paid_at, is_reconciled, reconciled_at, counterparty"
+      "id, entry_type, status, description, category, amount, account_code, account_id, due_date, paid_at, is_reconciled, reconciled_at, counterparty"
     )
     .eq("tenant_id", tenantId)
     .eq("status", "paid")
@@ -461,7 +461,7 @@ export async function generateDueRecurringEntries(tenantId, targetMonthKey) {
       category: r.category,
       amount: Number(r.amount || 0),
       accountCode: r.account_code || "bank",
-      bankAccountId: r.bank_account_id || null,
+      accountId: r.bank_account_id || null,
       status: "pending",
       dueDate,
       counterparty: r.counterparty || null,

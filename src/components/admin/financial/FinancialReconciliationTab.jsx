@@ -482,7 +482,7 @@ export default function FinancialReconciliationTab({ tenantId, banksList = [] })
                       const dateStr = (entry.paid_at || entry.due_date || "").slice(0, 10);
                       const formattedDate = dateStr ? dateStr.split("-").reverse().join("/") : "—";
                       const accLabel =
-                        bankNameMap[entry.bank_account_id] ||
+                        bankNameMap[entry.account_id] ||
                         bankNameMap[entry.account_code] ||
                         entry.account_code;
 
